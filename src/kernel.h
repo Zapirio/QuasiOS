@@ -44,6 +44,21 @@ static uint8_t netMode = 0;                     // 0 = own hotspot (default), 1 
 enum NetState { NET_AP, NET_JOINING, NET_STA, NET_FALLBACK };
 static NetState netState = NET_AP;
 static uint32_t netSince = 0, netRetryAt = 0;
+// Why the home Wi-Fi didn't work the last time (the reason of the last STA disconnect,
+// set by the Wi-Fi event in os.h; 0 = none) and its signal when it was seen.
+static volatile uint8_t staReason = 0;
+static bool staBadPass() {             // the password was refused: retrying won't help
+  return staReason == 2 || staReason == 15 || staReason == 202 || staReason == 204;
+}
+static const char *staWhy() {          // in words, for the page and the console
+  switch (staReason) {
+    case 0: return "";
+    case 2: case 15: case 202: case 204: return "wrong password";
+    case 201: case 210: case 211: return "network not found";
+    case 212: case 200: case 203: case 205: case 4: case 8: return "signal too weak or network busy";
+    default: return "it didn't answer";
+  }
+}
 // Captive portal DNS: on the hotspot the board answers with its own address
 // only for its own name and for the addresses phones and computers try right
 // after joining a Wi-Fi ("is there internet?"): that makes them open the page
@@ -596,14 +611,18 @@ static void goFallback() {
   startAP(true);
   netState = NET_FALLBACK;
   netRetryAt = millis() + 60000;
-  Serial.println("home Wi-Fi not reachable: fallback hotspot on");
+  Serial.printf("home Wi-Fi not reachable (%s, reason %d): fallback hotspot on\n", staWhy(), staReason);
+}
+
+static void netRetryNow() {           // "Try again now" on the page: the next tick tries
+  if (netState == NET_FALLBACK) netRetryAt = millis();
 }
 
 static void netTick() {
   switch (netState) {
     case NET_JOINING:
-      if (WiFi.isConnected()) { netState = NET_STA; netSince = 0; }
-      else if (millis() - netSince > 20000) goFallback();
+      if (WiFi.isConnected()) { netState = NET_STA; netSince = 0; staReason = 0; }
+      else if (millis() - netSince > 30000) goFallback();   // a weak network or a repeater can be slow
       break;
     case NET_STA:
       if (WiFi.isConnected()) netSince = 0;
@@ -616,11 +635,15 @@ static void netTick() {
         WiFi.setAutoReconnect(true);
         netState = NET_STA;
         netSince = 0;
+        staReason = 0;
         Serial.println("home Wi-Fi back: hotspot off");
       } else if ((int32_t)(millis() - netRetryAt) >= 0) {
-        // Trying to connect hops channels and would disturb hotspot users: only when nobody is on it.
-        if (WiFi.softAPgetStationNum() == 0) WiFi.begin(staSsid.c_str(), staPass.c_str());
-        netRetryAt = millis() + 60000;
+        // Trying to connect hops channels: the hotspot's users lose it for a few seconds. So with
+        // somebody on it, only every 2 minutes, and never for a refused password (it won't change by
+        // itself: the master fixes it, or taps "Try again now"). With nobody on it, every minute.
+        bool busy = WiFi.softAPgetStationNum() > 0;
+        if (!busy || !staBadPass()) WiFi.begin(staSsid.c_str(), staPass.c_str());
+        netRetryAt = millis() + (busy ? 120000 : 60000);
       }
       break;
     default: break;

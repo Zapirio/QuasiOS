@@ -826,7 +826,7 @@ async function me(){
  $('warns').innerHTML=w;
  loadScr();
  if(!ME.admin)return;
- $('stast').textContent=ST[ME.state]+(ME.staok?` (${ME.sta}, ${ME.staip})`:'');
+ $('stast').innerHTML=esc(ST[ME.state]+(ME.staok?` (${ME.sta}, ${ME.staip})`:''))+(ME.state==3?`<br>Couldn't join "${esc(ME.sta)}"${ME.why?': '+esc(ME.why):''}. It tries again by itself every 1-2 minutes${ME.why=='wrong password'?' (with a wrong password, only while nobody uses the hotspot): type it again below and save':''}. <button class="btn" onclick="netRetry()">Try again now</button>`:'');
  document.querySelectorAll('input[name=nm]').forEach(r=>r.checked=r.value==ME.mode);nmv();
  if(ME.sta&&!$('ssids').value)$('ssids').innerHTML=`<option>${esc(ME.sta)}</option>`;
  $('scrm').value=ME.scr;$('lcdopts').classList.toggle('hide',!ME.lcd);
@@ -883,6 +883,7 @@ async function userOp(op,n,p,pw){if(await post(`/api/users?op=${op}&n=${enc(n)}&
 async function setMaster(){if(await post(`/api/master?n=${enc($('mn').value)}&pw=${enc($('mpw').value)}`)){$('mpw').value='';await me();users();load()}}
 async function scan(){toast('Looking for networks...',0,1);const n=await(await fetch('/api/wifi/scan')).json();
  $('ssids').innerHTML='<option value="">Choose a network</option>'+n.sort((a,b)=>b.r-a.r).map(x=>`<option>${esc(x.s)}</option>`).join('');toast(n.length+' networks found')}
+async function netRetry(){if(await post('/api/net/retry'))setTimeout(me,35000)}
 function saveNet(){const c=document.querySelector('input[name=nm]:checked'),m=c?c.value:'0',s=$('ssids').value,app=$('appw').value,host=($('hn').value||'quasipc').toLowerCase();
  if(m=='1'&&!s)return toast('Choose your home network first (press Scan)',1);
  if(app&&app.length<8)return toast('The hotspot password needs at least 8 characters',1);

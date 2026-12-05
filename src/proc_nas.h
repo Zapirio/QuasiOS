@@ -1563,7 +1563,7 @@ static void start() {
                ",\"admin\":" + (isMasterReq() ? "true" : "false") + ",\"base\":" + String(baseLevel()) +
                ",\"master\":" + (hasMaster() ? "true" : "false") + ",\"guest\":" + String(guest.perm) +
                ",\"defap\":" + (apPass == AP_DEFAULT_PASS ? "true" : "false") + ",\"mode\":" + String(netMode) +
-               ",\"state\":" + String((int)netState) + ",\"ap\":\"" + jsonEsc(apSsid) + "\",\"apip\":\"" +
+               ",\"state\":" + String((int)netState) + ",\"why\":\"" + staWhy() + "\"" + ",\"ap\":\"" + jsonEsc(apSsid) + "\",\"apip\":\"" +
                WiFi.softAPIP().toString() + "\",\"host\":\"" + hostName + "\",\"sta\":\"" + jsonEsc(staSsid) +
                "\",\"staok\":" + (WiFi.isConnected() ? "true" : "false") + ",\"staip\":\"" + WiFi.localIP().toString() +
                "\",\"rssi\":" + String(WiFi.isConnected() ? WiFi.RSSI() : 0) + ",\"sd\":" + (sdOk ? "true" : "false") + ",\"sdname\":\"" + jsonEsc(sdName) +

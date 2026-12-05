@@ -750,6 +750,11 @@ static void osSettingsRoutes() {
     rebootAt = millis() + 1200;
     server.send(200, "text/plain", "Saved, rebooting...");
   });
+  server.on("/api/net/retry", HTTP_POST, [] {   // backup hotspot on: try the home Wi-Fi again now
+    if (!need(P_ADMIN)) return;
+    netRetryNow();
+    server.send(200, "text/plain", netState == NET_FALLBACK ? "Trying the home Wi-Fi: if it works, the hotspot turns off" : "Nothing to retry");
+  });
   server.on("/api/reboot", HTTP_POST, [] {
     if (!need(P_ADMIN)) return;
     rebootAt = millis() + 800;
@@ -1099,6 +1104,7 @@ static void runCommand(const String &raw, String &cwd, bool web) {
     con->printf("mode: %s\n", M[netState]);
     if (netState != NET_STA) con->printf("hotspot: %s  %s  channel %d  %d connected\n", apSsid, WiFi.softAPIP().toString().c_str(), WiFi.channel(), WiFi.softAPgetStationNum());
     if (WiFi.status() == WL_CONNECTED) con->printf("home Wi-Fi: %s  %s  %d dBm\n", WiFi.SSID().c_str(), WiFi.localIP().toString().c_str(), WiFi.RSSI());
+    if (netState == NET_FALLBACK && staSsid.length()) con->printf("home Wi-Fi \"%s\": %s (reason %d)\n", staSsid.c_str(), staWhy(), staReason);
     con->printf("address: http://%s.local\n", hostName.c_str());
   } else if (c == "ver" || c == "uname") {
     con->printf("%s on %s, %d MB flash, running %s\n", OS_VERSION, ESP.getChipModel(), (int)(ESP.getFlashChipSize() >> 20), osProc->name);
@@ -1255,9 +1261,10 @@ static void osBoot() {
   if (apChannel < 1 || apChannel > 13) apChannel = 1;
   prefs.end();
   if (apn.length()) snprintf(apSsid, sizeof apSsid, "%s", apn.c_str());
-  WiFi.onEvent([](arduino_event_id_t e, arduino_event_info_t) {
+  WiFi.onEvent([](arduino_event_id_t e, arduino_event_info_t info) {
     if (e == ARDUINO_EVENT_WIFI_AP_STACONNECTED || e == ARDUINO_EVENT_WIFI_STA_GOT_IP) wifiEvt = 1;
     else if (e == ARDUINO_EVENT_WIFI_AP_STADISCONNECTED) wifiEvt = 2;
+    else if (e == ARDUINO_EVENT_WIFI_STA_DISCONNECTED) staReason = info.wifi_sta_disconnected.reason;
   });
   WiFi.setHostname(hostName.c_str());
   if (!(needs & SVC_OWNNET)) netBegin();
