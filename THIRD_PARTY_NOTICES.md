@@ -24,6 +24,12 @@ be distributed together with this file and the source code of this project.
 | jSquash (@jsquash/jpeg 1.6.0, @jsquash/webp 1.5.0, @jsquash/oxipng 2.3.0), built from Squoosh: MozJPEG, libwebp, oxipng | `image-compressor/` (`*_enc.js/.wasm`, `squoosh_oxipng*`) | Apache-2.0 | Unchanged; the license texts are in `image-compressor/licenses.txt`, shipped inside the app. |
 | UPNG.js 2.1.0 (Photopea), pako_deflate 1.0.11 | `image-compressor/upng.js` | MIT | Keep the notices (`licenses.txt`). |
 
+## The web installer (`web/installer/`, on GitHub Pages)
+
+| Component | Where | License | Conditions |
+|---|---|---|---|
+| esptool-js 0.7.1 (Espressif), with pako 2.1 and atob-lite 2.0 inlined | `web/installer/esptool-js/bundle.js` | Apache-2.0 (pako, atob-lite: MIT) | Unchanged; licenses in `web/installer/esptool-js/` (LICENSE, LICENSE-pako, LICENSE-atob-lite.md). |
+
 ## Used only on the computer, to build things
 
 | Component | Used by | License |

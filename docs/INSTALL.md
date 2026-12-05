@@ -3,16 +3,22 @@
 This page covers:
 
 1. [What you need](#1-what-you-need)
-2. [First install, without building anything](#2-first-install-without-building-anything) (ready-made files from the Releases page)
+2. [First install, without building anything](#2-first-install-without-building-anything): the [web installer](https://zapirio.github.io/QuasiOS/), or the files of the Releases page
 3. [First install from the source code](#3-first-install-from-the-source-code) (PlatformIO)
 4. [Prepare the microSD](#4-prepare-the-microsd)
 5. [First start](#5-first-start)
-6. [Updating](#6-updating), with the board's own **Firmware Update** app
+6. [Updating](#6-updating): over USB with the web installer, or with the board's own **Firmware Update** app
 7. [Going back to the previous version](#7-going-back-to-the-previous-version)
 8. [Troubleshooting](#8-troubleshooting)
 
-You only need a USB cable for the **first** install. After that, QuasiOS
-updates itself from the browser.
+> **The easy way: [the web installer](https://zapirio.github.io/QuasiOS/)**
+> (Chrome or Edge on a computer). Plug the board in with a USB cable and press
+> **Connect**: the page sees what's on the board and offers **Install** (a new
+> board) or **Update** (QuasiOS already on it), always with the latest release.
+> Nothing to install on the computer.
+
+You only need a USB cable for the **first** install. After that, QuasiOS can
+also update itself from the browser, over Wi-Fi.
 
 ---
 
@@ -27,7 +33,7 @@ updates itself from the browser.
 - A **USB-C cable** that carries data (not a charge-only one).
 - A computer for the first install:
   - **no software**: Chrome or Edge on Windows, macOS, Linux or ChromeOS
-    (a web flasher), or
+    ([the web installer](https://zapirio.github.io/QuasiOS/)), or
   - Python with **esptool** (`pip install esptool`), or
   - **PlatformIO** if you want to build it yourself.
 
@@ -59,9 +65,17 @@ Unzip `quasios-usb-quasipc-c6.zip`. It holds five files and where they go:
 | `0x10000` | `loader.bin` |
 | `0x80000` | `quasios.bin` |
 
-Plug the board into the computer, then use **one** of the two ways below.
+Plug the board into the computer, then use **one** of the ways below.
 
-### a) From the browser (Chrome or Edge, nothing to install)
+### a) The QuasiOS web installer (Chrome or Edge, nothing to install)
+
+Open **<https://zapirio.github.io/QuasiOS/>**, press **Connect**, choose the
+board's port and press **Install**. The page downloads the latest release by
+itself, writes it, checks it, restarts the board and then copies Blue Radar
+(and, if you tick it, the intro logos) to the microSD: you can skip
+[section 4](#4-prepare-the-microsd), except formatting the card.
+
+### b) Espressif's web flasher, with the files of the zip
 
 1. Open Espressif's web flasher: <https://espressif.github.io/esptool-js/>
 2. Baud rate 460800, **Connect**, choose the board's port (USB JTAG/serial
@@ -71,7 +85,7 @@ Plug the board into the computer, then use **one** of the two ways below.
 4. **Program**. When it's done, press the board's **RESET** button or unplug
    and plug it back in.
 
-### b) With esptool (a terminal)
+### c) With esptool (a terminal)
 
 From the unzipped folder:
 
@@ -167,7 +181,16 @@ Updates are done from the browser, with the **Firmware Update** app
 (**Apps > Tools > Firmware Update**, master only). The update goes through the
 microSD, so a card must be in the board.
 
-### a) Automatically, from GitHub (the board on a Wi-Fi with internet)
+### a) Over USB, with the web installer
+
+Open **<https://zapirio.github.io/QuasiOS/>** in Chrome or Edge, plug the
+board in, press **Connect** and then **Update**. The page copies the new
+version to the microSD over the cable and the board installs it with its own
+updater, the same as below: checked, the previous version kept, back to it by
+itself if the new one can't start. About 2 minutes. Without a microSD in the
+board, the page offers **Install** instead (settings and files stay).
+
+### b) From GitHub by itself (the board on a Wi-Fi with internet)
 
 When the board is connected to your home Wi-Fi, it asks this project's GitHub
 Releases for the latest version, once a day and whenever you open the page.
@@ -185,7 +208,7 @@ tell me here** (the default), or **Once a day, and install them at night (3-5)**
 The board talks only to GitHub, over HTTPS with the certificate checked, and
 without any account.
 
-### b) From a file (the board without internet)
+### c) From a file (the board without internet)
 
 1. On the [Releases](../../../releases/latest) page, download
    `quasios-update-quasipc-c6.zip` with your phone or computer.
@@ -194,7 +217,7 @@ without any account.
    `quasios-bt.bin` inside it).
 3. **Install**.
 
-### c) Over USB
+### d) Over USB, from a terminal
 
 - From the source code: `pio run -t upload`, then `python3 tools/sd_send.py`
   if the build ends with **"QuasiOS-BT CHANGED"**.
@@ -228,9 +251,11 @@ Only one previous version is kept.
 
 | What you see | What to do |
 |---|---|
-| "This board needs the loader first" on the update page | the board was flashed before the loader existed: do the [first install](#2-first-install-without-building-anything) once over USB (or `pio run -e loader -t upload`) |
+| "This board needs the loader first" on the update page | the board was flashed before the loader existed: **Install** once with [the web installer](https://zapirio.github.io/QuasiOS/) (or `pio run -e loader -t upload`) |
+| The web installer can't connect | close any serial monitor or other tab using the port; another data cable; for **Install**, hold BOOT, press and release RESET, release BOOT, then Connect again |
 | "The update goes through the microSD" | put a microSD in the board |
-| "The board is not on a Wi-Fi with internet" | join your home Wi-Fi (Settings > Wi-Fi), or use [an update file](#b-from-a-file-the-board-without-internet) |
+| The board doesn't join the home Wi-Fi | Settings > Wi-Fi says why (wrong password, network not found, weak signal) and has **Try again now**; it also retries by itself every 1-2 minutes while the backup hotspot is on |
+| "The board is not on a Wi-Fi with internet" | join your home Wi-Fi (Settings > Wi-Fi), or use [the web installer](https://zapirio.github.io/QuasiOS/) or [an update file](#c-from-a-file-the-board-without-internet) |
 | Blue Radar refuses to open | `quasios-bt.bin` on the card is not the one of this version: copy it from the release's `quasios-sdcard` zip, or NAS page > Apps > Blue Radar > Install |
 | The board isn't found over USB | another data cable; close any serial monitor; BOOT + RESET as above; on Linux, the `dialout` group |
 | `quasipc.local` doesn't open | use the board's IP address (192.168.4.1 on its hotspot; on your Wi-Fi it's shown on the board's screen and in your router) |

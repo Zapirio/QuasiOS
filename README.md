@@ -8,8 +8,8 @@ network drive (NAS) for your files, with a dozen built-in apps, apps written
 by others in Lua and installed from the microSD, games, a home for other ESP32
 boards, and a Bluetooth and Wi-Fi scanner. Nothing to install on the phone.
 
-**[Install and update QuasiOS → docs/INSTALL.md](docs/INSTALL.md)**
-· [Latest release](../../releases/latest)
+**[Install or update over USB, from the browser → zapirio.github.io/QuasiOS](https://zapirio.github.io/QuasiOS/)**
+· [Installation guide](docs/INSTALL.md) · [Latest release](../../releases/latest)
 
 ---
 
@@ -70,8 +70,13 @@ screen: intro animations, a screen saver, clock and date pages, 180° rotation.
 E-ink screens (SSD1680, 2.13" and 2.9") are supported too (written and tested
 in simulation, not yet on a real panel).
 
+### Install and update from one page
+The [web installer](https://zapirio.github.io/QuasiOS/) (Chrome or Edge, USB
+cable) installs QuasiOS on a new board or updates it, always with the latest
+release.
+
 ### Updates without a cable
-After the first install over USB, QuasiOS updates itself: the
+After the first install, QuasiOS can also update itself over Wi-Fi: the
 **Firmware Update** app finds new versions on this repository's Releases,
 downloads them, checks them and installs them; the previous version is kept,
 and the board goes back to it by itself if the new one can't start.
@@ -116,7 +121,7 @@ Details: [`src/README.h`](src/README.h).
 
 | | |
 |---|---|
-| **Installing and updating** | [`docs/INSTALL.md`](docs/INSTALL.md) |
+| **Installing and updating** | [`docs/INSTALL.md`](docs/INSTALL.md), the [web installer](https://zapirio.github.io/QuasiOS/) ([`web/installer/`](web/installer)) |
 | How it works, flash layout, building | [`src/README.h`](src/README.h) |
 | The board's pins and features (adding a board) | [`src/board.h`](src/board.h) |
 | Writing apps (built-in and script apps) | [`docs/APP_DEVELOPMENT.txt`](docs/APP_DEVELOPMENT.txt) |
@@ -151,7 +156,8 @@ Useful tools, with QuasiOS running and the serial monitor closed:
 ### Publishing a release (maintainers)
 `pio run -e loader && pio run` fills `release/`; publish it as a GitHub
 release with `tools/release.py` (or `gh release create <tag> release/quasios*`,
-the tag being the first line of `release/TAG`). The boards look at the
+the tag being the first line of `release/TAG`). Publishing a release also
+updates the web installer (`.github/workflows/pages.yml`, `tools/pages_site.py`). The boards look at the
 repository named in [`src/release.h`](src/release.h). See
 `docs/APP_DEVELOPMENT.txt`, section 14.
 

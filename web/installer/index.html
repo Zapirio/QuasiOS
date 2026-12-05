@@ -1,0 +1,431 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>QuasiOS: install and update over USB</title>
+<!--
+  QuasiOS web installer: install or update QuasiOS on a QuasiPC over the USB cable, from
+  Chrome or Edge (Web Serial). Published on GitHub Pages by .github/workflows/pages.yml,
+  which puts the files of the latest release next to it, in fw/ (fw/release.json lists them).
+   - QuasiOS running, microSD in: UPDATE through the board's own updater (the serial
+     console's rx + "update check" / "update apply", src/os.h): the board checks the
+     files, keeps the previous version and goes back to it if the new one can't start.
+   - New board, another firmware, or no microSD: INSTALL with esptool-js (bootloader,
+     partition table, loader, QuasiOS; settings kept unless "erase" is ticked), then
+     QuasiOS-BT (and, if chosen, the intro logos) onto the microSD over the console.
+-->
+<style>
+:root{--bg:#0f1115;--card:#181b22;--line:#2a2f3a;--txt:#e8eaf0;--mut:#9aa3b2;--acc:#38bdf8;--ok:#4ade80;--bad:#f87171;--warn:#fbbf24}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--txt);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+.wrap{max-width:720px;margin:0 auto;padding:24px 16px 48px}
+h1{font-size:1.6em;margin:0 0 4px}h1 span{color:var(--acc)}.lead{color:var(--mut);margin:0 0 18px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px 18px;margin:12px 0}
+.big{font-weight:600;font-size:1.1em;margin:0 0 6px}.mut{color:var(--mut)}.small{font-size:.88em}
+.kv{display:flex;justify-content:space-between;gap:12px;padding:3px 0}.kv span:first-child{color:var(--mut)}.kv b{text-align:right}
+button{font:inherit;border:0;border-radius:10px;padding:10px 16px;cursor:pointer;background:var(--line);color:var(--txt)}
+button.pri{background:var(--acc);color:#04121c;font-weight:600}button.dan{background:#7f1d1d;color:#fff}
+button:disabled{opacity:.45;cursor:default}.btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.bar{height:10px;background:var(--line);border-radius:5px;overflow:hidden;margin:10px 0 4px}.bar i{display:block;height:100%;width:0;background:var(--acc);transition:width .15s}
+.msg{padding:10px 14px;border-radius:10px;margin:10px 0}.ok{background:#14301f;color:var(--ok)}.bad{background:#3a1717;color:#fecaca}.inf{background:#13283a;color:#bae6fd}.wrn{background:#3a2e10;color:#fde68a}
+label.chk{display:flex;gap:10px;align-items:flex-start;margin:8px 0}label.chk input{margin-top:5px}
+.hide{display:none!important}code{background:#0b0d11;padding:1px 5px;border-radius:5px}
+pre{background:#0b0d11;border-radius:10px;padding:10px;max-height:220px;overflow:auto;font-size:.8em;white-space:pre-wrap;margin:8px 0 0}
+details summary{cursor:pointer;color:var(--mut)}a{color:var(--acc)}ol{padding-left:20px}
+</style>
+</head>
+<body><div class="wrap">
+<h1><span>QuasiOS</span> over USB</h1>
+<p class="lead">Install QuasiOS on a QuasiPC, or update it, with the USB cable. Nothing to install on the computer.</p>
+
+<div id="nows" class="msg bad hide">This page needs <b>Chrome</b> or <b>Edge</b> on a computer (Windows, macOS, Linux, ChromeOS): it talks to the board with Web Serial, which Firefox, Safari and phones don't have.</div>
+
+<div class="card" id="relc"><div class="big">Latest version</div><div id="rel" class="mut">Loading...</div></div>
+
+<div class="card" id="conc">
+ <div class="big">1. Connect the board</div>
+ <p class="mut small">Plug the QuasiPC into this computer with a data USB cable and close any serial monitor that uses it. Then choose its port
+ (<i>USB JTAG/serial debug unit</i>, or <i>QuasiPC</i>).</p>
+ <div class="btns"><button class="pri" id="bcon" onclick="connect()">Connect</button><button id="bdis" class="hide" onclick="forget()">Disconnect</button></div>
+ <div id="board" class="hide" style="margin-top:12px"></div>
+</div>
+
+<div class="card hide" id="actc">
+ <div class="big">2. Install or update</div>
+ <div id="advice"></div>
+ <div id="upd" class="hide">
+  <p class="small mut">The update goes to the microSD and the board installs it itself: it checks the files, keeps the version it has now
+   and goes back to it if the new one can't start. Settings, accounts and files are not touched. About 2 minutes.</p>
+  <div class="btns"><button class="pri" id="bupd" onclick="doUpdate()">Update</button></div>
+ </div>
+ <div id="ins" class="hide">
+  <p class="small mut">Writes QuasiOS and its loader over USB (about a minute), then puts Blue Radar's firmware on the microSD.
+   Settings, accounts and files stay, unless you tick "Erase".</p>
+  <label class="chk"><input type="checkbox" id="logos"><span>Also copy the intro logos to the microSD <span class="mut small">(about 5 MB, 1 minute more)</span></span></label>
+  <label class="chk"><input type="checkbox" id="erase"><span>Erase the board first <span class="mut small">(settings, accounts, Wi-Fi and the internal memory: the board starts as new. The microSD is not touched.)</span></span></label>
+  <div class="btns"><button id="bins" onclick="doInstall()">Install</button></div>
+ </div>
+</div>
+
+<div class="card hide" id="workc">
+ <div class="big" id="wt">Working...</div>
+ <div class="bar"><i id="wb"></i></div><div class="mut small" id="ws"></div>
+ <div id="wm"></div>
+ <p class="small wrn msg" id="wwarn">Don't unplug the board and don't close this page.</p>
+</div>
+
+<div class="card small">
+ <details><summary>Log</summary><pre id="log"></pre></details>
+ <details><summary>Other ways</summary>
+  <ul>
+   <li><b>From the board itself</b>, no cable: NAS page &gt; Apps &gt; Tools &gt; <b>Firmware Update</b>. On a Wi-Fi with internet it finds new versions by itself.</li>
+   <li>With <b>esptool</b> or <b>PlatformIO</b>: see <a href="https://github.com/Zapirio/QuasiOS/blob/main/docs/INSTALL.md">docs/INSTALL.md</a>.</li>
+  </ul>
+ </details>
+ <p class="mut">QuasiOS is open source: <a href="https://github.com/Zapirio/QuasiOS">github.com/Zapirio/QuasiOS</a>.
+  Flashing uses <a href="https://github.com/espressif/esptool-js">esptool-js</a> by Espressif (Apache 2.0).</p>
+</div>
+</div>
+
+<script type="module">
+import { ESPLoader, Transport } from "./esptool-js/bundle.js";
+
+const $ = id => document.getElementById(id);
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
+const enc = new TextEncoder(), dec = new TextDecoder();
+const VID = 0x303a;                           // Espressif: the ESP32-C6's own USB serial
+const log = t => { const l = $("log"); l.textContent += t + "\n"; l.scrollTop = 1e9; };
+let REL = null, port = null, con = null, BOARD = null, BUSY = false;
+
+// ------------------------------------------------------------ checks
+function crc32(u8) {
+  let crc = 0xFFFFFFFF;
+  const T = crc32.t || (crc32.t = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })());
+  for (let i = 0; i < u8.length; i++) crc = T[(crc ^ u8[i]) & 255] ^ (crc >>> 8);
+  return (crc ^ 0xFFFFFFFF) >>> 0;
+}
+function md5(u8) {                            // for esptool-js: the flash is checked after writing
+  const K = new Uint32Array(64), S = [7, 12, 17, 22, 5, 9, 14, 20, 4, 11, 16, 23, 6, 10, 15, 21];
+  for (let i = 0; i < 64; i++) K[i] = Math.floor(Math.abs(Math.sin(i + 1)) * 4294967296) >>> 0;
+  const n = u8.length, tot = ((n + 8 >>> 6) + 1) * 64, b = new Uint8Array(tot);
+  b.set(u8); b[n] = 0x80;
+  const dv = new DataView(b.buffer);
+  dv.setUint32(tot - 8, (n * 8) >>> 0, true); dv.setUint32(tot - 4, Math.floor(n / 536870912) >>> 0, true);
+  let a0 = 0x67452301, b0 = 0xefcdab89, c0 = 0x98badcfe, d0 = 0x10325476;
+  const M = new Uint32Array(16);
+  for (let o = 0; o < tot; o += 64) {
+    for (let j = 0; j < 16; j++) M[j] = dv.getUint32(o + j * 4, true);
+    let A = a0, B = b0, C = c0, D = d0;
+    for (let i = 0; i < 64; i++) {
+      let F, g; const r = i >> 4;
+      if (r == 0) { F = (B & C) | (~B & D); g = i; } else if (r == 1) { F = (D & B) | (~D & C); g = (5 * i + 1) & 15; }
+      else if (r == 2) { F = B ^ C ^ D; g = (3 * i + 5) & 15; } else { F = C ^ (B | ~D); g = (7 * i) & 15; }
+      F = (F + A + K[i] + M[g]) >>> 0; A = D; D = C; C = B;
+      const s = S[r * 4 + (i & 3)]; B = (B + ((F << s) | (F >>> (32 - s)))) >>> 0;
+    }
+    a0 = (a0 + A) >>> 0; b0 = (b0 + B) >>> 0; c0 = (c0 + C) >>> 0; d0 = (d0 + D) >>> 0;
+  }
+  const out = new DataView(new ArrayBuffer(16));
+  [a0, b0, c0, d0].forEach((v, i) => out.setUint32(i * 4, v, true));
+  return [...new Uint8Array(out.buffer)].map(x => x.toString(16).padStart(2, "0")).join("");
+}
+
+// "Dec  5 2026 13:20:54" -> "b20261205-132054": the release's tag (as tools/mkupdate.py and the board)
+const MON = "JanFebMarAprMayJunJulAugSepOctNovDec";
+function tagOf(build) {
+  const m = String(build || "").match(/(\w{3})\s+(\d+)\s+(\d{4})\s+(\d+):(\d+):(\d+)/);
+  if (!m) return "";
+  const p2 = x => String(x).padStart(2, "0");
+  return `b${m[3]}${p2(MON.indexOf(m[1]) / 3 + 1)}${p2(m[2])}-${p2(m[4])}${p2(m[5])}${p2(m[6])}`;
+}
+function nice(build) {
+  const m = String(build || "").match(/(\w{3})\s+(\d+)\s+(\d{4})\s+(\d+):(\d+)/);
+  return m ? `${+m[2]} ${m[1]} ${m[3]}, ${m[4]}:${m[5]}` : (build || "?");
+}
+
+// ------------------------------------------------------------ the board's serial console (QuasiOS running)
+class Console {
+  constructor(p) { this.p = p; this.lines = []; this.buf = ""; this.wait = null; this.dead = false; }
+  async open() {
+    await this.p.open({ baudRate: 115200, bufferSize: 65536 });
+    this.w = this.p.writable.getWriter();
+    this.r = this.p.readable.getReader();
+    this.loop();
+  }
+  async loop() {
+    try {
+      for (;;) {
+        const { value, done } = await this.r.read();
+        if (done) break;
+        this.buf += dec.decode(value, { stream: true });
+        let i;
+        while ((i = this.buf.indexOf("\n")) >= 0) {
+          const l = this.buf.slice(0, i).replace(/\r$/, "");
+          this.buf = this.buf.slice(i + 1);
+          this.lines.push(l);
+          if (this.wait) this.wait();
+        }
+      }
+    } catch (e) { }
+    this.dead = true;
+    if (this.wait) this.wait();
+  }
+  // the next line that `ok` accepts (the others are dropped: the board's periodic "cpu ..." notes)
+  async line(ok, ms) {
+    const end = Date.now() + ms;
+    for (;;) {
+      while (this.lines.length) { const l = this.lines.shift(); if (ok(l)) return l; }
+      if (this.dead) throw new Error("the board was disconnected");
+      const left = end - Date.now();
+      if (left <= 0) return null;
+      await new Promise(r => { const t = setTimeout(r, left); this.wait = () => { clearTimeout(t); this.wait = null; r(); }; });
+    }
+  }
+  async write(data) { await this.w.write(typeof data == "string" ? enc.encode(data) : data); }
+  async cmd(c, ok, ms = 4000) { this.lines = []; await this.write(c + "\n"); return this.line(l => l != c && ok(l), ms); }
+  // a file to the microSD: "rx <path> <size> <crc32>", blocks of 192 bytes, "+" after each (tools/sd_send.py)
+  async send(data, dst, prog) {
+    const crc = crc32(data).toString(16).padStart(8, "0");
+    const a = await this.cmd(`rx ${dst} ${data.length} ${crc}`, l => l == "rx ready" || l.startsWith("rx error"), 8000);
+    if (a != "rx ready") throw new Error(a || "the board doesn't answer to rx");
+    for (let i = 0; i < data.length; i += 192) {
+      await this.write(data.subarray(i, i + 192));
+      const l = await this.line(l => l == "+" || l.startsWith("rx failed"), 8000);
+      if (l != "+") throw new Error(l || `the copy stopped at byte ${i}`);
+      if (prog && (i / 192) % 64 == 0) prog(i / data.length);
+    }
+    const l = await this.line(l => l.startsWith("rx ok") || l.startsWith("rx failed"), 15000);
+    if (!l || !l.startsWith("rx ok")) throw new Error(l || "the board didn't confirm the file");
+    if (prog) prog(1);
+  }
+  async close() {
+    try { await this.r.cancel(); } catch (e) { }
+    try { this.r.releaseLock(); } catch (e) { }
+    try { this.w.releaseLock(); } catch (e) { }
+    try { await this.p.close(); } catch (e) { }
+  }
+}
+
+// Who is on the other side? QuasiOS answers "ver" and "update check" on its console.
+async function probe(ms = 3000) {
+  const c = new Console(port);
+  await c.open();
+  try {
+    await c.write("\n");
+    await sleep(150);
+    const ver = await c.cmd("ver", l => / on .*running /.test(l), ms);
+    if (!ver) { await c.close(); return { qos: false }; }
+    const b = { qos: true, ver, app: ver.replace(/.* running /, "") };
+    const chk = await c.cmd("update check", l => l.startsWith("this:") || l.startsWith("update:"), 4000);
+    b.sd = !!chk && chk.startsWith("this:");
+    b.inBt = !chk && /QuasiOS-BT|Blue Radar/i.test(ver);
+    const m = chk && chk.match(/build (.+?); previous: ([^;]*); last: (.*)$/);
+    if (m) { b.build = m[1]; b.prev = m[2]; b.last = m[3]; }
+    if (!b.build) b.build = (ver.match(/(\w{3}\s+\d+\s+\d{4}\s+\d+:\d+:\d+)/) || [])[1] || "";
+    con = c;
+    return b;
+  } catch (e) { await c.close(); throw e; }
+}
+async function closeCon() { if (con) { await con.close(); con = null; } }
+
+// After a restart the USB port goes away for a moment: wait until QuasiOS answers again.
+async function waitBoard(sec, status) {
+  const end = Date.now() + sec * 1000;
+  while (Date.now() < end) {
+    status && status(Math.round((end - Date.now()) / 1000));
+    try {
+      const ps = await navigator.serial.getPorts();
+      const p = ps.find(x => x === port) || ps.find(x => (x.getInfo().usbVendorId || 0) == VID);
+      if (p) {
+        port = p;
+        const b = await probe(2500);
+        if (b.qos) return b;
+      }
+    } catch (e) { await closeCon(); }
+    await sleep(2500);
+  }
+  return null;
+}
+
+// ------------------------------------------------------------ page
+function work(title) {
+  $("workc").classList.remove("hide"); $("wt").textContent = title; $("wm").innerHTML = ""; $("wwarn").classList.remove("hide");
+  bar(0, ""); $("workc").scrollIntoView({ behavior: "smooth" });
+}
+function bar(f, t) { $("wb").style.width = Math.round(Math.max(0, Math.min(1, f)) * 100) + "%"; if (t != null) $("ws").textContent = t; }
+function done(cls, html) { $("wm").innerHTML = `<div class="msg ${cls}">${html}</div>`; $("wwarn").classList.add("hide"); }
+function busy(b) { BUSY = b; ["bcon", "bdis", "bupd", "bins"].forEach(i => $(i).disabled = b); }
+
+async function loadRelease() {
+  try {
+    REL = await (await fetch("fw/release.json", { cache: "no-store" })).json();
+    $("rel").innerHTML = `<div class="kv"><span>QuasiOS</span><b>built ${esc(nice(REL.build))}</b></div>
+      <div class="kv"><span>Board</span><b>${esc(REL.board)}</b></div>
+      <div class="kv"><span>Release</span><b><a href="${esc(REL.page)}" target="_blank" rel="noopener">${esc(REL.tag)}: what's new</a></b></div>`;
+  } catch (e) {
+    $("rel").innerHTML = `<span class="bad msg" style="display:block">Can't load the release files (fw/release.json). Try again later.</span>`;
+  }
+}
+
+function showBoard(b) {
+  BOARD = b;
+  $("board").classList.remove("hide"); $("actc").classList.remove("hide");
+  $("bcon").classList.add("hide"); $("bdis").classList.remove("hide");
+  const up = b.qos && REL && tagOf(b.build) && tagOf(b.build) >= REL.tag;
+  let h, adv;
+  if (b.qos) {
+    h = `<div class="kv"><span>On the board</span><b>${esc(b.ver.replace(/ on .*/, ""))}${b.build ? ", built " + esc(nice(b.build)) : ""}</b></div>
+         <div class="kv"><span>Running</span><b>${esc(b.app)}</b></div>
+         <div class="kv"><span>microSD</span><b>${b.sd ? "yes" : b.inBt ? "?" : "no"}</b></div>`;
+    if (b.inBt) adv = `<div class="msg wrn">The board is running <b>Blue Radar</b>. Close it from the phone (it goes back to QuasiOS), then press Disconnect and Connect again. Or install over it below.</div>`;
+    else if (up) adv = `<div class="msg ok">This board already has the latest version. You can install it again if something is wrong.</div>`;
+    else if (b.sd) adv = `<div class="msg inf">A newer version is available: press <b>Update</b>.</div>`;
+    else adv = `<div class="msg wrn">A newer version is available. Without a microSD in the board the update is written directly over USB: press <b>Install</b> (settings and files stay). Put a microSD in the board to get Blue Radar too.</div>`;
+  } else {
+    h = `<div class="kv"><span>On the board</span><b>no QuasiOS answering</b></div>`;
+    adv = `<div class="msg inf">This looks like a new board, or one with another firmware (or QuasiOS is busy). Press <b>Install</b>.</div>`;
+  }
+  $("board").innerHTML = h; $("advice").innerHTML = adv;
+  const canUpd = b.qos && b.sd && !b.inBt;
+  $("upd").classList.toggle("hide", !canUpd || up);
+  $("ins").classList.remove("hide");
+  $("bins").className = canUpd && !up ? "" : "pri";
+}
+
+window.connect = async () => {
+  if (BUSY) return;
+  try { port = await navigator.serial.requestPort({ filters: [{ usbVendorId: VID }] }); } catch (e) { return; }
+  busy(true);
+  $("board").classList.remove("hide"); $("board").innerHTML = `<span class="mut">Asking the board...</span>`;
+  try {
+    const b = await probe();
+    log("board: " + JSON.stringify(b));
+    showBoard(b);
+  } catch (e) {
+    log("connect: " + e.message);
+    $("board").innerHTML = `<div class="msg bad">Can't open the port: ${esc(e.message)}. Is a serial monitor (or another tab) using it? Close it and try again.</div>`;
+  }
+  busy(false);
+};
+window.forget = async () => {
+  if (BUSY) return;
+  await closeCon(); port = null; BOARD = null;
+  $("board").classList.add("hide"); $("actc").classList.add("hide"); $("workc").classList.add("hide");
+  $("bcon").classList.remove("hide"); $("bdis").classList.add("hide");
+};
+
+async function getFile(name, what) {
+  bar(0, "Downloading " + what + "...");
+  const r = await fetch("fw/" + name, { cache: "no-store" });
+  if (!r.ok) throw new Error(`can't download ${name} (${r.status})`);
+  return new Uint8Array(await r.arrayBuffer());
+}
+
+// ------------------------------------------------------------ update: the board's own updater
+window.doUpdate = async () => {
+  if (BUSY || !REL || !con) return;
+  busy(true); work("Updating QuasiOS");
+  try {
+    const os = await getFile(REL.os, "QuasiOS"), bt = await getFile(REL.bt, "Blue Radar");
+    const tot = os.length + bt.length;
+    await con.send(os, "/.sys/runtime/update.bin", f => bar(f * os.length / tot, `Copying QuasiOS to the microSD... ${Math.round(f * 100)}%`));
+    await con.send(bt, "/.sys/runtime/update-bt.bin", f => bar((os.length + f * bt.length) / tot, `Copying Blue Radar to the microSD... ${Math.round(f * 100)}%`));
+    bar(1, "The board checks the files...");
+    con.lines = []; await con.write("update check\n");
+    const res = {};
+    for (let i = 0; i < 2; i++) {
+      const l = await con.line(l => l.startsWith("/.sys/runtime/update"), 20000);
+      if (!l) throw new Error("the board didn't check the files");
+      log(l); res[l.startsWith("/.sys/runtime/update-bt") ? "bt" : "os"] = l;
+    }
+    for (const k of ["os", "bt"]) if (!/: OK \(/.test(res[k])) throw new Error("the board refused the update: " + res[k].replace(/^[^:]+: /, ""));
+    const a = await con.cmd("update apply", l => l.startsWith("update:"), 60000);
+    log(a || "update apply: no answer");
+    if (!a || !a.includes("restarting into the loader")) throw new Error(a ? a.replace("update: ", "") : "the board didn't start the update");
+    await closeCon();
+    bar(0, "The board installs the update: about a minute. Don't unplug it.");
+    await sleep(15000);
+    const t0 = Date.now();
+    const b = await waitBoard(240, s => bar(Math.min(0.95, (Date.now() - t0) / 90000), `Installing... (waiting for the board, up to ${s} s)`));
+    if (!b) throw new Error("the board didn't come back in 4 minutes. If its screen says UPDATING, wait and then connect again");
+    log("board: " + JSON.stringify(b));
+    bar(1, "");
+    if (tagOf(b.build) == REL.tag) done("ok", `<b>Updated.</b> QuasiOS built ${esc(nice(b.build))} is running. If it couldn't start, the board would go back to the previous version by itself.`);
+    else done("wrn", `The board restarted with the version built ${esc(nice(b.build))}. ${esc(b.last || "")}`);
+    showBoard(b);
+  } catch (e) {
+    log("update: " + e.message);
+    done("bad", `<b>Not updated:</b> ${esc(e.message)}. Nothing was changed on the board unless it restarted.`);
+  }
+  busy(false);
+};
+
+// ------------------------------------------------------------ install: esptool-js, then the microSD
+window.doInstall = async () => {
+  if (BUSY || !REL || !port) return;
+  const erase = $("erase").checked;
+  if (erase && !confirm("Erase the board? Settings, accounts, Wi-Fi and the files in the internal memory are deleted. The microSD is not touched.")) return;
+  busy(true); work("Installing QuasiOS");
+  let transport = null;
+  try {
+    const files = [];
+    for (const f of REL.flash) files.push({ address: parseInt(f.addr, 16), data: await getFile(f.file, f.file) });
+    await closeCon();
+    bar(0, "Connecting to the chip's bootloader...");
+    transport = new Transport(port, false);
+    const term = { clean() { }, writeLine(t) { log(t); }, write(t) { log(t); } };
+    const loader = new ESPLoader({ transport, baudrate: 460800, terminal: term, debugLogging: false });
+    const chip = await loader.main();
+    log("chip: " + chip);
+    if (!/ESP32-C6/i.test(chip)) throw new Error(`this is an ${chip}: this QuasiOS is for the ESP32-C6`);
+    const tot = files.reduce((s, f) => s + f.data.length, 0), before = [0];
+    files.forEach((f, i) => before.push(before[i] + f.data.length));
+    if (erase) bar(0, "Erasing the board...");
+    await loader.writeFlash({
+      fileArray: files, flashMode: "keep", flashFreq: "keep", flashSize: "keep", eraseAll: erase, compress: true,
+      reportProgress: (i, w, t) => bar((before[i] + w / t * files[i].data.length) / tot, `Writing ${REL.flash[i].file}... ${Math.round((before[i] + w / t * files[i].data.length) / tot * 100)}%`),
+      calculateMD5Hash: img => md5(img),
+    });
+    bar(1, "Written and checked. Restarting the board...");
+    await loader.after("hard_reset");
+    await transport.disconnect(); transport = null;
+    await sleep(4000);
+    const b = await waitBoard(90, s => bar(1, `Waiting for QuasiOS to start... (up to ${s} s)`));
+    if (!b) {
+      done("wrn", `QuasiOS is written, but it doesn't answer on USB yet. Press the board's RESET button (or unplug and plug it back), then <b>Connect</b> again to copy Blue Radar to the microSD.`);
+      busy(false); return;
+    }
+    log("board: " + JSON.stringify(b));
+    if (!b.sd) {
+      done("ok", `<b>QuasiOS is installed</b> (built ${esc(nice(b.build))}). There is no microSD in the board: put one in and connect again to add Blue Radar, or copy the <a href="${esc(REL.page)}">release's quasios-sdcard zip</a> to it. ${next()}`);
+      showBoard(b); busy(false); return;
+    }
+    const bt = await getFile(REL.bt, "Blue Radar");
+    await con.send(bt, "/.sys/runtime/quasios-bt.bin", f => bar(f, `Copying Blue Radar to the microSD... ${Math.round(f * 100)}%`));
+    if ($("logos").checked && REL.logos && REL.logos.length) {
+      for (let i = 0; i < REL.logos.length; i++) {
+        const name = REL.logos[i].split("/").pop();
+        const d = await getFile(REL.logos[i], name);
+        await con.send(d, "/.sys/logos/" + name, f => bar((i + f) / REL.logos.length, `Copying the intro logos... ${i + 1} of ${REL.logos.length}`));
+      }
+    }
+    bar(1, "");
+    done("ok", `<b>QuasiOS is installed</b> (built ${esc(nice(b.build))}), with Blue Radar on the microSD. ${next()}`);
+    showBoard(b);
+  } catch (e) {
+    log("install: " + (e && e.message || e));
+    let m = esc(e && e.message || e);
+    if (/open|select|port|timed? ?out|Failed to connect/i.test(m)) m += ". If it keeps failing: hold the board's BOOT button, press and release RESET, release BOOT, then Connect and Install again.";
+    done("bad", `<b>Not installed:</b> ${m}`);
+  }
+  if (transport) { try { await transport.disconnect(); } catch (e) { } }
+  busy(false);
+};
+const next = () => `<br><br>Next: connect your phone to the board's Wi-Fi <b>QuasiPC-XXXX</b> (password <code>QuasiQuasi</code>), open <a href="http://quasipc.local">http://quasipc.local</a> and create the master account in Settings &gt; Users. More in <a href="https://github.com/Zapirio/QuasiOS/blob/main/docs/INSTALL.md#5-first-start">the guide</a>.`;
+
+if (!("serial" in navigator)) { $("nows").classList.remove("hide"); $("bcon").disabled = true; }
+loadRelease();
+</script>
+</body>
+</html>
