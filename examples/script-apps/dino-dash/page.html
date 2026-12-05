@@ -1,0 +1,57 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no"><link rel="stylesheet" href="/os/app.css"><style>
+body{--acc:#00e5ff;margin:0;user-select:none;-webkit-user-select:none;touch-action:manipulation}
+.sc{display:flex;justify-content:space-around;text-align:center;margin:8px 0 14px}.sc b{display:block;font:700 2em ui-monospace,Menlo,monospace;color:var(--acc)}.sc span{color:var(--mut);font-size:.8em}
+#jb{width:100%;height:46vh;border-radius:28px;border:0;background:var(--acc);color:#000;font:800 2.4em system-ui,sans-serif;letter-spacing:3px;cursor:pointer;box-shadow:0 10px 30px #0008}
+#jb:active,#jb.dn{transform:scale(.97);filter:brightness(1.2)}#msg{text-align:center;color:var(--mut);margin:12px 0;min-height:1.4em}
+#cv{display:block;width:100%;aspect-ratio:2/1;image-rendering:pixelated;image-rendering:crisp-edges;background:#000;border-radius:12px;margin-bottom:12px}#cv.hide+#jb{height:46vh}.loc #jb{height:24vh}
+</style></head>
+<body><div>
+<div class="sc"><div><b id="s">0</b><span>SCORE</span></div><div><b id="b">0</b><span>BEST</span></div></div>
+<canvas id="cv" class="hide" width="160" height="80"></canvas><button id="jb">JUMP</button><div id="msg">Tap JUMP</div>
+<p class="mut" style="font-size:.8em;text-align:center" id="hint">Space bar or the board's button jump too.</p>
+</div>
+<script src="/app/qa.js"></script><script>
+const $=id=>document.getElementById(id),toast=(t,e)=>qa.toast(t,e);
+const jb=$('jb');let L=null;
+function jump(e){if(e){e.preventDefault()}jb.classList.add('dn');setTimeout(()=>jb.classList.remove('dn'),90);
+ if(L)return L.jump();
+ qa.post('/jump','').catch(e=>toast(e.message,1))}
+// no screen on the board: the same game, here (160x80, 30 steps a second, as on the board)
+function local(best){
+ document.body.classList.add('loc');$('hint').textContent='This board has no screen: the game runs here. Space bar jumps too.';const cv=$('cv'),x=cv.getContext('2d');cv.classList.remove('hide');
+ const W=160,H=80,G=H-10,DX=12,S0=1.8,SM=3.6,GR=.36,JV=5.3,RW=[9,7,19],RH=[6,11,6];
+ const BODY=['            ### ','           #####','           #.###','           ##   ','          ###   ','    #########   ','  ############  ',' #############  ','##   #########  ','#     #######   '];
+ const LEGS=[['      ##   ##   ','      #     #   '],['       ## ##    ','        # #     '],['      ##  ##    ','     #      #   ']];
+ const HI='#00e5ff',FG='#c8c8c8',MID='#808080',DIM='#404040';
+ let st=0,sc=0,sp=S0,dy=0,vy=0,gO=0,hO=0,over=0,asked=0,rocks=[{x:0,k:0},{x:0,k:0},{x:0,k:0}],acc=0,last=0;
+ const far=()=>Math.max(0,...rocks.map(r=>r.x));
+ function place(r){const air=2*JV/GR;r.x=Math.max(W+10,far()+sp*air+40+Math.random()*90);r.k=sc<150?Math.random()*2|0:Math.random()*3|0}
+ function reset(){sc=0;sp=S0;dy=vy=0;rocks.forEach(r=>r.x=0);rocks.forEach(place)}
+ function step(){if(st!=1)return;dy+=vy;vy-=GR;if(dy<=0){dy=0;vy=0;if(asked&&performance.now()-asked<150)vy=JV;asked=0}
+  for(const r of rocks){r.x-=sp;if(r.x<-25)place(r)}gO=(gO+sp)%20;hO=(hO+sp*.25)%90;sc++;sp=Math.min(SM,S0+sc/900);
+  const bx0=DX+2,bx1=DX+14,by1=G-dy,by0=by1-10;
+  for(const r of rocks){const rx0=r.x+1,rx1=r.x+RW[r.k]-1,ry0=G-RH[r.k];if(bx1>rx0&&bx0<rx1&&by1>ry0+1&&by0<G){st=2;over=performance.now();
+   const s=sc/3|0;if(s>best){best=s;qa.post('/best','',{s}).catch(()=>{})}}}}
+ function spr(rows,px,py,c){for(let r=0;r<rows.length;r++)for(let i=0;i<rows[r].length;i++){const ch=rows[r][i];if(ch=='#'||ch=='.'){x.fillStyle=ch=='#'?c:'#000';x.fillRect(px+i,py+r,1,1)}}}
+ function rock(px,k){const one=(x0,w,h)=>{x.fillStyle=FG;x.fillRect(x0,G-h,w,h+1);x.fillStyle=HI;x.fillRect(x0+1,G-h+1,w-3,1);x.fillStyle=MID;x.fillRect(x0+w-3,G-h+2,1,h-3)};
+  if(k==0)one(px,9,6);else if(k==1)one(px,7,11);else{one(px,9,6);one(px+10,9,5)}}
+ function draw(){x.fillStyle='#000';x.fillRect(0,0,W,H);x.fillStyle=DIM;
+  for(let v=-hO;v<W+90;v+=90){x.beginPath();x.moveTo(v,G);x.lineTo(v+30,G-26);x.lineTo(v+60,G);x.fill();x.fillStyle='#000';x.fillRect(v+26,G-27,9,2);x.fillStyle=DIM;
+   const p=(performance.now()/300|0)%4;x.beginPath();x.arc(v+31+p,G-30-p*3,2+(p>>1),0,7);x.fill()}
+  x.fillStyle=MID;x.fillRect(0,G,W,1);x.fillStyle=DIM;for(let v=-gO;v<W;v+=20){x.fillRect(v+4,G+3,1,1);x.fillRect(v+12,G+6,3,1)}
+  for(const r of rocks)if(r.x<W)rock(Math.round(r.x),r.k);
+  const y=Math.round(G-12-dy+1),l=dy>0?2:st==1?(sc/5|0)%2:0;spr(BODY,DX,y,HI);spr(LEGS[l],DX,y+10,HI);
+  x.font='8px monospace';x.fillStyle=MID;x.textAlign='right';x.fillText('HI '+String(best).padStart(5,'0')+'  '+String(sc/3|0).padStart(5,'0'),W-2,9);
+  if(st!=1){x.textAlign='center';x.fillStyle=HI;x.font='bold 16px monospace';x.fillText(st==0?'DINO DASH':'GAME OVER',W/2,30);x.fillStyle=FG;x.font='8px monospace';x.fillText(st==0?'tap JUMP':'JUMP = play again',W/2,44)}
+  $('s').textContent=sc/3|0;$('b').textContent=best;$('msg').textContent=st==0?'Tap JUMP to start':st==2?'Game over! Tap JUMP to play again':'Go go go!'}
+ function frame(t){requestAnimationFrame(frame);if(!last)last=t;acc+=Math.min(200,t-last);last=t;while(acc>=1000/30){acc-=1000/30;step()}draw()}
+ reset();requestAnimationFrame(frame);
+ return{jump(){if(st==0){reset();st=1;return}if(st==2){if(performance.now()-over>700){reset();st=1}return}if(dy<=.01)vy=JV;else asked=performance.now()}};
+}
+jb.addEventListener('touchstart',jump,{passive:false});jb.addEventListener('mousedown',jump);
+document.addEventListener('keydown',e=>{if(e.code=='Space'||e.key=='ArrowUp'){if(!e.repeat)jump(e)}});
+async function poll(){if(L)return;try{const d=await qa.get('/game');if(d.scr===0){L=local(d.best);return}$('s').textContent=d.sc;$('b').textContent=d.best;
+ $('msg').textContent=d.st==0?'Tap JUMP to start':d.st==2?'Game over! Tap JUMP to play again':'Go go go!'}catch(e){}}
+poll();setInterval(poll,800);
+</script></body></html>

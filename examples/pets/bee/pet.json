@@ -1,0 +1,14 @@
+{
+  "id": "bee",
+  "name": "Bee",
+  "version": 1,
+  "adult": 1,
+  "min": {
+    "food": 60,
+    "energy": 70
+  },
+  "effects": {
+    "meat": "refuse",
+    "whiskey": "refuse"
+  }
+}

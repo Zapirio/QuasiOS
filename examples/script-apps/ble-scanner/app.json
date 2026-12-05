@@ -1,0 +1,17 @@
+{
+  "api": 1,
+  "id": "ble-scanner",
+  "name": "BLE Scanner",
+  "version": "1.0",
+  "author": "QuasiPC",
+  "icon": "icon.png",
+  "color": "#3d8bff",
+  "category": "Connections",
+  "description": "Lists the Bluetooth LE devices nearby, strongest first, and can make the board a beacon. An example of a script app that uses Bluetooth.",
+  "hardware": [],
+  "permissions": [
+    "screen",
+    "web",
+    "bluetooth"
+  ]
+}

@@ -1,0 +1,363 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<title>Viking Fury</title></head><body>
+<script src="/app/qa.js"></script><script src="f/retro.js"></script>
+<script>
+// Viking Fury: the barbarian of the spot, his hammer, the goblins, and at the end
+// the orc in armour. A side-scrolling brawler in the early-90s way: walk to the
+// right, clear each wave, beat the boss. A = hammer (the third blow in a row
+// smashes the ground), B = jump (A in the air: a blow from above).
+const R = Retro.init({ a: 'HAMMER', b: 'JUMP', dpad: 'all', ca: '#ff7a20', cb: '#c8c8c0',
+  help: 'Computer: arrows to walk, Z = hammer, X = jump' });
+const { W, H, ctx } = R;
+const IMG = {}; for (const n of ['title', 'go', 'boss', 'victory', 'gameover', 'quasios']) IMG[n] = R.image('f/' + n + '.png');
+const TOP = 134, BOT = 188, LEN = 1500;
+
+let P, foes, shots, food, camX, lockX, waves, level, state, tS, score, lives, boss, goAt, sparks, shake, combo, comboT;
+
+function newGame() { level = 0; score = 0; lives = 3; startLevel() }
+function startLevel() {
+  P = { x: 60, y: 160, z: 0, vz: 0, dir: 1, hp: 100, act: 'idle', t: 0, inv: 90, flash: 0 };
+  foes = []; shots = []; food = []; sparks = []; camX = 0; lockX = null; boss = null; goAt = -999; combo = 0; comboT = 0; shake = 0;
+  const g = (n, th) => Array.from({ length: n }, (_, i) => ({ thrower: i < (th || 0) }));
+  waves = [{ x: 0, list: g(3) }, { x: 280, list: g(4, 1) }, { x: 620, list: g(5, 1) }, { x: 960, list: g(6, 2) }, { x: LEN - W, list: g(2), boss: true }];
+  for (const w of waves) w.list.forEach(f => f.n = 0);
+  state = 'play'; tS = 0;
+}
+
+// ---------------------------------------------------------------- the creatures
+function goblin(x, y, thrower) {
+  return { kind: 'goblin', x, y, z: 0, vz: 0, dir: -1, hp: 3 + level, act: 'walk', t: R.irnd(0, 30), cool: R.irnd(30, 90), thrower, flash: 0, vx: 0, side: Math.random() < 0.5 ? -1 : 1 };
+}
+function orc(x) { return { kind: 'orc', x, y: 160, z: 0, vz: 0, dir: -1, hp: 50 + level * 15, max: 50 + level * 15, act: 'walk', t: 0, cool: 60, flash: 0, vx: 0, called: false, flinch: 0 } }
+function spawnWave(w) {
+  lockX = w.x;
+  w.list.forEach((s, i) => {
+    const left = i % 3 == 2 && !w.boss;
+    const f = goblin(left ? w.x - 20 - i * 14 : w.x + W + 20 + i * 18, R.rnd(TOP + 4, BOT - 4), s.thrower);
+    f.delay = i * 40;
+    foes.push(f);
+  });
+  if (w.boss) { boss = orc(w.x + W + 40); foes.push(boss); R.tone(70, 900, { type: 'sawtooth', to: 50, vol: 0.2 }); state = 'bossin'; tS = 0 }
+}
+
+// ---------------------------------------------------------------- blows
+function hurt(e, dmg, dir, down) {
+  if (e.act == 'dead') return;
+  e.hp -= dmg; e.flash = 10; e.dir = -dir;
+  if (e.kind == 'orc') {
+    score += 50;
+    if (e.hp <= 0) { e.act = 'dead'; e.t = 0; shake = 30; R.noise(900, 0.4, 500); R.tone(60, 1200, { type: 'sawtooth', to: 30, vol: 0.25 }); score += 5000; state = 'won'; tS = 0; for (const g of foes) if (g.kind == 'goblin' && g.act != 'dead') { g.act = 'dead'; g.t = 0; g.vx = Math.sign(g.x - e.x) * 3; g.vz = 3 } return }
+    if (++e.flinch % 3 == 0 || down) { e.act = 'hurt'; e.t = 0; e.vx = dir * 2 }
+    if (!e.called && e.hp < e.max / 2) { e.called = true; for (let i = 0; i < 2 + level; i++) { const f = goblin(camX + (i % 2 ? -20 : W + 20), R.rnd(TOP, BOT), i == 0); f.delay = i * 30; foes.push(f) } }
+    return;
+  }
+  R.tone(900, 50, { to: 1400, vol: 0.06 });
+  if (e.hp <= 0) { e.act = 'dead'; e.t = 0; e.vx = dir * 3.5; e.vz = 3; score += 100 + combo * 20; if (Math.random() < 0.12) food.push({ x: e.x, y: e.y, t: 0 }); return }
+  e.act = down ? 'down' : 'hurt'; e.t = 0; e.vx = dir * (down ? 3.5 : 1.6); if (down) e.vz = 2.5;
+}
+function swingHits(range, dmg, down) {
+  let any = false;
+  for (const e of foes) {
+    if (e.act == 'dead' || e.delay > 0) continue;
+    const dx = (e.x - P.x) * P.dir, dy = Math.abs(e.y - P.y), reach = e.kind == 'orc' ? range + 12 : range;
+    if (dx > -8 && dx < reach && dy < (e.kind == 'orc' ? 16 : 12) && e.z < 20) { hurt(e, dmg, P.dir, down); any = true; spark(e.x - P.dir * 6, e.y - (e.kind == 'orc' ? 40 : 18) - e.z) }
+  }
+  if (any) { R.noise(120, 0.3, 1200); R.tone(110, 120, { to: 60, vol: 0.15 }); shake = Math.max(shake, down ? 8 : 4) }
+  else R.noise(90, 0.06, 5000);
+}
+function spark(x, y) { for (let i = 0; i < 10; i++) sparks.push({ x, y, vx: R.rnd(-2.5, 2.5), vy: R.rnd(-3, 0.5), t: 16, c: i % 2 ? '#ffd000' : '#fff' }) }
+function hitPlayer(dmg, dir, down) {
+  if (P.inv > 0 || P.act == 'dead') return;
+  P.hp -= dmg; P.flash = 12; P.inv = down ? 60 : 30; shake = Math.max(shake, 6);
+  R.noise(160, 0.25, 900); R.tone(180, 140, { to: 90, type: 'square', vol: 0.1 });
+  if (P.hp <= 0) { P.hp = 0; P.act = 'dead'; P.t = 0; P.dir = -dir; return }
+  P.act = down ? 'down' : 'hurt'; P.t = 0; P.vx = dir * (down ? 3 : 1.5); if (down) P.vz = 3;
+}
+
+// ---------------------------------------------------------------- update
+function update() {
+  tS++;
+  if (shake) shake--;
+  sparks = sparks.filter(s => (s.x += s.vx, s.y += s.vy, s.vy += 0.25, --s.t > 0));
+  if (state == 'title') { if (tS > 20 && (R.hit('a') || R.hit('start'))) { R.unlock(); newGame() } return }
+  if (state == 'hiscore') { if (!R.hiUpdate()) { state = 'title'; tS = 0 } return }
+  if (state == 'over') { if (tS > 150) { state = 'hiscore'; R.hiscore(score) } return }
+  if (state == 'won') {
+    stepFoes();
+    if (tS == 90) R.jingle([392, 523, 659, 784, 659, 784, 1047], 140);
+    if (tS > 330 || (tS > 120 && R.hit('a'))) { level++; score += P.hp * 30 + lives * 1000; startLevel() }
+    return;
+  }
+  if (state == 'bossin' && tS > 100) state = 'play';
+  stepPlayer(); stepFoes();
+  // waves and the camera
+  if (lockX === null) {
+    const target = R.clamp(P.x - 130, 0, LEN - W);
+    if (target > camX) camX += Math.min(2, target - camX);
+    const w = waves.find(w => !w.done && camX >= w.x - 1);
+    if (w) { w.done = true; camX = w.x; spawnWave(w) }
+  } else if (!foes.some(f => f.act != 'dead' && f.kind) || (boss && boss.act == 'dead')) {
+    lockX = null; goAt = R.t; R.jingle([523, 784], 100);
+  }
+  if (R.t % 60 == 0) R.live(score, true);
+}
+function stepPlayer() {
+  const p = P; p.t++; if (p.inv > 0) p.inv--; if (p.flash) p.flash--; if (comboT > 0 && --comboT == 0) combo = 0;
+  // in the air
+  if (p.z > 0 || p.vz) { p.z += p.vz; p.vz -= 0.35; if (p.z <= 0) { p.z = 0; p.vz = 0; if (p.act == 'jump' || p.act == 'jsmash') { p.act = 'idle'; R.noise(50, 0.08, 800) } } }
+  if (p.act == 'hurt') { p.x += p.vx; p.vx *= 0.85; if (p.t > 16) p.act = 'idle' }
+  if (p.act == 'down') { p.x += p.vx; p.vx *= 0.9; if (p.t > 50) { p.act = 'idle'; p.inv = 60 } }
+  if (p.act == 'dead') {
+    if (p.t == 1) R.jingle([392, 330, 262], 200, 'triangle');
+    if (p.t > 120) { if (--lives > 0) { p.hp = 100; p.act = 'idle'; p.inv = 150; for (const e of foes) if (Math.abs(e.x - p.x) < 80 && e.kind == 'goblin') hurt(e, 1, Math.sign(e.x - p.x) || 1, true) } else { state = 'over'; tS = 0 } }
+    return;
+  }
+  if (p.act == 'swing' || p.act == 'smash') {
+    const end = p.act == 'smash' ? 30 : 20, at = p.act == 'smash' ? 14 : 8;
+    if (p.t == at) swingHits(p.act == 'smash' ? 50 : 40, p.act == 'smash' ? 2 : 1, p.act == 'smash');
+    if (p.t >= end) { p.act = 'idle'; comboT = 16 }
+    return;
+  }
+  if (p.act == 'jsmash' && p.t == 6) swingHits(44, 2, true);
+  if (p.act != 'idle' && p.act != 'walk' && p.act != 'jump') return;
+  // walking
+  let mx = 0, my = 0;
+  if (R.key('left')) mx = -1; if (R.key('right')) mx = 1; if (R.key('up')) my = -1; if (R.key('down')) my = 1;
+  if (mx) p.dir = mx;
+  p.x += mx * 1.6; p.y = R.clamp(p.y + my * 1.1, TOP, BOT);
+  const lo = lockX === null ? camX + 10 : lockX + 10, hi = lockX === null ? Math.min(LEN - 10, camX + W - 10) : lockX + W - 10;
+  p.x = R.clamp(p.x, lo, hi);
+  if (p.z == 0) p.act = mx || my ? 'walk' : 'idle';
+  if (R.hit('b') && p.z == 0) { p.vz = 5.2; p.act = 'jump'; p.t = 0; R.tone(300, 120, { to: 600, type: 'triangle', vol: 0.06 }) }
+  if (R.hit('a')) {
+    if (p.z > 0) { p.act = 'jsmash'; p.t = 0; R.noise(80, 0.08, 4000) }
+    else { combo = comboT > 0 ? combo + 1 : 1; p.act = combo >= 3 ? 'smash' : 'swing'; if (combo >= 3) combo = 0; p.t = 0; R.noise(70, 0.07, 5000) }
+  }
+  // the roast: strength back
+  food = food.filter(f => { f.t++; if (Math.abs(f.x - p.x) < 14 && Math.abs(f.y - p.y) < 10) { p.hp = Math.min(100, p.hp + 35); score += 200; R.jingle([784, 988, 1175], 60); return false } return f.t < 900 });
+}
+function stepFoes() {
+  for (const e of foes) {
+    if (e.delay > 0) { e.delay--; continue }
+    e.t++; if (e.flash) e.flash--;
+    if (e.z > 0 || e.vz) { e.z += e.vz; e.vz -= 0.3; if (e.z <= 0) { e.z = 0; e.vz = 0 } }
+    if (e.act == 'dead') { e.x += e.vx; e.vx *= 0.95; continue }
+    if (e.kind == 'orc') { stepOrc(e); continue }
+    if (e.act == 'hurt') { e.x += e.vx; e.vx *= 0.85; if (e.t > 14) { e.act = 'walk'; e.cool = Math.max(e.cool, 30) } continue }
+    if (e.act == 'down') { e.x += e.vx; e.vx *= 0.9; if (e.t > 50) { e.act = 'walk'; e.cool = 40 } continue }
+    if (P.act == 'dead' && e.act == 'walk') { e.x += Math.sign(e.x - P.x) * 0.6; continue }
+    if (e.cool > 0) e.cool--;
+    const dx = P.x - e.x, dy = P.y - e.y;
+    e.dir = dx > 0 ? 1 : -1;
+    if (e.act == 'walk') {
+      const want = e.thrower ? 110 : 22;                    // where it wants to stand: beside you, or far for throwing
+      const tx = P.x - Math.sign(dx || e.side) * want;
+      const sp = 0.75 + level * 0.1;
+      if (Math.abs(tx - e.x) > 3) e.x += Math.sign(tx - e.x) * sp;
+      if (Math.abs(dy) > 2) e.y += Math.sign(dy) * sp * 0.6;
+      e.x = R.clamp(e.x, camX - 30, camX + W + 30);
+      if (e.cool == 0 && Math.abs(dy) < 8) {
+        if (e.thrower && Math.abs(dx) < 170) { e.act = 'throw'; e.t = 0 }
+        else if (!e.thrower && Math.abs(dx) < 30) { e.act = 'wind'; e.t = 0 }
+      }
+    } else if (e.act == 'wind') {                           // the knife goes back... then forward
+      if (e.t == 16) { e.act = 'stab'; e.t = 0; if (Math.abs(P.x + -e.dir * 0 - e.x) < 30 && Math.abs(P.y - e.y) < 10 && P.z < 16) hitPlayer(7 + level * 2, e.dir, false) }
+    } else if (e.act == 'stab') { if (e.t > 10) { e.act = 'walk'; e.cool = R.irnd(50, 110) - level * 10 } }
+    else if (e.act == 'throw') {
+      if (e.t == 20) { shots.push({ x: e.x + e.dir * 8, y: e.y, dir: e.dir, t: 0 }); R.tone(1200, 60, { to: 500, vol: 0.05 }) }
+      if (e.t > 34) { e.act = 'walk'; e.cool = R.irnd(110, 170) - level * 15 }
+    }
+  }
+  foes = foes.filter(e => !(e.act == 'dead' && e.kind == 'goblin' && e.t > 50));
+  shots = shots.filter(s => {
+    s.x += s.dir * 3.2; s.t++;
+    if (Math.abs(s.x - P.x) < 8 && Math.abs(s.y - P.y) < 9 && P.z < 18) { hitPlayer(6 + level * 2, s.dir, false); return false }
+    return s.t < 120;
+  });
+}
+function stepOrc(e) {
+  const dx = P.x - e.x, dy = P.y - e.y;
+  if (e.act == 'hurt') { e.x += e.vx; e.vx *= 0.8; if (e.t > 12) { e.act = 'walk'; e.cool = 20 } return }
+  if (e.cool > 0) e.cool--;
+  if (e.act == 'walk') {
+    e.dir = dx > 0 ? 1 : -1;
+    if (P.act != 'dead') { if (Math.abs(dx) > 40) e.x += Math.sign(dx) * (0.6 + level * 0.1); if (Math.abs(dy) > 2) e.y += Math.sign(dy) * 0.5 }
+    e.x = R.clamp(e.x, camX + 20, camX + W - 20);
+    if (e.cool == 0 && P.act != 'dead') {
+      if (Math.abs(dx) < 60 && Math.abs(dy) < 14) { e.act = 'raise'; e.t = 0; R.tone(90, 400, { type: 'sawtooth', to: 140, vol: 0.12 }) }
+      else if (Math.abs(dx) > 110 && Math.random() < 0.02) { e.act = 'crouch'; e.t = 0; R.tone(60, 500, { type: 'sawtooth', vol: 0.15 }) }
+    }
+  } else if (e.act == 'raise') {                            // the sword up: a moment to get away
+    if (e.t >= 34 - level * 4) { e.act = 'slash'; e.t = 0; R.noise(200, 0.2, 3000); if (dx * e.dir > -10 && dx * e.dir < 70 && Math.abs(dy) < 16 && P.z < 22) hitPlayer(20 + level * 4, e.dir, true) }
+  } else if (e.act == 'slash') { if (e.t > 22) { e.act = 'walk'; e.cool = 60 - level * 8 } }
+  else if (e.act == 'crouch') { e.dir = dx > 0 ? 1 : -1; if (e.t > 30) { e.act = 'charge'; e.t = 0; e.y += Math.sign(dy) * Math.min(Math.abs(dy), 8) } }
+  else if (e.act == 'charge') {                             // the run across the screen
+    e.x += e.dir * (4 + level * 0.5);
+    if (Math.abs(P.x - e.x) < 18 && Math.abs(P.y - e.y) < 14 && P.z < 20) hitPlayer(18 + level * 3, e.dir, true);
+    if (e.x < camX + 16 || e.x > camX + W - 16 || e.t > 90) { e.act = 'walk'; e.cool = 50; shake = 8; R.noise(300, 0.25, 600) }
+  }
+}
+
+// ---------------------------------------------------------------- drawing
+const SKY = ['#3a1a2a', '#5a2230', '#8a2e2e', '#b8442c', '#d8642e', '#ec8a3a', '#f4a850'];
+function mountains(seed, h, col, f, y0) {
+  const c = document.createElement('canvas'); c.width = 640; c.height = h; const x = c.getContext('2d');
+  x.fillStyle = col; x.beginPath(); x.moveTo(0, h);
+  let s = seed; const r = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  for (let i = 0; i <= 640; i += 40) x.lineTo(i, i == 0 || i == 640 ? h * 0.5 : h * (0.1 + r() * 0.6)), x.lineTo(i + 20, h * (0.5 + r() * 0.3));
+  x.lineTo(640, h); x.fill();
+  return { c, f, y0 };
+}
+const MTN = [mountains(11, 50, '#6a2a36', 0.15, 86), mountains(5, 40, '#3e1a26', 0.3, 100)];
+function back() {
+  for (let i = 0; i < SKY.length; i++) { ctx.fillStyle = SKY[i]; ctx.fillRect(0, i * 18, W, 19) }
+  for (const m of MTN) { const x = -((camX * m.f) % 640); ctx.drawImage(m.c, x, m.y0); ctx.drawImage(m.c, x + 640, m.y0) }
+  ctx.fillStyle = '#2a1a1e'; ctx.fillRect(0, 128, W, 72);
+  ctx.fillStyle = '#3a2420'; ctx.fillRect(0, 128, W, 4);
+  for (let i = 0; i < 40; i++) {                            // pebbles, scrolling with the ground
+    const wx = i * 53 % 640, x = ((wx - camX) % 640 + 640) % 640 - 10, y = 136 + (i * 29) % 56;
+    ctx.fillStyle = i % 3 ? '#5a4036' : '#6e5244'; ctx.fillRect(x | 0, y, 4 - (i % 2), 2);
+  }
+}
+function shadow(x, y, w) { ctx.fillStyle = '#0006'; ctx.beginPath(); ctx.ellipse(x, y, w, w / 4, 0, 0, 7); ctx.fill() }
+function viking(p) {                                         // bald, black beard, bare chest, the hammer
+  const t = p.t, x = (p.x - camX) | 0, y = (p.y - p.z) | 0;
+  shadow(x, p.y, 14);
+  if (p.inv > 0 && p.act != 'dead' && (R.t >> 2) % 2) return;
+  ctx.save(); ctx.translate(x, y); ctx.scale(p.dir, 1);
+  if (p.act == 'down' || p.act == 'dead') { ctx.rotate(-Math.min(1, p.t / 12) * 1.45) }
+  const skin = p.flash && (p.flash >> 1) % 2 ? '#fff' : '#e0a070', dk = '#b87a50', f = (c, a, b, w, h) => { ctx.fillStyle = c; ctx.fillRect(a, b, w, h) };
+  const walk = p.act == 'walk' ? Math.sin(R.t / 5) * 4 : 0;
+  // legs, boots, belt
+  f('#5a3a24', -8 + walk, -18, 7, 14); f('#5a3a24', 2 - walk, -18, 7, 14);
+  f('#3a2418', -9 + walk, -5, 9, 5); f('#3a2418', 1 - walk, -5, 9, 5);
+  f('#6a4428', -10, -24, 21, 8); f('#2a1810', -10, -26, 21, 3); ctx.fillStyle = '#e0b030'; ctx.beginPath(); ctx.arc(0, -24, 2.5, 0, 7); ctx.fill();
+  // torso: wide, the muscles marked
+  ctx.fillStyle = skin; ctx.beginPath(); ctx.moveTo(-9, -26); ctx.lineTo(10, -26); ctx.lineTo(14, -44); ctx.lineTo(-12, -44); ctx.fill();
+  f(dk, -1, -42, 1, 14); f(dk, -6, -36, 11, 1); f(dk, -5, -31, 9, 1);
+  // head: bald, the black beard
+  ctx.fillStyle = skin; ctx.beginPath(); ctx.arc(1, -50, 6.5, 0, 7); ctx.fill();
+  f('#1a1210', -3, -49, 11, 5); ctx.fillStyle = '#1a1210'; ctx.beginPath(); ctx.moveTo(-3, -45); ctx.lineTo(8, -45); ctx.lineTo(3, -36); ctx.fill();
+  f('#1a1210', 3, -53, 4, 1); f('#fff', 5, -52, 1, 1);
+  // the hammer: its angle follows the blow
+  let a = -0.6;                                              // over the shoulder
+  if (p.act == 'swing') a = t < 8 ? -2.2 + t * 0.05 : Math.min(1.2, -1.8 + (t - 7) * 0.9);
+  if (p.act == 'smash') a = t < 14 ? -2.6 - t * 0.02 : Math.min(1.6, -2.8 + (t - 13) * 0.8);
+  if (p.act == 'jsmash') a = Math.min(1.7, -2.4 + t * 0.5);
+  if (p.act == 'hurt' || p.act == 'down' || p.act == 'dead') a = -1.2;
+  ctx.save(); ctx.translate(6, -40); ctx.rotate(a);
+  f(skin, -2, -2, 12, 5);                                    // the arm
+  f('#6a4428', 6, -1.5, 30, 3);                              // the handle
+  f('#8a8a92', 30, -7, 10, 15); f('#b8b8c0', 30, -7, 10, 3); f('#5a5a62', 38, -7, 2, 15);
+  ctx.restore();
+  f(skin, -14, -42, 5, 12);                                  // the other arm
+  ctx.restore();
+}
+function goblinDraw(e) {
+  const x = (e.x - camX) | 0, y = (e.y - e.z) | 0;
+  if (e.delay > 0) return;
+  shadow(x, e.y, 9);
+  if (e.act == 'dead' && (e.t >> 2) % 2) return;
+  ctx.save(); ctx.translate(x, y); ctx.scale(e.dir, 1);
+  if (e.act == 'down' || e.act == 'dead') ctx.rotate(-Math.min(1, e.t / 8) * 1.4);
+  const skin = e.flash && (e.flash >> 1) % 2 ? '#fff' : e.thrower ? '#7aa04a' : '#6a9a4a', f = (c, a, b, w, h) => { ctx.fillStyle = c; ctx.fillRect(a, b, w, h) };
+  const walk = e.act == 'walk' ? Math.sin(R.t / 4 + e.x) * 3 : 0;
+  f(skin, -5 + walk, -9, 3, 9); f(skin, 2 - walk, -9, 3, 9);
+  f(e.thrower ? '#5a3a6a' : '#5a3a24', -6, -19, 12, 11);
+  ctx.fillStyle = skin; ctx.beginPath(); ctx.arc(1, -23, 5, 0, 7); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(-3, -25); ctx.lineTo(-11, -29); ctx.lineTo(-3, -22); ctx.fill();   // the pointed ear
+  f('#ffd000', 3, -25, 2, 2); f('#000', 4, -25, 1, 1); f('#e8e0c0', 4, -20, 3, 1);
+  let kx = 6, ky = -14;
+  if (e.act == 'wind') { kx = -6; ky = -20 } else if (e.act == 'stab') { kx = 14; ky = -14 } else if (e.act == 'throw') { kx = e.t < 20 ? -6 : 10; ky = -22 }
+  f(skin, Math.min(0, kx), ky, Math.abs(kx) + 2, 3);
+  if (!(e.act == 'throw' && e.t >= 20)) { f('#c8c8d0', kx, ky - 1, 7, 2); f('#5a3a24', kx - 2, ky - 1, 3, 3) }
+  ctx.restore();
+}
+function orcDraw(e) {                                         // big, green, grey armour, the sword
+  const x = (e.x - camX) | 0, y = (e.y - e.z) | 0, t = e.t;
+  shadow(x, e.y, 22);
+  if (e.act == 'dead' && t > 60 && (t >> 2) % 2) return;
+  ctx.save(); ctx.translate(x, y); ctx.scale(e.dir, 1);
+  if (e.act == 'dead') ctx.rotate(-Math.min(1, t / 30) * 1.4);
+  const fl = e.flash && (e.flash >> 1) % 2, skin = fl ? '#fff' : '#4a7a3a', ar = fl ? '#fff' : '#8a8a92', ad = '#5a5a62', f = (c, a, b, w, h) => { ctx.fillStyle = c; ctx.fillRect(a, b, w, h) };
+  const low = e.act == 'crouch' || e.act == 'charge' ? 8 : 0, walk = e.act == 'walk' || e.act == 'charge' ? Math.sin(R.t / 6) * 4 : 0;
+  f(skin, -12 + walk, -24, 10, 24); f(skin, 3 - walk, -24, 10, 24);
+  f(ad, -13 + walk, -8, 12, 8); f(ad, 2 - walk, -8, 12, 8);                                  // the greaves
+  ctx.translate(0, low);
+  f('#3a2a20', -15, -34, 30, 12);                            // the skirt of leather
+  f(ar, -16, -62, 32, 30); f(ad, -16, -48, 32, 3); f('#b8b8c0', -16, -62, 32, 3);           // the breastplate
+  f(ar, -22, -66, 12, 10); f(ar, 10, -66, 12, 10);           // the shoulders
+  ctx.fillStyle = skin; ctx.beginPath(); ctx.arc(2, -72, 9, 0, 7); ctx.fill();
+  f(ar, -8, -84, 20, 9); f(ad, -8, -77, 20, 2); f('#1a1a1a', 6, -76, 5, 3);                 // the helmet and its slit
+  ctx.fillStyle = '#ff3020'; ctx.fillRect(7, -75, 3, 1);
+  f('#e8e0c0', 4, -66, 2, 4); f('#e8e0c0', 9, -66, 2, 4);   // the tusks
+  // the sword
+  let a = 0.4;
+  if (e.act == 'raise') a = -2.4 - Math.min(1, t / 10) * 0.3;
+  if (e.act == 'slash') a = Math.min(1.3, -2.6 + t * 0.8);
+  if (e.act == 'crouch' || e.act == 'charge') a = 1.4;
+  if (e.act == 'raise' && (t >> 2) % 2) { ctx.fillStyle = '#ffffff50'; ctx.beginPath(); ctx.arc(14, -62, 18, 0, 7); ctx.fill() }
+  ctx.save(); ctx.translate(12, -58); ctx.rotate(a);
+  f(skin, -2, -3, 12, 7); f('#3a2a20', 9, -2, 8, 5); f('#c0a040', 16, -6, 3, 13); f('#d8d8e0', 19, -3, 42, 7); f('#fff', 19, -3, 42, 2);
+  ctx.restore();
+  f(skin, -24, -60, 7, 18);
+  ctx.restore();
+}
+
+function hud() {
+  ctx.fillStyle = '#000'; ctx.fillRect(6, 5, 102, 8); ctx.fillStyle = '#3a1a1a'; ctx.fillRect(7, 6, 100, 6);
+  ctx.fillStyle = P.hp < 25 && (R.t >> 3) % 2 ? '#ff4030' : '#ffd000'; ctx.fillRect(7, 6, P.hp, 6);
+  R.text('VIKING', 7, 16, '#fff', 1, 'l', '#000');
+  for (let i = 0; i < lives; i++) { ctx.fillStyle = '#e0a070'; ctx.fillRect(48 + i * 9, 16, 6, 6); ctx.fillStyle = '#1a1210'; ctx.fillRect(49 + i * 9, 19, 4, 3) }
+  R.text(String(score), W - 6, 6, '#ffd000', 2, 'r', '#000');
+  if (level) R.text('LEVEL ' + (level + 1), W - 6, 22, '#fff', 1, 'r', '#000');
+  if (boss && boss.act != 'dead') {
+    R.text('THE ORC', W / 2, 176, '#fff', 1, 'c', '#000');
+    ctx.fillStyle = '#000'; ctx.fillRect(W / 2 - 81, 185, 162, 8); ctx.fillStyle = '#3a1a1a'; ctx.fillRect(W / 2 - 80, 186, 160, 6);
+    ctx.fillStyle = '#ff5020'; ctx.fillRect(W / 2 - 80, 186, 160 * Math.max(0, boss.hp) / boss.max, 6);
+  }
+  if (lockX === null && R.t - goAt < 200 && state == 'play' && (R.t >> 4) % 2) {
+    if (IMG.go.complete) ctx.drawImage(IMG.go, W - IMG.go.width - 30, 50);
+    ctx.fillStyle = '#ffd000'; ctx.beginPath(); ctx.moveTo(W - 26, 58); ctx.lineTo(W - 10, 70); ctx.lineTo(W - 26, 82); ctx.fill();
+  }
+}
+const center = (img, y) => img.complete && ctx.drawImage(img, (W - img.width) / 2 | 0, y);
+
+function draw() {
+  ctx.save();
+  if (shake) ctx.translate((Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake * 0.6);
+  back();
+  if (state == 'title') {
+    ctx.restore();
+    ctx.fillStyle = '#0005'; ctx.fillRect(0, 0, W, H);
+    center(IMG.title, 10);
+    camX = 0;
+    viking({ x: 90, y: 168, z: 0, dir: 1, act: 'idle', t: 0, inv: 0, flash: 0 });
+    goblinDraw({ x: 200, y: 170, z: 0, dir: -1, act: 'wind', t: 0, flash: 0 }); goblinDraw({ x: 230, y: 160, z: 0, dir: -1, act: 'walk', t: 0, flash: 0, thrower: true });
+    if ((R.t >> 5) % 2) R.text('PRESS A', W / 2, 108, '#fff', 1, 'c', '#000');
+    R.text('A HAMMER   B JUMP   A IN THE AIR: SMASH', W / 2, 190, '#ddd', 1, 'c', '#000');
+    if (R.best) R.text('RECORD ' + R.best, W - 4, 4, '#ffd000', 1, 'r', '#000');
+    return;
+  }
+  for (const f of food) { const x = f.x - camX; if (f.t > 700 && (f.t >> 3) % 2) continue; ctx.fillStyle = '#8a4a20'; ctx.beginPath(); ctx.ellipse(x, f.y - 4, 7, 4, 0, 0, 7); ctx.fill(); ctx.fillStyle = '#f0e0c0'; ctx.fillRect(x + 6, f.y - 5, 5, 2) }
+  const all = [...foes.map(e => ({ y: e.y, d: () => e.kind == 'orc' ? orcDraw(e) : goblinDraw(e) })), { y: P.y, d: () => viking(P) }];
+  all.sort((a, b) => a.y - b.y).forEach(o => o.d());
+  for (const s of shots) { const x = (s.x - camX) | 0; ctx.save(); ctx.translate(x, s.y - 16); ctx.rotate(s.t * 0.5); ctx.fillStyle = '#d8d8e0'; ctx.fillRect(-4, -1, 8, 2); ctx.restore() }
+  for (const s of sparks) { ctx.fillStyle = s.c; ctx.fillRect((s.x - camX) | 0, s.y | 0, 2, 2) }
+  ctx.restore();
+  hud();
+  if (state == 'bossin') { ctx.fillStyle = '#a0000030'; ctx.fillRect(0, 0, W, H); if ((tS >> 3) % 2) center(IMG.boss, 60); R.text('WARNING', W / 2, 46, '#ff4030', 1, 'c', '#000') }
+  if (state == 'won' && tS > 60) {
+    ctx.fillStyle = `rgba(0,0,0,${Math.min(0.85, (tS - 60) / 60)})`; ctx.fillRect(0, 0, W, H);
+    center(IMG.victory, 50);
+    if (tS > 120) center(IMG.quasios, 100);
+    if (tS > 160) R.text('NEXT: THE ORCS COME BACK STRONGER', W / 2, 160, '#aaa', 1, 'c');
+  }
+  if (state == 'over') { ctx.fillStyle = '#000a'; ctx.fillRect(0, 0, W, H); center(IMG.gameover, 80) }
+  if (state == 'hiscore') R.hiDraw();
+}
+
+state = 'title'; tS = 0; camX = 0; foes = []; sparks = []; shake = 0; food = []; shots = [];
+R.loop(update, draw);
+</script></body></html>

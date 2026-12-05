@@ -1,0 +1,12 @@
+{
+  "api": 1,
+  "id": "image-compressor",
+  "name": "Image Compressor",
+  "version": "1.0",
+  "author": "QuasiPC",
+  "icon": "🗜️",
+  "color": "#2ec4a6",
+  "category": "File management",
+  "description": "Makes your JPEG, PNG and WebP pictures much smaller without visible loss: MozJPEG, WebP and OxiPNG. The phone or PC that opens it does the work (checked first); the board only keeps the files.",
+  "permissions": ["screen", "web", "storage", "files"]
+}

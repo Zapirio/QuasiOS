@@ -1,0 +1,10 @@
+{
+  "id": "spider",
+  "name": "Spider",
+  "version": 1,
+  "adult": 1440,
+  "decay": {
+    "food": 0.5
+  },
+  "damage": 0.5
+}

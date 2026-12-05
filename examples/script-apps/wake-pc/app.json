@@ -1,0 +1,12 @@
+{
+  "api": 1,
+  "id": "wake-pc",
+  "name": "Wake PC",
+  "version": "1.0",
+  "author": "QuasiPC",
+  "icon": "⚡",
+  "color": "#fbbf24",
+  "category": "Connections",
+  "description": "Turns on a computer of your home network from the phone (Wake-on-LAN), as if you pressed its power button, and shows which ones are on.",
+  "permissions": ["screen", "web", "storage", "lan"]
+}

@@ -1,0 +1,12 @@
+{
+  "api": 1,
+  "id": "dino-dash",
+  "name": "Dino Dash",
+  "version": "1.0",
+  "author": "QuasiPC",
+  "icon": "🦖",
+  "color": "#00e5ff",
+  "category": "Games",
+  "description": "A little dinosaur runs on the board's screen (or on the phone, if the board has none): jump over the rocks. The JUMP button is on the phone; the board's button jumps too.",
+  "permissions": ["screen", "button", "web", "storage"]
+}

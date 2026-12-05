@@ -1,0 +1,19 @@
+{
+  "id": "horse",
+  "name": "Horse",
+  "version": 1,
+  "adult": 43200,
+  "good": 0.5,
+  "bad": 2,
+  "flags": [
+    "fancy"
+  ],
+  "effects": {
+    "meat": {
+      "health": -10
+    },
+    "cereals": {
+      "food": "x1.5"
+    }
+  }
+}

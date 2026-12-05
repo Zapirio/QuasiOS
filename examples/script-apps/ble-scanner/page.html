@@ -1,0 +1,37 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="/os/app.css">
+<style>
+body{--acc:#3d8bff;margin:0}
+.wrap{padding:14px}
+h1{font-size:1.2em;margin:0 0 4px}
+.dev{display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid #223}
+.dev b{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dev small{display:block;opacity:.6;font-weight:400}
+.bars{font:700 .9em ui-monospace,monospace;color:var(--acc);white-space:nowrap}
+.row{display:flex;gap:8px;margin:12px 0}
+.row input{flex:1}
+</style>
+</head><body><div class="wrap">
+<h1>BLE Scanner</h1>
+<p class="mut" id="st">scanning...</p>
+<div class="row"><input id="bn" placeholder="beacon name" value="QuasiPC" maxlength="20"><button class="btn pri" id="bb" onclick="toggle()">Beacon on</button></div>
+<div id="list"></div>
+</div>
+<script src="/app/qa.js"></script>
+<script>
+let beacon = false;
+const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'})[c]);
+const bars = r => r > -60 ? '▂▄▆█' : r > -70 ? '▂▄▆_' : r > -80 ? '▂▄__' : '▂___';
+function show(r) {
+  beacon = r.beacon;
+  document.getElementById('bb').textContent = beacon ? 'Beacon off' : 'Beacon on';
+  document.getElementById('st').textContent = `${r.devices.length} devices · scan ${r.scans}${r.scanning ? ' · scanning…' : ''}`;
+  document.getElementById('list').innerHTML = r.devices.map(d => `<div class="dev"><b>${esc(d.name || 'unnamed')}<small>${esc(d.address)}${d.manufacturer ? ' · ' + esc(d.manufacturer.slice(0, 12)) : ''}</small></b><span class="bars">${bars(d.rssi)} ${d.rssi}</span></div>`).join('') || '<p class="mut">Nothing yet.</p>';
+}
+async function toggle() {
+  try { await qa.post('/beacon', '', { on: beacon ? 0 : 1, name: document.getElementById('bn').value }); load() } catch (e) { qa.toast(e.message, true) }
+}
+const load = () => qa.get('/list').then(show).catch(e => qa.toast(e.message, true));
+load(); setInterval(load, 3000);
+</script></body></html>

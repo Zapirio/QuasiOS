@@ -1,0 +1,389 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<title>Quasi Racer</title></head><body>
+<script src="/app/qa.js"></script><script src="f/retro.js"></script>
+<script>
+// Quasi Racer: a road in pseudo-3D, as in the arcades of the early 90s.
+// Choose the car (faster at the top, takes the knocks better) or the bike (quicker
+// off the line, turns tighter, falls when it hits something). Reach the checkpoints
+// before the time runs out: three stages, then round again with more traffic.
+const R = Retro.init({ a: 'GAS', b: 'BRAKE', dpad: 'lr', ca: '#3ad15a', cb: '#ff4a3a',
+  help: 'Computer: arrows to steer, Z or Up = gas, X or Down = brake' });
+const { W, H, ctx } = R;
+const IMG = {}; for (const n of ['title', 'go', 'check', 'timeover', 'finish']) IMG[n] = R.image('f/' + n + '.png');
+
+// ---------------------------------------------------------------- the road
+const SEG = 200, RW = 2000, LANES = 3, CAMH = 1300, DEPTH = 1 / Math.tan(50 * Math.PI / 180), DRAW = 120, RUMBLE = 3;
+const PZ = CAMH * DEPTH;                                   // the player's distance from the camera
+const STAGE_LEN = 2600, CHECK_AT = 1300;
+const PAL = [
+  { name: 'SUNSET COAST', sky: ['#1c0b3c', '#4a1458', '#8c1f5e', '#d6365a', '#ff6a3d', '#ffa24a'], sun: '#ffd25a',
+    far: '#5a1a50', near: '#2a0c30', grass: ['#2a7a3a', '#25703a'], road: ['#55505a', '#4d4852'], rumble: ['#e8e8e8', '#d0262a'], lane: '#eeeeee', props: ['palm', 'palm', 'palm', 'board'] },
+  { name: 'NEON CITY', sky: ['#020208', '#06061a', '#0c0a2c', '#18103e', '#2a1450', '#3c1660'], sun: null,
+    far: '#120c28', near: '#0a0816', grass: ['#16161c', '#121218'], road: ['#2c2c36', '#282830'], rumble: ['#ff2a9a', '#20e0ff'], lane: '#ffd84a', props: ['lamp', 'lamp', 'tower', 'board'] },
+  { name: 'DESERT DAWN', sky: ['#3a6ab0', '#5c8ac4', '#8cb0d4', '#c8c8c0', '#f0c890', '#ffb070'], sun: '#fff0b0',
+    far: '#b0684a', near: '#8a4a34', grass: ['#e2b46a', '#d6a860'], road: ['#6a5a52', '#62544c'], rumble: ['#ffffff', '#3a3a3a'], lane: '#ffffff', props: ['cactus', 'cactus', 'rock', 'board'] },
+];
+let segs = [], P = PAL[0], stage = 0, cars = [], bgFar = null, bgNear = null, bgX = 0;
+
+function rng(seed) { return () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296 } }
+const easeIn = (a, b, k) => a + (b - a) * k * k, easeIO = (a, b, k) => a + (b - a) * ((-Math.cos(k * Math.PI) / 2) + 0.5);
+const lastY = () => segs.length ? segs[segs.length - 1].p2.w.y : 0;
+function addSeg(curve, y) {
+  const n = segs.length;
+  segs.push({ i: n, curve, sprites: [], col: Math.floor(n / RUMBLE) % 2,
+    p1: { w: { y: lastY(), z: n * SEG }, c: {}, s: {} }, p2: { w: { y, z: (n + 1) * SEG }, c: {}, s: {} } });
+}
+function addRoad(enter, hold, leave, curve, h) {
+  const y0 = lastY(), y1 = y0 + h * SEG, tot = enter + hold + leave;
+  for (let n = 0; n < enter; n++) addSeg(easeIn(0, curve, n / enter), easeIO(y0, y1, n / tot));
+  for (let n = 0; n < hold; n++) addSeg(curve, easeIO(y0, y1, (enter + n) / tot));
+  for (let n = 0; n < leave; n++) addSeg(easeIO(curve, 0, n / leave), easeIO(y0, y1, (enter + hold + n) / tot));
+}
+function build(s) {
+  stage = s; P = PAL[s % PAL.length]; segs = [];
+  const r = rng(1234 + s * 77);
+  addRoad(0, 60, 0, 0, 0);
+  while (segs.length < STAGE_LEN + 260) {
+    const k = r(), side = r() < 0.5 ? -1 : 1, hill = Math.round((r() - 0.5) * 80);
+    if (k < 0.25) addRoad(20, 40 + r() * 60 | 0, 20, 0, hill);
+    else if (k < 0.7) addRoad(25, 30 + r() * 70 | 0, 25, side * (2 + r() * 4), hill / 2 | 0);
+    else if (k < 0.85) { addRoad(20, 30, 20, side * 3, 0); addRoad(20, 30, 20, -side * 3, 0) }
+    else addRoad(30, 40, 30, side * 1.5, hill);
+  }
+  const props = P.props;
+  for (let i = 20; i < segs.length - 3; i += 4) {             // what stands by the road
+    for (const sd of [-1, 1]) {
+      if (r() < 0.35) continue;
+      const t = props[r() * props.length | 0];
+      const off = sd * (t == 'tower' ? 2.6 + r() * 1.5 : t == 'board' ? 1.55 : 1.3 + r() * 0.9);
+      segs[i + (r() * 3 | 0)].sprites.push({ t, off, v: r() });
+    }
+  }
+  for (const [at, t] of [[8, 'start'], [CHECK_AT, 'check'], [STAGE_LEN, 'finish']]) segs[at].sprites.push({ t: 'gate', off: 0, label: t });
+  cars = [];
+  const nc = 14 + s * 4;
+  for (let i = 0; i < nc; i++) {
+    const z = (40 + r() * (STAGE_LEN - 60)) * SEG;
+    cars.push({ z, off: [-0.66, 0, 0.66][r() * 3 | 0] + (r() - 0.5) * 0.2, speed: SEG * (16 + r() * 18 + s * 3),
+      col: ['#d83030', '#2e6ae0', '#f0c020', '#30b050', '#e6e6e6', '#a040d0', '#ff7a20'][r() * 7 | 0], bike: r() < 0.2, rel: 0 });
+  }
+  makeBackground();
+}
+
+// the background: two strips, drawn once per stage, that slide with the curves
+function makeBackground() {
+  const mk = (h, col, rough, seed, extra) => {
+    const c = document.createElement('canvas'); c.width = 640; c.height = h; const x = c.getContext('2d'), r = rng(seed);
+    x.fillStyle = col;
+    let y = h * 0.5;
+    for (let i = 0; i < 640; i++) {
+      y += (r() - 0.5) * rough; y = Math.max(h * 0.1, Math.min(h * 0.95, y));
+      if (i > 600) y += (h * 0.5 - y) * 0.08;               // it joins its own start: it tiles
+      x.fillRect(i, y | 0, 1, h);
+    }
+    extra && extra(x, r);
+    return c;
+  };
+  if (P.name == 'NEON CITY') {
+    bgFar = mk(60, P.far, 0, 5, (x, r) => {                 // a skyline with lit windows
+      x.clearRect(0, 0, 640, 60);
+      for (let bx = 0; bx < 640;) {
+        const w = 14 + r() * 26 | 0, h = 18 + r() * 40 | 0;
+        x.fillStyle = P.far; x.fillRect(bx, 60 - h, w, h);
+        for (let wy = 60 - h + 3; wy < 58; wy += 4) for (let wx = bx + 2; wx < bx + w - 2; wx += 3) if (r() < 0.3) { x.fillStyle = r() < 0.7 ? '#ffd060' : '#60e0ff'; x.fillRect(wx, wy, 1, 2) }
+        bx += w + (r() * 4 | 0);
+      }
+    });
+    bgNear = mk(30, P.near, 3, 9);
+  } else {
+    bgFar = mk(60, P.far, 5, 3 + stage);
+    bgNear = mk(36, P.near, 4, 7 + stage);
+  }
+}
+
+// ---------------------------------------------------------------- the player
+const VEH = {
+  car: { max: SEG * 62, acc: SEG * 13, steer: 2.1, offMax: SEG * 18, w: 560, crash: 0.35, kmh: 290 },
+  bike: { max: SEG * 58, acc: SEG * 19, steer: 2.7, offMax: SEG * 15, w: 260, crash: 0, kmh: 270 },
+};
+let veh = 'car', V = VEH.car;
+let pos = 0, px = 0, speed = 0, time = 0, score = 0, state = 'title', tState = 0, shake = 0, fall = 0, banner = null, checked = false, passes = 0, lap = 0, steerVis = 0;
+
+function seg(z) { return segs[Math.floor(z / SEG) % segs.length] }
+
+function startRace() {
+  V = VEH[veh]; lap = 0; build(0); pos = 0; px = 0; speed = 0; time = 50; score = 0; passes = 0; checked = false;
+  state = 'count'; tState = 0; fall = 0;
+}
+function nextStage() {
+  const s = stage + 1;
+  build(s); pos = 0; checked = false; time += 35;
+  banner = { img: null, txt: 'STAGE ' + (s + 1) + ' ' + P.name, t: 150 };
+}
+
+function update() {
+  tState++;
+  if (banner && --banner.t <= 0) banner = null;
+  if (shake > 0) shake--;
+  if (state == 'title') {
+    if (R.hit('left') || R.hit('right')) { veh = veh == 'car' ? 'bike' : 'car'; R.tone(500, 50) }
+    pos += SEG * 12 / 60; if (pos > (STAGE_LEN - 10) * SEG) pos = 0;
+    if (tState > 20 && (R.hit('a') || R.hit('start') || R.hit('up'))) { R.unlock(); startRace() }
+    return;
+  }
+  if (state == 'hiscore') { if (!R.hiUpdate()) { state = 'title'; build(0); tState = 0 } return }
+  const dt = 1 / 60, sp = speed / V.max;
+  const ps = seg(pos + PZ);
+  if (state == 'count') {
+    if (tState % 60 == 1 && tState < 180) R.tone(440, 160);
+    if (tState == 180) { R.tone(880, 400); state = 'race'; banner = { img: IMG.go, t: 50 } }
+  }
+  const racing = state == 'race';
+  let gas = racing && (R.key('a') || R.key('up')), brake = R.key('b') || R.key('down');
+  if (state == 'over') gas = false;
+  // steering, and the curve pushing outwards
+  let st = 0;
+  if (racing && fall <= 0) { if (R.key('left')) st = -1; if (R.key('right')) st = 1 }
+  const dx = dt * V.steer * Math.max(sp, 0.15);
+  px += st * dx;
+  px -= dx * sp * ps.curve * 0.32;
+  steerVis += (st - steerVis) * 0.2;
+  if (fall > 0) { fall--; speed = Math.max(0, speed - SEG * 60 * dt); if (fall == 0) px = R.clamp(px, -0.8, 0.8) }
+  else if (gas) speed += V.acc * dt * (1 - sp * 0.55);
+  else if (brake) speed -= V.max * dt;
+  else speed -= V.max * dt / 5;
+  if (Math.abs(px) > 1 && speed > V.offMax) { speed -= V.max * dt * 1.2; if (R.t % 6 == 0) R.noise(60, 0.05, 900) }   // off the road
+  // what stands by the road: hitting it stops you
+  if (Math.abs(px) > 1 && fall <= 0) for (const s of ps.sprites) {
+    if (s.t == 'gate') continue;
+    const sw = s.t == 'tower' ? 1.2 : s.t == 'board' ? 0.45 : 0.2;
+    if (Math.abs(px - s.off) < sw + V.w / RW / 2) { crash(true); px = s.off > 0 ? s.off - sw - 0.3 : s.off + sw + 0.3; break }
+  }
+  // traffic
+  for (const c of cars) {
+    c.z += c.speed * dt;
+    if (c.z >= STAGE_LEN * SEG) c.z -= (STAGE_LEN - 40) * SEG;
+    const rel = c.z - (pos + PZ);
+    if (fall <= 0 && rel > -SEG * 0.3 && rel < SEG * 0.6 && speed > c.speed) {
+      const cw = (c.bike ? 260 : 560) / RW;
+      if (Math.abs(px - c.off) < (cw + V.w / RW) / 2) { crash(false); speed = c.speed * 0.6; pos = c.z - PZ - SEG * 0.7 }
+    }
+    if (c.rel > 0 && rel <= 0 && rel > -SEG * 5 && racing) { passes++; score += 300; R.tone(990, 60, { type: 'triangle' }) }
+    c.rel = rel;
+  }
+  px = R.clamp(px, -2.6, 2.6);
+  speed = R.clamp(speed, 0, V.max);
+  pos += speed * dt;
+  if (racing) {
+    score += speed * dt / SEG * 4;
+    time -= dt;
+    if (!checked && pos + PZ >= CHECK_AT * SEG) { checked = true; time += 30; banner = { img: IMG.check, t: 90 }; R.jingle([660, 880, 1100], 80) }
+    if (pos + PZ >= STAGE_LEN * SEG) { score += 5000 + Math.round(time) * 100; R.jingle([523, 659, 784, 1047, 1319], 100); banner = { img: IMG.finish, t: 90 }; nextStage() }
+    if (time <= 0) { time = 0; state = 'over'; tState = 0; R.jingle([392, 330, 262, 196], 180, 'triangle') }
+    if (R.t % 60 == 0) R.live(score | 0, true);
+  }
+  if (state == 'over' && tState > 150) { state = 'hiscore'; R.hum(0); R.hiscore(score | 0) }
+  if (state != 'title') R.hum(state == 'hiscore' ? 0 : (veh == 'car' ? 55 : 75) + sp * (veh == 'car' ? 170 : 230), 0.035 + sp * 0.03, veh == 'car' ? 'sawtooth' : 'square');
+}
+
+function crash(hard) {
+  shake = 18; R.noise(300, 0.3, 1500); R.tone(120, 300, { to: 40 });
+  if (veh == 'bike' || hard) { fall = veh == 'bike' ? 70 : 30; speed *= V.crash }
+  else speed *= 0.5;
+}
+
+// ---------------------------------------------------------------- drawing
+function project(p, cx, cy, cz) {
+  p.c.x = -cx; p.c.y = p.w.y - cy; p.c.z = p.w.z - cz;
+  p.s.scale = DEPTH / p.c.z;
+  p.s.x = Math.round(W / 2 + p.s.scale * p.c.x * W / 2);
+  p.s.y = Math.round(H / 2 - p.s.scale * p.c.y * H / 2);
+  p.s.w = Math.round(p.s.scale * RW * W / 2);
+}
+function quad(x1, y1, x2, y2, x3, y3, x4, y4, c) { ctx.fillStyle = c; ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.lineTo(x3, y3); ctx.lineTo(x4, y4); ctx.closePath(); ctx.fill() }
+function drawSeg(s) {
+  const a = s.p1.s, b = s.p2.s, c = s.col;
+  ctx.fillStyle = P.grass[c]; ctx.fillRect(0, b.y, W, a.y - b.y + 1);
+  const r1 = a.w / 7, r2 = b.w / 7;
+  quad(a.x - a.w - r1, a.y + 1, a.x - a.w, a.y + 1, b.x - b.w, b.y, b.x - b.w - r2, b.y, P.rumble[c]);
+  quad(a.x + a.w + r1, a.y + 1, a.x + a.w, a.y + 1, b.x + b.w, b.y, b.x + b.w + r2, b.y, P.rumble[c]);
+  quad(a.x - a.w, a.y + 1, a.x + a.w, a.y + 1, b.x + b.w, b.y, b.x - b.w, b.y, P.road[c]);
+  if (c) {
+    const l1 = Math.max(1, a.w / 36), l2 = Math.max(1, b.w / 36);
+    for (let n = 1; n < LANES; n++) {
+      const x1 = a.x - a.w + a.w * 2 * n / LANES, x2 = b.x - b.w + b.w * 2 * n / LANES;
+      quad(x1 - l1 / 2, a.y + 1, x1 + l1 / 2, a.y + 1, x2 + l2 / 2, b.y, x2 - l2 / 2, b.y, P.lane);
+    }
+  }
+}
+function sky() {
+  const b = P.sky, hz = H / 2 + 6;
+  for (let i = 0; i < b.length; i++) { ctx.fillStyle = b[i]; ctx.fillRect(0, (hz * i / b.length) | 0, W, hz / b.length + 1 | 0) }
+  if (P.sun) {                                              // the sun, cut by stripes
+    ctx.fillStyle = P.sun;
+    for (let y = -26; y < 0; y++) { if (y > -12 && (y & 3) == 0) continue; const w = Math.sqrt(26 * 26 - y * y) | 0; ctx.fillRect(W / 2 - w - (bgX * 0.2 % 1), hz - 14 + y, w * 2, 1) }
+  } else {                                                  // the night: stars
+    ctx.fillStyle = '#c8c8ff';
+    for (let i = 0; i < 40; i++) ctx.fillRect(((i * 97 + bgX * 0.2) % W + W) % W | 0, (i * 37) % 70, 1, 1);
+  }
+  const tile = (img, f, y) => { const x = ((-bgX * f) % 640 + 640) % 640 | 0; ctx.drawImage(img, x - 640, y); ctx.drawImage(img, x, y); };
+  tile(bgFar, 0.5, hz - 52); tile(bgNear, 1, hz - bgNear.height + 6);
+}
+// the things by the road, in world units (k = pixels for one unit)
+function prop(s, x, y, k, flip) {
+  ctx.save(); ctx.translate(x, y); ctx.scale(k * (flip ? -1 : 1), k);
+  const f = (c, a, b, w, h) => { ctx.fillStyle = c; ctx.fillRect(a, b, w, h) };
+  switch (s.t) {
+    case 'palm':
+      for (let i = 0; i < 10; i++) f(i % 2 ? '#7a4a24' : '#8c5a2c', -60 + i * i * 2.4, -260 * (i + 1), 130, 270);
+      ctx.fillStyle = '#1e8a3a';
+      for (let a = 0; a < 6; a++) { ctx.beginPath(); const ang = a * 1.05 + 0.3, tx = 216; ctx.moveTo(tx, -2600); ctx.quadraticCurveTo(tx + Math.cos(ang) * 900, -2900 - Math.sin(ang) * 300, tx + Math.cos(ang) * 1300, -2300 + Math.abs(Math.sin(ang)) * 200); ctx.quadraticCurveTo(tx + Math.cos(ang) * 700, -2650, tx, -2560); ctx.fill() }
+      break;
+    case 'board':
+      f('#444', -760, -1500, 90, 1500); f('#444', 670, -1500, 90, 1500);
+      f(['#ffd000', '#20c8ff', '#ff3a7a'][(s.v * 3) | 0], -1000, -2700, 2000, 1250); f('#111', -940, -2640, 1880, 1130);
+      ctx.scale(flip ? -1 : 1, 1);
+      R.text(s.v < 0.5 ? 'QUASIOS' : 'QUASIPC', 0, -2380, ['#ffd000', '#20c8ff', '#ff3a7a'][(s.v * 3) | 0], 40, 'c');
+      R.text('TURBO', 0, -1900, '#fff', 22, 'c');
+      break;
+    case 'lamp':
+      f('#3a3a4a', -50, -2600, 100, 2600); f('#3a3a4a', -50, -2600, 700, 80); f('#fff2a0', 500, -2560, 260, 90);
+      ctx.globalAlpha = 0.18; ctx.fillStyle = '#fff2a0'; ctx.beginPath(); ctx.moveTo(500, -2470); ctx.lineTo(760, -2470); ctx.lineTo(1300, 0); ctx.lineTo(0, 0); ctx.fill(); ctx.globalAlpha = 1;
+      break;
+    case 'tower': {
+      const h = 5000 + s.v * 6000; f('#1a1830', -1400, -h, 2800, h);
+      for (let y = -h + 300; y < -300; y += 500) for (let xx = -1200; xx < 1200; xx += 450) f(((xx * 7 + y * 3 + s.v * 999) | 0) % 5 ? '#ffd060' : '#202040', xx, y, 220, 260);
+      break;
+    }
+    case 'cactus':
+      f('#2e8a3a', -140, -2200, 280, 2200); f('#2e8a3a', -560, -1500, 420, 200); f('#2e8a3a', -560, -2000, 200, 700);
+      f('#2e8a3a', 140, -1100, 420, 200); f('#2e8a3a', 360, -1700, 200, 800); f('#5ab85a', -100, -2150, 60, 2000);
+      break;
+    case 'rock':
+      ctx.fillStyle = '#8a5a3c'; ctx.beginPath(); ctx.moveTo(-1100, 0); ctx.lineTo(-800, -900); ctx.lineTo(-100, -1300); ctx.lineTo(700, -800); ctx.lineTo(1000, 0); ctx.fill();
+      ctx.fillStyle = '#a8704a'; ctx.beginPath(); ctx.moveTo(-800, -900); ctx.lineTo(-100, -1300); ctx.lineTo(-200, -600); ctx.fill();
+      break;
+  }
+  ctx.restore();
+}
+function gate(s, x, y, k, w) {                              // start, checkpoint and finish: across the road
+  const lw = w * 1.15, top = y - 2400 * k;
+  ctx.fillStyle = '#ddd'; ctx.fillRect(x - lw - 60 * k, top, 120 * k, 2400 * k); ctx.fillRect(x + lw - 60 * k, top, 120 * k, 2400 * k);
+  const col = s.label == 'check' ? '#20a0ff' : s.label == 'finish' ? '#111' : '#d02020';
+  ctx.fillStyle = col; ctx.fillRect(x - lw, top, lw * 2, 520 * k);
+  if (s.label == 'finish') for (let i = 0; i < 16; i++) { ctx.fillStyle = '#fff'; ctx.fillRect(x - lw + i * lw / 8, top + (i % 2) * 260 * k, lw / 8, 260 * k) }
+  else R.text(s.label == 'check' ? 'CHECKPOINT' : 'START', x, top + 130 * k, '#fff', Math.max(0.5, 44 * k), 'c');
+}
+function vehicle(x, y, k, col, bike, lean, me) {           // seen from behind; x, y: the bottom in the middle
+  ctx.save(); ctx.translate(x, y); ctx.scale(k, k);
+  const f = (c, a, b, w, h) => { ctx.fillStyle = c; ctx.fillRect(a, b, w, h) };
+  if (bike) {
+    ctx.rotate(lean * 0.35);
+    f('#111', -45, -160, 90, 160);                          // the wheel
+    f('#333', -110, -320, 220, 130); f(col, -100, -330, 200, 60); f('#ff2020', -40, -300, 80, 30);
+    f(me ? '#1a1a2a' : '#333', -90, -560, 180, 250);        // the rider
+    f(me ? '#e0e0e0' : col, -70, -700, 140, 150); f('#111', -60, -650, 120, 50);
+    f('#1a1a2a', -150, -520, 60, 160); f('#1a1a2a', 90, -520, 60, 160);
+  } else {
+    f('#111', -270, -140, 120, 140); f('#111', 150, -140, 120, 140);
+    f(col, -280, -330, 560, 220);
+    f(col, -210, -470, 420, 150); f('#5a7aa0', -180, -450, 360, 110); f('#2a3a50', -180, -400, 360, 60);
+    f('#ff2020', -260, -300, 110, 50); f('#ff2020', 150, -300, 110, 50); f('#222', -100, -250, 200, 70);
+    f('#00000040', -280, -150, 560, 40);
+    if (me && speed < V.max * 0.15 && state == 'race' && R.t % 8 < 4) f('#888', -300, -120, 60, 60);   // smoke when it starts
+  }
+  ctx.restore();
+}
+
+function render() {
+  const sh = shake ? (Math.random() - 0.5) * shake * 0.4 : 0;
+  ctx.save(); ctx.translate(sh | 0, (sh / 2) | 0);
+  sky();
+  const base = seg(pos), bp = (pos % SEG) / SEG, ps = seg(pos + PZ), pp = ((pos + PZ) % SEG) / SEG;
+  const py = ps.p1.w.y + (ps.p2.w.y - ps.p1.w.y) * pp;
+  let maxy = H, x = 0, dx = -(base.curve * bp);
+  bgX += ps.curve * speed / V.max * 0.6 * (state == 'title' ? 0.3 : 1);
+  const list = [];
+  for (let n = 0; n < DRAW; n++) {
+    const s = segs[(base.i + n) % segs.length];
+    s.clip = maxy;
+    project(s.p1, px * RW - x, py + CAMH, pos);
+    project(s.p2, px * RW - x - dx, py + CAMH, pos);
+    x += dx; dx += s.curve;
+    list.push(s);
+    if (s.p1.c.z <= DEPTH || s.p2.s.y >= s.p1.s.y || s.p2.s.y >= maxy) continue;
+    drawSeg(s);
+    maxy = s.p1.s.y;
+  }
+  const bySeg = new Map();
+  for (const c of cars) { const i = Math.floor(c.z / SEG) % segs.length; if (!bySeg.has(i)) bySeg.set(i, []); bySeg.get(i).push(c) }
+  for (let n = list.length - 1; n > 0; n--) {               // far to near
+    const s = list[n];
+    if (s.p1.c.z <= DEPTH) continue;
+    ctx.save(); ctx.beginPath(); ctx.rect(0, 0, W, s.clip); ctx.clip();
+    const k = s.p1.s.scale * W / 2;
+    for (const sp of s.sprites) {
+      const sx = s.p1.s.x + k * sp.off * RW;
+      if (sp.t == 'gate') gate(sp, s.p1.s.x, s.p1.s.y, k, s.p1.s.w);
+      else if (sx > -200 && sx < W + 200) prop(sp, sx, s.p1.s.y, k, sp.off > 0);
+    }
+    for (const c of bySeg.get(s.i) || []) {
+      const pc = (c.z % SEG) / SEG, sc = s.p1.s.scale + (s.p2.s.scale - s.p1.s.scale) * pc;
+      const cx = s.p1.s.x + (s.p2.s.x - s.p1.s.x) * pc + sc * W / 2 * c.off * RW, cy = s.p1.s.y + (s.p2.s.y - s.p1.s.y) * pc;
+      vehicle(cx, cy, sc * W / 2, c.col, c.bike, 0, false);
+    }
+    ctx.restore();
+  }
+  // the player
+  if (state != 'title' || true) {
+    const k = W / 2 / CAMH, bounce = speed > 0 && Math.abs(px) > 1 ? (R.t % 4 < 2 ? 1 : 0) : (R.t % 10 < 5 && speed > 0 ? 1 : 0);
+    if (fall > 0 && veh == 'bike') {
+      ctx.save(); ctx.translate(W / 2, H - 14); ctx.rotate(fall * 0.25); vehicle(0, 20, k, '#ff3030', true, 0, true); ctx.restore();
+    } else vehicle(W / 2, H - 4 - bounce, k, state == 'title' ? '#ff3030' : '#ff3030', veh == 'bike', steerVis + (fall ? 0.4 : 0), true);
+  }
+  ctx.restore();
+}
+
+function hud() {
+  if (state == 'title') {
+    ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.fillRect(0, 0, W, H);
+    if (IMG.title.complete) ctx.drawImage(IMG.title, (W - IMG.title.width) / 2 | 0, 8);
+    const opt = (n, x, label) => {
+      const on = veh == n;
+      ctx.fillStyle = on ? '#ffd000' : '#333'; ctx.fillRect(x - 46, 100, 92, 68); ctx.fillStyle = '#101018'; ctx.fillRect(x - 44, 102, 88, 64);
+      vehicle(x, 158, n == 'bike' ? 0.065 : 0.07, '#ff3030', n == 'bike', 0, true);
+      R.text(label, x, 172, on ? '#ffd000' : '#888', 1, 'c');
+    };
+    opt('car', W / 2 - 60, 'CAR'); opt('bike', W / 2 + 60, 'BIKE');
+    R.text(veh == 'car' ? 'TOP SPEED, TAKES THE KNOCKS' : 'QUICK AND AGILE, BUT IT FALLS', W / 2, 92, '#ddd', 1, 'c', '#000');
+    if ((R.t >> 5) % 2) R.text('PRESS A TO START', W / 2, 186, '#fff', 1, 'c', '#000');
+    if (R.best) R.text('RECORD ' + R.best, W - 4, 4, '#ffd000', 1, 'r', '#000');
+    return;
+  }
+  if (state == 'hiscore') { R.hiDraw(); return }
+  R.text('TIME', W / 2, 4, '#ffd000', 1, 'c', '#000');
+  const tt = Math.ceil(time);
+  R.text(String(tt), W / 2, 13, tt <= 10 && (R.t >> 3) % 2 ? '#ff3030' : '#fff', 3, 'c', '#000');
+  R.text('SCORE', 4, 4, '#ffd000', 1, 'l', '#000'); R.text(String(score | 0), 4, 13, '#fff', 1, 'l', '#000');
+  R.text('STAGE ' + (stage + 1), W - 4, 4, '#ffd000', 1, 'r', '#000');
+  const prog = R.clamp((pos + PZ) / (STAGE_LEN * SEG), 0, 1);
+  ctx.fillStyle = '#000'; ctx.fillRect(W - 64, 14, 60, 5); ctx.fillStyle = '#ffd000'; ctx.fillRect(W - 63, 15, 58 * prog, 3);
+  ctx.fillStyle = '#20a0ff'; ctx.fillRect(W - 63 + 58 * CHECK_AT / STAGE_LEN, 13, 1, 7);
+  const kmh = Math.round(speed / V.max * V.kmh);
+  R.text(kmh + ' KM/H', W - 6, H - 12, '#fff', 1, 'r', '#000');
+  if (state == 'count') {
+    const n = 3 - Math.floor(tState / 60);
+    if (n > 0) R.big(String(n), W / 2, 60, 6);
+    if (tState < 60) R.text('STAGE ' + (stage + 1) + '  ' + P.name, W / 2, 140, '#fff', 1, 'c', '#000');
+  }
+  if (banner) {
+    if (banner.img && banner.img.complete) ctx.drawImage(banner.img, (W - banner.img.width) / 2 | 0, 56);
+    else if (banner.txt) R.text(banner.txt, W / 2, 70, '#fff', 1, 'c', '#000');
+  }
+  if (state == 'over' && IMG.timeover.complete) ctx.drawImage(IMG.timeover, (W - IMG.timeover.width) / 2 | 0, 70);
+}
+
+build(0);
+R.loop(update, () => { render(); hud() });
+</script></body></html>

@@ -1,0 +1,13 @@
+{
+  "api": 1,
+  "id": "quasi-racer",
+  "name": "Quasi Racer",
+  "version": "1.0",
+  "author": "QuasiPC",
+  "icon": "🏎️",
+  "color": "#ff8a20",
+  "category": "Games",
+  "description": "A race on a road in 3D,: choose the car or the bike, overtake the traffic, reach the checkpoints before the time runs out. Coast, city, desert. On the QuasiPC screen with the phone as joypad, or on the phone; the best scores stay on the board.",
+  "hardware": [],
+  "permissions": ["screen", "web", "storage"]
+}

@@ -1,0 +1,7 @@
+{
+  "name": "QuasiLink",
+  "version": "1.1.0",
+  "description": "ESP-NOW client for QuasiPC's Device Server: pair with a PIN, send logs, files and state, read shared files. Encrypted (X25519 + AES-GCM), no router needed.",
+  "frameworks": "arduino",
+  "platforms": "espressif32"
+}

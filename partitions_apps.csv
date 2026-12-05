@@ -1,0 +1,9 @@
+# OLD flash layout (before the loader, 2026-11-28): not used any more. See partitions_quasi.csv.
+# QuasiOS on 4 MB flash: a bigger firmware slot for the built-in apps (Bluetooth),
+# 1.1 MB of internal memory for files.
+# Name,   Type, SubType,  Offset,   Size
+nvs,      data, nvs,      0x9000,   0x5000,
+otadata,  data, ota,      0xe000,   0x2000,
+app0,     app,  ota_0,    0x10000,  0x2C0000,
+spiffs,   data, spiffs,   0x2D0000, 0x120000,
+coredump, data, coredump, 0x3F0000, 0x10000,

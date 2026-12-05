@@ -1,0 +1,14 @@
+{
+  "name": "lua",
+  "version": "5.4.7",
+  "description": "Lua 5.4.7 (www.lua.org, MIT license), built as C++ in one file for QuasiOS script apps",
+  "license": "MIT",
+  "frameworks": "*",
+  "platforms": "*",
+  "build": {
+    "srcFilter": ["+<lua_onefile.cpp>"],
+    "includeDir": "src/lua",
+    "srcDir": "src",
+    "flags": ["-Os", "-Wno-unused-function", "-Wno-cast-function-type"]
+  }
+}

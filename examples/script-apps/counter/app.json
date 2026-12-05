@@ -1,0 +1,12 @@
+{
+  "api": 1,
+  "id": "counter",
+  "name": "Counter",
+  "version": "1.0",
+  "author": "QuasiPC",
+  "icon": "🔢",
+  "color": "#33aaff",
+  "category": "Basic",
+  "description": "A counter on the phone and on the board's screen (if it has one): +1 from the phone, Reset there or the board's button. An example of a script app.",
+  "permissions": ["screen", "button", "web", "storage"]
+}

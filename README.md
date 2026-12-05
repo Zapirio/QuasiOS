@@ -1,0 +1,185 @@
+# QuasiOS
+
+**A tiny operating system for a tiny computer you use from your phone's browser.**
+
+QuasiOS runs on **QuasiPC**: an ESP32-C6 board with a 0.96" screen and a
+microSD slot. Connect your phone to it and open a web page: the board is a
+network drive (NAS) for your files, with a dozen built-in apps, apps written
+by others in Lua and installed from the microSD, games, a home for other ESP32
+boards, and a Bluetooth and Wi-Fi scanner. Nothing to install on the phone.
+
+**[Install and update QuasiOS → docs/INSTALL.md](docs/INSTALL.md)**
+· [Latest release](../../releases/latest)
+
+---
+
+## What it does
+
+### The NAS (the home screen)
+- **Your files on the network**: browse, upload, download, rename, move from
+  the phone's browser; whole folders as ZIP; a trash that keeps deleted files
+  30 days.
+- **Network drive** (WebDAV): open the board as a drive from Windows, macOS,
+  Linux, Android, iOS.
+- **Accounts**: one master, users and guests, with per-folder rules and per-app
+  permissions.
+- **Wi-Fi**: its own hotspot with a captive portal (the page opens by itself),
+  or your home Wi-Fi, with the hotspot coming back if the home Wi-Fi is lost.
+  Reachable at `http://quasipc.local`.
+- Inside the NAS, each one on or off (Settings):
+  **Gallery** (photos by month, thumbnails, albums), **Music** (songs,
+  albums, playlists, a player), **Share** (a clipboard, links for guests with
+  a QR code on the screen), **Space** (what fills the card, duplicates),
+  **QuasiPets** (digital pets that live in the board), **Q Automate** (rules
+  "when → do"), **Remote Stats** (a computer's CPU, RAM, GPU on the board's
+  screen).
+
+### Built-in apps
+| App | What it does |
+|---|---|
+| ⏰ Clock | Timer and stopwatch on the phone and big on the screen; with a screen, also the clock |
+| ✅ Checklist | Lists to tick off; the items pass on the screen, the board's button ticks them |
+| 📝 Noticine | Little notes with bold, italic, underline, strikethrough |
+| 🧮 Numerini | Simple sums with a tag on every number: money, percentages, dates and times; saved as CSV |
+| 📡 Blue Radar | Bluetooth and Wi-Fi scanner (QuasiOS-BT, loaded from the microSD) |
+| 🌉 Wi-Fi Extender | Repeats your home Wi-Fi with the board's hotspot |
+| 📲 Phone to SD | Copies photos, videos and any files from the phone to the microSD, checked one by one |
+| 🔐 Vault | An encrypted folder on the microSD (AES-256): without the password nobody reads the files, not even their names |
+| 🌐 ESP Server | Other ESP32 boards keep their logs, files and state here, over HTTP or ESP-NOW |
+
+**Tools** (master only): App Installer, App Uninstaller, App Developer,
+**Firmware Update**, Terminal (the console in the browser), USB Transfer
+(files over the USB cable from Chrome/Edge).
+
+### Apps on the microSD (script apps)
+Apps written in **Lua**, shared as a `.zip` and installed from the browser
+(Apps > Tools > App Installer) without compiling anything. They run in a
+sandbox with the permissions they ask for (files, network, Bluetooth, the
+board's pins...). Examples in [`examples/script-apps/`](examples/script-apps),
+also in every release as `quasios-script-apps.zip`:
+
+- **Games**, early-90s style, played on the board's screen with the phone as
+  joypad, or on the phone itself: Quasi Racer, Iron Gloves, Viking Fury,
+  Ptero Hunt, Dino Dash.
+- **Tools**: Wake PC (Wake-on-LAN), Text to screen, Image Compressor, Pin
+  Tester, Screen Tester, BLE Scanner, Counter (the smallest example).
+
+### No screen needed
+Every app works from its web page alone: the screen is an extra. With a
+screen: intro animations, a screen saver, clock and date pages, 180° rotation.
+E-ink screens (SSD1680, 2.13" and 2.9") are supported too (written and tested
+in simulation, not yet on a real panel).
+
+### Updates without a cable
+After the first install over USB, QuasiOS updates itself: the
+**Firmware Update** app finds new versions on this repository's Releases,
+downloads them, checks them and installs them; the previous version is kept,
+and the board goes back to it by itself if the new one can't start.
+See [docs/INSTALL.md](docs/INSTALL.md#6-updating).
+
+---
+
+## Hardware
+
+| | QuasiPC |
+|---|---|
+| Chip | ESP32-C6 (RISC-V, 160 MHz, 512 KB RAM), Wi-Fi 6, Bluetooth LE |
+| Flash | 4 MB |
+| Screen | 0.96" ST7735 SPI LCD, 160x80 (optional) |
+| Storage | microSD (FAT32), on the same SPI bus as the screen |
+| USB | USB-C, the chip's own USB serial |
+
+Other boards: pins and features live in one profile, [`src/board.h`](src/board.h).
+QuasiPC boards are available at the [shop](https://www.zapirio.com/esp32-shop/).
+
+---
+
+## How it works, in short
+
+- **One process at a time.** The NAS is the default; opening an app switches
+  live (about 2 seconds, the Wi-Fi stays up). If an app fails, holding BOOT for
+  3 seconds brings back the NAS.
+- **The flash** has a **loader** (factory partition, never rewritten) and one
+  program slot. Bluetooth doesn't fit next to QuasiOS in 4 MB, so Blue Radar
+  is a second firmware, **QuasiOS-BT**, kept on the microSD: the loader
+  checks it (SHA-256) and copies it in when you open it, and copies QuasiOS
+  back when you close it. The same loader installs updates and goes back to
+  the previous version.
+- **Everything the system keeps** is in a hidden `/.sys` folder on the card;
+  settings and accounts are in the chip's NVS.
+
+Details: [`src/README.h`](src/README.h).
+
+---
+
+## Documentation
+
+| | |
+|---|---|
+| **Installing and updating** | [`docs/INSTALL.md`](docs/INSTALL.md) |
+| How it works, flash layout, building | [`src/README.h`](src/README.h) |
+| The board's pins and features (adding a board) | [`src/board.h`](src/board.h) |
+| Writing apps (built-in and script apps) | [`docs/APP_DEVELOPMENT.txt`](docs/APP_DEVELOPMENT.txt) |
+| Script apps and QuasiOS-BT: design | [`docs/SCRIPT_APPS_DESIGN.md`](docs/SCRIPT_APPS_DESIGN.md) |
+| Other ESP32 boards: the ESP Server API (HTTP, ESP-NOW) | [`docs/DEVICE_API.md`](docs/DEVICE_API.md), [`extras/NasLogger`](extras/NasLogger), [`extras/QuasiLink`](extras/QuasiLink) |
+| A computer's stats on the screen | [`extras/QuasiStats`](extras/QuasiStats) |
+| QuasiPets | [`docs/PET_DESIGN.md`](docs/PET_DESIGN.md) |
+| What goes on the microSD | [`sd-card/README.md`](sd-card/README.md) |
+| USB Transfer page | [`tools/usb-transfer/`](tools/usb-transfer) |
+
+## Building
+
+With [PlatformIO](https://platformio.org/):
+
+```
+pio run -e loader -t upload     # once per board: partition table and loader
+pio run -t upload               # QuasiOS (it builds QuasiOS-BT first)
+```
+
+Then copy the contents of `sd-card/` to the microSD. Every build also fills
+`release/` with the files of a release. More in [docs/INSTALL.md](docs/INSTALL.md#3-first-install-from-the-source-code)
+and [`src/README.h`](src/README.h).
+
+Useful tools, with QuasiOS running and the serial monitor closed:
+- `python3 tools/app_install.py <app.zip or folder>`: installs a script app
+  over USB, with the App Installer's own checks, on the microSD.
+- `python3 tools/sd_send.py [<file> <path on the microSD>]`: sends a file to
+  the card over USB (with no arguments, the new `quasios-bt.bin`).
+- `python3 tools/games/make_games.py --send`: builds the games and installs
+  them.
+
+### Publishing a release (maintainers)
+`pio run -e loader && pio run` fills `release/`; publish it as a GitHub
+release with `tools/release.py` (or `gh release create <tag> release/quasios*`,
+the tag being the first line of `release/TAG`). The boards look at the
+repository named in [`src/release.h`](src/release.h). See
+`docs/APP_DEVELOPMENT.txt`, section 14.
+
+---
+
+## Related projects
+
+**DogC**, a little home-network guard device that pairs with QuasiPC over
+ESP-NOW and shows up in QuasiPets, is a separate project and is not part of
+this repository. QuasiOS only contains the shared link protocol
+(`src/nas_link_proto.h`, also usable by any board through
+[`extras/QuasiLink`](extras/QuasiLink)).
+
+## License
+
+The **code** is under the **Apache License 2.0** ([`LICENSE`](LICENSE)): you may
+use, change, share and sell it, keeping the copyright and the
+[`NOTICE`](NOTICE) file.
+
+The **names** (QuasiPC, QuasiOS, QuasiPets, DogC...) and the **artwork** (intro
+logos, QuasiPets characters) are **not** under the Apache License: © Zapirio,
+all rights reserved. Free for personal and non-commercial use; selling boards
+or devices with them, the official firmware included, needs a **commercial
+license**: contact Zapirio. Your own version is free under Apache 2.0 with
+its own name and artwork. Details and the list of files:
+[`TRADEMARKS.md`](TRADEMARKS.md). Third-party components and their licenses:
+[`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
+
+If you build on QuasiPC, please keep a link to the original project, its
+[shop](https://www.zapirio.com/esp32-shop/) and its
+[donations page](https://brev.link/donation): they keep it going.

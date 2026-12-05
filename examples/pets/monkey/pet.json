@@ -1,0 +1,20 @@
+{
+  "id": "monkey",
+  "name": "Monkey",
+  "version": 1,
+  "adult": 2880,
+  "effects": {
+    "play": {
+      "happy": "x2"
+    },
+    "belly-rub": {
+      "happy": "x2"
+    },
+    "coffee": {
+      "energy": "x2"
+    },
+    "banana": {
+      "food": "x2"
+    }
+  }
+}

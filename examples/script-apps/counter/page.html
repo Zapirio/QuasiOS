@@ -1,0 +1,25 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="/os/app.css">
+<style>
+body{--acc:#33aaff;margin:0}
+/* the whole counter in the middle of the page, not at the top */
+.wrap{min-height:100vh;display:flex;flex-direction:column;justify-content:center;padding-bottom:14px}
+.n{font:700 5.5em ui-monospace,monospace;text-align:center;color:var(--acc);margin:0 0 18px}
+.btns .btn{height:76px;font-size:1.6em;border-radius:16px}
+.mut{text-align:center}
+</style>
+</head><body><div class="wrap">
+<div class="n" id="n">-</div>
+<div class="btns"><button class="btn pri" onclick="add(1)">+1</button><button class="btn" onclick="add(10)">+10</button></div>
+<div class="btns"><button class="btn" onclick="reset()">Reset</button></div>
+<p class="mut" style="font-size:.85em">The board's button sets it back to 0 too.</p>
+</div>
+<script src="/app/qa.js"></script>
+<script>
+const show = r => document.getElementById('n').textContent = r.n;
+async function reset() { try { show(await qa.post('/reset', '')) } catch (e) { qa.toast(e.message, true) } }
+async function add(by) { try { show(await qa.post('/add', '', { by })) } catch (e) { qa.toast(e.message, true) } }
+qa.get('/get').then(show).catch(e => qa.toast(e.message, true));
+setInterval(() => qa.get('/get').then(show).catch(() => {}), 2000);   // the button on the board changes it too
+</script></body></html>

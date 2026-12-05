@@ -1,0 +1,239 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<title>Ptero Hunt</title></head><body>
+<script src="/app/qa.js"></script><script src="f/retro.js"></script>
+<script>
+// Ptero Hunt: the pterodactyl of the spot (the QuasiOS tattoo on its wing) flies
+// over the jungle and the sea. It is always hungry: bite (A) the primitive birds,
+// the flying fish, the flying lizards and the small pterosaurs; keep away from the
+// giant bats and the big flying dinosaurs (dash with B). Day, sunset, night, dawn:
+// at night the bats come out.
+const R = Retro.init({ a: 'BITE', b: 'DASH', dpad: 'all', ca: '#e05a2a', cb: '#40a0ff',
+  help: 'Computer: arrows to fly, Z = bite, X = dash' });
+const { W, H, ctx } = R;
+const IMG = {}; for (const n of ['title', 'tattoo', 'tattoo-big', 'gameover']) IMG[n] = R.image('f/' + n + '.png');
+
+const KINDS = {   // r: size; food: how much it fills; pts; bad: it hurts
+  bird: { r: 6, food: 16, pts: 100 }, fish: { r: 5, food: 20, pts: 150 }, lizard: { r: 5, food: 12, pts: 120 },
+  minip: { r: 7, food: 24, pts: 200 }, bat: { r: 11, bad: true }, quetz: { r: 17, bad: true },
+};
+let me, mobs, bits, pops, dist, score, hunger, hearts, state, tS, speed, spawnT;
+
+function newGame() {
+  me = { x: 70, y: 90, vy: 0, bite: 0, dash: 0, inv: 60, flap: 0 };
+  mobs = []; bits = []; pops = []; dist = 0; score = 0; hunger = 100; hearts = 3; speed = 1.6; spawnT = {};
+  state = 'play'; tS = 0;
+}
+// the time of day, from the distance: 0 day, 1 sunset, 2 night, 3 dawn (and round again)
+function dayPhase() { return (dist / 2400) % 4 }
+function overSea() { return Math.floor((dist + 600) / 1500) % 2 == 1 }
+
+function spawn(kind) {
+  const m = { kind, x: W + 30, y: R.rnd(24, 150), t: 0, ph: Math.random() * 6, vx: 0, vy: 0, dead: 0 };
+  switch (kind) {
+    case 'bird': m.vx = -R.rnd(0.6, 1.4); break;
+    case 'minip': m.vx = -R.rnd(1.2, 2); break;
+    case 'lizard': m.y = R.rnd(20, 80); m.vx = -R.rnd(0.8, 1.4); m.vy = R.rnd(0.3, 0.6); break;
+    case 'fish': m.x = R.rnd(120, W + 40); m.y = 186; m.vx = -R.rnd(1.5, 2.5); m.vy = -R.rnd(4.2, 5.4); break;
+    case 'bat': m.vx = -R.rnd(1.2, 2.2); break;
+    case 'quetz': m.vx = -R.rnd(0.5, 0.9); m.y = R.rnd(30, 120); m.warn = 70; break;
+  }
+  mobs.push(m);
+}
+function every(kind, frames) { spawnT[kind] = (spawnT[kind] || R.irnd(0, frames)) - 1; if (spawnT[kind] <= 0) { spawnT[kind] = frames * R.rnd(0.6, 1.4); spawn(kind) } }
+
+function update() {
+  tS++;
+  bits = bits.filter(b => (b.x += b.vx, b.y += b.vy, b.vy += 0.12, --b.t > 0));
+  pops = pops.filter(p => (p.y -= 0.5, --p.t > 0));
+  if (state == 'title') { dist += 1; if (tS > 20 && (R.hit('a') || R.hit('start'))) { R.unlock(); newGame() } return }
+  if (state == 'hiscore') { if (!R.hiUpdate()) { state = 'title'; tS = 0 } return }
+  if (state == 'over') { me.y += 1.5; dist += speed * 0.5; if (tS > 150) { state = 'hiscore'; R.hiscore(score) } return }
+  // flying
+  const sp = me.dash > 0 ? 3.4 : 2;
+  if (R.key('up')) me.y -= sp; if (R.key('down')) me.y += sp;
+  if (R.key('left')) me.x -= sp * 0.8; if (R.key('right')) me.x += sp * 0.8;
+  if (me.dash > 0) { me.dash--; me.x += 1.2 }
+  me.x = R.clamp(me.x, 24, 210); me.y = R.clamp(me.y, 34, 170);
+  if (me.bite > 0) me.bite--; if (me.inv > 0) me.inv--;
+  if (R.hit('a') && me.bite == 0) { me.bite = 14; R.tone(700, 40, { to: 300, vol: 0.06 }) }
+  if (R.hit('b') && me.dash == 0) { me.dash = 20; me.inv = Math.max(me.inv, 22); R.noise(160, 0.08, 3000) }
+  me.flap += R.key('up') ? 0.35 : 0.22;
+  // the world goes by
+  speed = 1.6 + Math.min(2, dist / 6000);
+  dist += speed;
+  score += speed * 0.05;
+  hunger -= 0.05 + Math.min(0.04, dist / 300000);
+  const ph = dayPhase(), night = ph > 1.6 && ph < 3.1, k = 1 + Math.min(1.5, dist / 8000);
+  every('bird', 70 / k); every('lizard', 130 / k); every('minip', 200 / k);
+  if (overSea()) every('fish', 55);
+  every('bat', (night ? 70 : 260) / k); every('quetz', 420 / k);
+  // the creatures
+  const bx = me.x + 28, by = me.y + 1;                     // the beak
+  for (const m of mobs) {
+    m.t++;
+    if (m.warn > 0) { m.warn--; continue }
+    m.x += m.vx - speed * 0.6;
+    switch (m.kind) {
+      case 'bird': m.y += Math.sin(m.t / 12 + m.ph) * 0.8; break;
+      case 'minip': m.y += Math.sin(m.t / 20 + m.ph) * 0.6; break;
+      case 'lizard': m.y += m.vy; break;
+      case 'fish': m.y += m.vy; m.vy += 0.09; if (m.y > 196 && m.vy > 0) m.dead = 1; break;
+      case 'bat': m.y += Math.sin(m.t / 6 + m.ph) * 2.2 + Math.sign(me.y - m.y) * 0.35; break;
+      case 'quetz': m.y += Math.sin(m.t / 30 + m.ph) * 0.4; break;
+    }
+    const K = KINDS[m.kind];
+    if (K.bad) {
+      if (me.inv == 0 && Math.hypot(m.x - me.x, (m.y - me.y) * 1.2) < K.r + 10) {
+        hearts--; me.inv = 90; R.noise(300, 0.3, 900); R.tone(200, 300, { to: 60, vol: 0.15 });
+        for (let i = 0; i < 12; i++) bits.push({ x: me.x, y: me.y, vx: R.rnd(-2, 2), vy: R.rnd(-2, 1), t: 30, c: '#c4723e' });
+        if (hearts <= 0) gameOver();
+      }
+    } else if (me.bite > 4 && Math.hypot(m.x - bx, m.y - by) < K.r + 9) {   // a bite: eaten
+      m.dead = 1; hunger = Math.min(100, hunger + K.food); score += K.pts;
+      pops.push({ x: m.x, y: m.y, t: 40, s: '+' + K.pts });
+      R.tone(300, 60, { type: 'square', vol: 0.08 }); R.tone(900, 80, { type: 'triangle', at: 0.05, vol: 0.07 });
+      for (let i = 0; i < 8; i++) bits.push({ x: m.x, y: m.y, vx: R.rnd(-1.5, 1.5), vy: R.rnd(-2, 0), t: 24, c: m.kind == 'fish' ? '#a0c8f0' : '#f0e0c0' });
+    }
+  }
+  mobs = mobs.filter(m => !m.dead && m.x > -60 && m.y < 210);
+  if (hunger <= 0) { hunger = 0; gameOver() }
+  if (R.t % 60 == 0) R.live(score | 0, true);
+}
+function gameOver() { state = 'over'; tS = 0; score = score | 0; R.jingle([523, 392, 330, 196], 160, 'triangle') }
+
+// ---------------------------------------------------------------- the sky, the jungle, the sea
+const PH = [   // sky top, sky bottom, ground, sea
+  ['#3a7ad0', '#a8d4f4', '#1e5a2a', '#2a6ab0'], ['#5a2a6a', '#f4904a', '#3a3a1e', '#6a3a5a'],
+  ['#060a1e', '#1a2448', '#0a1a12', '#0a1a3a'], ['#5a6ab0', '#f4b4a0', '#2a4a2a', '#4a6aa0']];
+function mix(a, b, k) { const p = s => [1, 3, 5].map(i => parseInt(s.substr(i, 2), 16)); const x = p(a), y = p(b); return 'rgb(' + x.map((v, i) => Math.round(v + (y[i] - v) * k)).join(',') + ')' }
+function col(i) { const ph = dayPhase(), a = Math.floor(ph), k = Math.max(0, (ph - a - 0.7) / 0.3); return mix(PH[a][i], PH[(a + 1) % 4][i], k) }
+function scene() {
+  const top = col(0), bot = col(1);
+  for (let i = 0; i < 8; i++) { ctx.fillStyle = mix(rgbHex(top), rgbHex(bot), i / 7); ctx.fillRect(0, i * 22, W, 23) }
+  const ph = dayPhase();
+  if (ph > 1.5 && ph < 3.2) {                               // stars and the moon
+    ctx.fillStyle = '#ffffffa0';
+    for (let i = 0; i < 50; i++) ctx.fillRect((i * 83 - dist * 0.02) % W + (i * 83 - dist * 0.02 < 0 ? W : 0) | 0, (i * 47) % 120, 1, 1);
+    ctx.fillStyle = '#f0f0d0'; ctx.beginPath(); ctx.arc(250, 36, 12, 0, 7); ctx.fill(); ctx.fillStyle = col(0); ctx.beginPath(); ctx.arc(256, 32, 10, 0, 7); ctx.fill();
+  } else if (ph > 0.6 && ph < 1.6) { ctx.fillStyle = '#ffd070'; ctx.beginPath(); ctx.arc(230, 150, 18, 0, 7); ctx.fill() }
+  for (let i = 0; i < 7; i++) {                             // clouds
+    const x = ((i * 137 - dist * (0.15 + (i % 3) * 0.08)) % 420 + 420) % 420 - 50, y = 18 + (i * 31) % 90;
+    ctx.fillStyle = ph > 1.6 && ph < 3.1 ? '#2a3458' : ph > 0.7 && ph < 1.6 ? '#f0b8a0' : '#ffffff';
+    for (let j = 0; j < 4; j++) { ctx.beginPath(); ctx.arc(x + j * 9, y + (j % 2) * 3, 8 + (j % 2) * 3, 0, 7); ctx.fill() }
+  }
+  const sea = overSea(), gy = 176;
+  if (sea) {
+    ctx.fillStyle = col(3); ctx.fillRect(0, gy + 4, W, H - gy);
+    ctx.fillStyle = '#ffffff60';
+    for (let i = 0; i < 14; i++) ctx.fillRect(((i * 61 - dist * 0.9) % 340 + 340) % 340 - 10 | 0, gy + 8 + (i * 7) % 18, 10, 1);
+  } else {
+    ctx.fillStyle = col(2); ctx.fillRect(0, gy + 6, W, H);
+    for (let i = 0; i < 24; i++) {                          // the canopy of the jungle, as in the spot
+      const x = ((i * 29 - dist) % 380 + 380) % 380 - 30, r = 12 + (i * 7) % 9;
+      ctx.fillStyle = i % 3 ? col(2) : mix(rgbHex(col(2)), '#5aa04a', 0.35);
+      ctx.beginPath(); ctx.arc(x, gy + 14 - (i % 4) * 3, r, 0, 7); ctx.fill();
+    }
+  }
+}
+function rgbHex(s) { if (s[0] == '#') return s; const v = s.match(/\d+/g).map(Number); return '#' + v.map(x => x.toString(16).padStart(2, '0')).join('') }
+
+// ---------------------------------------------------------------- the creatures, drawn
+function ptero(x, y, flap, bite, big) {                    // the hero: brown, the red crest, the tattoo on the wing
+  ctx.save(); ctx.translate(x | 0, y | 0); if (big) ctx.scale(big, big);
+  const br = '#c4723e', lt = '#e2965a';
+  const w = Math.sin(flap);
+  const tipX = -42, tipY = -6 - w * 20, ftY = -12 - w * 14;
+  // the far wing, darker, behind
+  ctx.fillStyle = '#7a3e1e'; ctx.beginPath(); ctx.moveTo(4, -3); ctx.lineTo(tipX + 8, ftY); ctx.lineTo(-14, 0); ctx.closePath(); ctx.fill();
+  // the body, the tail, the neck, the head with the crest and the long beak
+  ctx.fillStyle = br; ctx.beginPath(); ctx.ellipse(0, 0, 12, 4.5, 0, 0, 7); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(-11, -1); ctx.lineTo(-22, 2); ctx.lineTo(-11, 2); ctx.fill();
+  ctx.fillRect(8, -5, 6, 4);
+  ctx.fillStyle = '#cd3c28'; ctx.beginPath(); ctx.moveTo(13, -6); ctx.lineTo(3, -13); ctx.lineTo(10, -5); ctx.fill();   // the crest
+  ctx.fillStyle = br; ctx.beginPath(); ctx.ellipse(14, -4, 5, 3.5, 0, 0, 7); ctx.fill();
+  const open = bite > 4 ? 3 : 0;
+  ctx.fillStyle = lt; ctx.beginPath(); ctx.moveTo(16, -6); ctx.lineTo(31, -3 - open * 0.3); ctx.lineTo(17, -2); ctx.fill();   // the upper beak
+  ctx.fillStyle = br; ctx.beginPath(); ctx.moveTo(17, -2); ctx.lineTo(28, -1 + open); ctx.lineTo(16, 0); ctx.fill();          // the lower one
+  ctx.fillStyle = '#3c1e0f'; ctx.fillRect(14, -6, 2, 2); ctx.fillStyle = '#ffd040'; ctx.fillRect(14, -6, 1, 1);
+  // the near wing: a broad membrane from the shoulder to the tip and back to the tail, the tattoo on it
+  const mx = tipX * 0.55 - 6, my = tipY * 0.55 + 10;
+  ctx.fillStyle = br; ctx.beginPath(); ctx.moveTo(7, -3); ctx.lineTo(tipX, tipY); ctx.lineTo(mx, my); ctx.lineTo(-20, 4); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#d88a50'; ctx.beginPath(); ctx.moveTo(4, -1); ctx.lineTo(tipX + 6, tipY + 2); ctx.lineTo(mx, my - 2); ctx.lineTo(-17, 3); ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = lt; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(7, -2); ctx.lineTo(tipX, tipY); ctx.stroke();      // the long finger
+  if (IMG.tattoo.complete) {
+    const cx = (7 + tipX + mx - 20) / 4 + 1, cy = (-3 + tipY + my + 4) / 4, ang = Math.atan2(-2 - tipY, 7 - tipX);
+    ctx.save(); ctx.translate(cx, cy); ctx.rotate(ang * 0.6); ctx.scale(1 / (big || 1), 1 / (big || 1)); ctx.drawImage(IMG.tattoo, -15, -5); ctx.restore();   // the tattoo pixel for pixel
+  }
+  ctx.restore();
+}
+function mobDraw(m) {
+  const x = m.x | 0, y = m.y | 0, f = Math.sin(m.t / 4 + m.ph);
+  const p = (c, pts) => { ctx.fillStyle = c; ctx.beginPath(); ctx.moveTo(x + pts[0], y + pts[1]); for (let i = 2; i < pts.length; i += 2) ctx.lineTo(x + pts[i], y + pts[i + 1]); ctx.fill() };
+  const e = (c, ex, ey, rx, ry) => { ctx.fillStyle = c; ctx.beginPath(); ctx.ellipse(x + ex, y + ey, rx, ry, 0, 0, 7); ctx.fill() };
+  switch (m.kind) {
+    case 'bird':                                            // a primitive bird: feathers, a beak with teeth
+      p('#3a6ab0', [0, 0, 5, -2 - f * 7, 9, 0]); e('#4a8a6a', 0, 0, 6, 3); e('#4a8a6a', -6, 0, 3, 2);
+      p('#f0c040', [-5, -1, -9, -4, -9, 2]); p('#e8d8b0', [-6, -1, -10, 0, -6, 1]); ctx.fillStyle = '#000'; ctx.fillRect(x - 5, y - 2, 1, 1); break;
+    case 'fish':                                            // a flying fish: the fins as wings
+      e('#7ab0e0', 0, 0, 6, 2.5); p('#c0e0ff', [-1, -1, 3, -8 - f * 2, 5, -1]); p('#4a80c0', [5, 0, 9, -3, 9, 3]);
+      ctx.fillStyle = '#000'; ctx.fillRect(x - 4, y - 1, 1, 1); break;
+    case 'lizard':                                          // a flying lizard: the orange membrane
+      e('#5a9a3a', 0, 0, 6, 2); p('#ff9a30', [-3, 0, 3, 0, 1, -6 - f * 2]); p('#ff9a30', [-3, 0, 3, 0, 1, 5 + f * 2]);
+      ctx.strokeStyle = '#5a9a3a'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(x + 6, y); ctx.lineTo(x + 12, y + 2); ctx.stroke(); break;
+    case 'minip':                                           // a small pterosaur: the long tail with a diamond
+      p('#6a8a7a', [2, 0, -4, -3 - f * 9, -8, 0]); e('#7a9a8a', 0, 0, 6, 2.5); p('#9ab0a0', [-5, -1, -13, 0, -5, 1]);
+      ctx.fillStyle = '#7a9a8a'; ctx.fillRect(x + 5, y, 10, 1); p('#d04040', [15, 0, 18, -2, 21, 0, 18, 2]); break;
+    case 'bat':                                             // a giant bat: dark, red eyes
+      p('#2a1a3a', [0, 0, -16, -6 - f * 10, -10, 2, -4, -1]); p('#2a1a3a', [0, 0, 16, -6 - f * 10, 10, 2, 4, -1]);
+      e('#3a2a4a', 0, 0, 5, 6); p('#3a2a4a', [-4, -5, -3, -10, -1, -5]); p('#3a2a4a', [4, -5, 3, -10, 1, -5]);
+      ctx.fillStyle = '#ff2020'; ctx.fillRect(x - 3, y - 2, 2, 2); ctx.fillRect(x + 1, y - 2, 2, 2); break;
+    case 'quetz':                                           // the big one: huge wings, a long neck
+      if (m.warn > 0) { if ((m.warn >> 3) % 2) { R.text('!', W - 10, y - 6, '#ff3020', 2, 'c', '#000') } break }
+      p('#4a6a6a', [-10, -2, 30, -4, 40 - f * 6, -22 - f * 22, 6, -6]);
+      e('#5a7a7a', 0, 0, 16, 6); p('#5a7a7a', [-12, -2, -24, -10, -20, -4]);
+      p('#e0e0d0', [-24, -12, -46, -8, -24, -8]); p('#c04030', [-22, -12, -14, -20, -18, -10]);
+      ctx.fillStyle = '#ff2020'; ctx.fillRect(x - 23, y - 11, 2, 2);
+      p('#3a5858', [-6, -2, 26, -2, 34 + f * 4, 18 + f * 14, 4, 2]); break;
+  }
+}
+
+function hud() {
+  ctx.fillStyle = '#000'; ctx.fillRect(6, 6, 102, 8); ctx.fillStyle = '#3a1a1a'; ctx.fillRect(7, 7, 100, 6);
+  ctx.fillStyle = hunger < 25 && (R.t >> 3) % 2 ? '#ff4030' : '#ffd000'; ctx.fillRect(7, 7, hunger, 6);
+  R.text('HUNGER', 7, 16, '#fff', 1, 'l', '#000');
+  for (let i = 0; i < 3; i++) { ctx.fillStyle = i < hearts ? '#ff3a4a' : '#3a2a2a'; ctx.fillRect(56 + i * 10, 16, 7, 6); ctx.fillRect(57 + i * 10, 22, 5, 1) }
+  R.text(String(score | 0), W - 6, 6, '#ffd000', 2, 'r', '#000');
+  R.text(['DAY', 'SUNSET', 'NIGHT', 'DAWN'][Math.floor(dayPhase())], W - 6, 22, '#fff', 1, 'r', '#000');
+}
+
+function draw() {
+  scene();
+  if (state == 'title') {
+    ctx.fillStyle = '#0004'; ctx.fillRect(0, 0, W, H);
+    if (IMG.title.complete) ctx.drawImage(IMG.title, 14, 8);
+    ptero(262, 62, R.t / 8, 0, 1.7);
+    if (IMG['tattoo-big'].complete) ctx.drawImage(IMG['tattoo-big'], 170, 96);
+    const leg = (kind, x, y) => mobDraw({ kind, x, y, t: R.t, ph: 0 });
+    R.text('EAT', 20, 132, '#7aff7a', 1, 'l', '#000'); leg('bird', 64, 136); leg('fish', 88, 136); leg('lizard', 110, 136); leg('minip', 134, 136);
+    R.text('AVOID', 180, 132, '#ff6a5a', 1, 'l', '#000'); leg('bat', 240, 138); leg('quetz', 290, 146);
+    if ((R.t >> 5) % 2) R.text('PRESS A TO FLY', W / 2, 166, '#fff', 1, 'c', '#000');
+    R.text('A BITE   B DASH   KEEP EATING', W / 2, 186, '#ddd', 1, 'c', '#000');
+    if (R.best) R.text('RECORD ' + R.best, W - 4, 4, '#ffd000', 1, 'r', '#000');
+    return;
+  }
+  for (const m of mobs) mobDraw(m);
+  if (!(me.inv > 0 && state == 'play' && (R.t >> 2) % 2)) {
+    if (me.dash > 0) { ctx.globalAlpha = 0.3; ptero(me.x - 10, me.y, me.flap, 0, 1.25); ctx.globalAlpha = 1 }
+    ptero(me.x, me.y, me.flap, me.bite, 1.25);
+  }
+  for (const b of bits) { ctx.fillStyle = b.c; ctx.fillRect(b.x | 0, b.y | 0, 2, 2) }
+  for (const p of pops) R.text(p.s, p.x, p.y, '#ffd000', 1, 'c', '#000');
+  hud();
+  if (state == 'over') { if (IMG.gameover.complete) ctx.drawImage(IMG.gameover, (W - IMG.gameover.width) / 2 | 0, 70); R.text(hunger <= 0 ? 'TOO HUNGRY TO FLY' : 'IT HIT ONE TOO MANY', W / 2, 116, '#fff', 1, 'c', '#000') }
+  if (state == 'hiscore') R.hiDraw();
+}
+
+state = 'title'; tS = 0; dist = 0; mobs = []; bits = []; pops = []; me = { x: 70, y: 90, flap: 0, bite: 0, inv: 0, dash: 0 };
+R.loop(update, draw);
+</script></body></html>

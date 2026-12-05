@@ -1,0 +1,117 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="/os/app.css">
+<style>
+body{--acc:#2ec4a6;margin:0}
+.wrap{padding-top:4px}
+.ck{display:flex;gap:12px;align-items:center}
+.ck .ic{font-size:1.9em;line-height:1}
+.ck b{display:block}
+.ck small{color:var(--mut);display:block;font-size:.85em}
+.bad{border:1px solid var(--red)}
+.warn{border:1px solid #e0a030}
+.path{font:.85em ui-monospace,Menlo,monospace;color:var(--mut);word-break:break-all;margin:2px 0 8px}
+.list{max-height:46vh;overflow:auto;border:1px solid var(--line);border-radius:10px}
+.row{display:flex;align-items:center;gap:10px;padding:9px 10px;border-bottom:1px solid var(--line);cursor:pointer;user-select:none}
+.row:last-child{border-bottom:0}
+.row .n{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row .s{color:var(--mut);font-size:.82em;white-space:nowrap}
+.row.dir .n{color:var(--acc)}
+.row input{margin:0}
+.empty{padding:14px;color:var(--mut);text-align:center}
+.opt{display:flex;gap:8px;align-items:center;margin:10px 0;font-size:.92em}
+.q{display:flex;gap:10px;align-items:center}.q span{min-width:2.2em;text-align:right;font-weight:600}
+.bar{height:10px;background:var(--line);border-radius:5px;overflow:hidden;margin:10px 0 4px}
+.bar div{height:100%;width:0;background:var(--acc);transition:width .3s;background-image:linear-gradient(45deg,#fff3 25%,transparent 25% 50%,#fff3 50% 75%,transparent 75%);background-size:20px 20px;animation:mv .8s linear infinite}
+#run.done .bar div{animation:none;background-image:none}
+@keyframes mv{to{background-position:20px 0}}
+.res{max-height:50vh;overflow:auto;font-size:.88em}
+.res div{display:flex;gap:8px;padding:6px 0;border-bottom:1px solid var(--line)}
+.res .n{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.res .g{color:var(--acc);white-space:nowrap}.res .e{color:var(--red);flex:2;min-width:0}.res .k{color:var(--mut);white-space:nowrap}
+.big{font-size:1.5em;font-weight:700;color:var(--acc)}
+#run{position:relative;overflow:hidden}
+#run.done{animation:glow 1.6s ease-out}
+.win.err .em,.win.part .em{animation:shake .6s ease-out both}
+.win.err .big{color:var(--red)}.win.err .msg{color:var(--red)}
+.win.part .msg{color:#e0a030}
+#run.done:has(.win.err){animation:none;border:1px solid var(--red)}
+#run.done:has(.win.part){animation:none;border:1px solid #e0a030}
+@keyframes shake{0%{transform:scale(0)}50%{transform:scale(1.2)}65%{transform:rotate(-10deg)}80%{transform:rotate(8deg)}100%{transform:none}}
+@keyframes glow{0%{box-shadow:0 0 0 0 var(--acc)}30%{box-shadow:0 0 0 4px var(--acc),0 0 40px var(--acc)}100%{box-shadow:0 0 0 0 transparent}}
+.win{text-align:center;padding:6px 0 2px}
+.win .em{font-size:4.2em;line-height:1.1;animation:pop .8s cubic-bezier(.2,1.7,.4,1) both}
+.win .big{font-size:2.1em;animation:up .5s .15s ease-out both}
+.win .msg{font-weight:600;margin:2px 0 4px;animation:up .5s .3s ease-out both}
+@keyframes pop{0%{transform:scale(0) rotate(-40deg)}60%{transform:scale(1.25) rotate(8deg)}100%{transform:scale(1) rotate(0)}}
+@keyframes up{0%{opacity:0;transform:translateY(12px)}100%{opacity:1;transform:none}}
+.conf{position:absolute;inset:0;pointer-events:none}
+.note{font-size:.82em;color:var(--mut);margin:6px 0 0}
+#how summary{display:flex;align-items:center;gap:8px;cursor:pointer;list-style:none;font-weight:600;user-select:none}
+#how summary::-webkit-details-marker{display:none}
+#how summary::after{content:'▸';margin-left:auto;color:var(--mut);transition:transform .2s}
+#how[open] summary::after{transform:rotate(90deg)}
+#how summary span{white-space:nowrap}
+#how summary small{flex:1;text-align:right;color:var(--mut);font-weight:400;font-size:.85em;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#how summary small.red{color:var(--red)}
+#how[open] summary{margin-bottom:10px}
+.btns.go{margin:12px 0}.btns.go .btn{flex:1;font-size:1.05em;padding:12px}
+</style>
+</head><body><div class="wrap">
+
+<div class="card" id="chk"><div class="ck"><div class="ic" id="ckI">⏳</div><div><b id="ckT">Checking this device…</b><small id="ckS">The work is done here, on this phone or PC, not on the QuasiPC: a short speed test first.</small></div></div>
+ <div class="btns hide" id="ckB"><button class="btn" id="anyway">Use it anyway</button></div></div>
+
+<div id="main" class="hide">
+<div class="tabs" id="srcT"><button data-v="sd" class="on">📂 On the QuasiPC</button><button data-v="dev">📱 From this device</button></div>
+
+<div class="card" id="sd">
+ <div class="path" id="path">/</div>
+ <div class="list" id="ls"><div class="empty">…</div></div>
+ <div class="btns"><button class="btn" id="up">⬆ Up</button><button class="btn" id="all">Select all</button><button class="btn" id="none">None</button></div>
+ <label class="opt"><input type="checkbox" id="sub"> “Select all” takes the subfolders too</label>
+</div>
+
+<div class="card hide" id="dev">
+ <div class="field">Pictures on this device (JPEG, PNG, WebP)<input type="file" id="pick" multiple accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp"></div>
+ <p class="mut hide" id="pickHelp" style="font-size:.82em;margin-top:-4px">Android opens its Files app: the photos are in Images, or on the phone / SD card in DCIM &rarr; Camera. (The Photos picker hands big photos over damaged.)</p>
+ <div class="field">Save the small copies on the QuasiPC in<input id="dest" value="/Compressed" maxlength="200"></div>
+ <p class="note">Only the compressed pictures travel to the QuasiPC: the originals stay on this device.</p>
+</div>
+
+
+<div class="btns go"><button class="btn pri" id="go" disabled>Choose some pictures</button></div>
+
+<div class="card hide" id="run">
+ <div id="runT">Working…</div>
+ <div class="bar"><div id="barI"></div></div>
+ <div class="note" id="now"></div>
+ <div class="note" id="runS"></div>
+ <div class="btns"><button class="btn" id="stop">Stop</button></div>
+ <div class="btns"><button class="btn pri hide" id="open">📂 Open the folder</button><button class="btn pri hide" id="again"></button></div>
+ <div class="res" id="res"></div>
+</div>
+
+<details class="card" id="how">
+ <summary><span>⚙️ Compression settings</span><small id="howS"></small></summary>
+ <div class="chips" id="lvl"><button data-v="hi">High quality</button><button data-v="mid">Balanced</button><button data-v="lo">Smallest</button><button data-v="own">Custom</button></div>
+ <div class="q hide" id="qBox"><input type="range" id="q" min="30" max="95" step="1"><span id="qv"></span></div>
+ <p class="note" id="lvlN"></p>
+ <div class="two">
+  <div class="field">Format<select id="fmt"><option value="same">Same as now</option><option value="jpeg">JPEG</option><option value="webp">WebP (smaller)</option></select></div>
+  <div class="field">PNG pictures<select id="png"><option value="lossless">Lossless</option><option value="png8">256 colours (smaller)</option></select></div>
+  <div class="field">Size<select id="size"><option value="0">Keep the size</option><option value="3840">At most 3840 px</option><option value="2560">At most 2560 px</option><option value="1920">At most 1920 px</option><option value="1280">At most 1280 px</option></select></div>
+  <div class="field">Photo info (EXIF)<select id="exif"><option value="all">Keep it</option><option value="nogps">Keep, no place</option><option value="none">Remove it</option></select></div>
+ </div>
+ <div class="field" id="outF">Where<select id="out"><option value="folder">A “compressed” folder beside them</option><option value="replace">Replace the originals</option></select></div>
+ <p class="note hide" id="outW" style="color:var(--red)">The originals are overwritten (only by a smaller picture): keep a copy of the ones you care about.</p>
+ <p class="note">A picture that wouldn't get at least 5% smaller is left as it is. EXIF stays only in JPEG.</p>
+</details>
+
+<p class="note" id="tot"></p>
+<p class="note">MozJPEG, WebP, OxiPNG (Squoosh, via jSquash) and UPNG.js: licences in licenses.txt, among the app's files.</p>
+</div>
+</div>
+<script src="/app/qa.js"></script>
+<script src="f/ic.js"></script>
+</body></html>

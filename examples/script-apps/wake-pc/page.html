@@ -1,0 +1,55 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="/os/app.css">
+<style>
+body{--acc:#fbbf24;margin:0}
+.card{background:var(--card);border-radius:14px;padding:14px 16px;margin:10px 0}
+.pc{display:flex;align-items:center;gap:12px;background:var(--card);border-radius:14px;padding:12px 14px;margin:8px 0}
+.pc .ic{font-size:1.8em}.pc .tx{flex:1;min-width:0}.pc b{display:block;word-break:break-word}.pc small{color:var(--mut);font-size:.8em}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--line);margin-right:5px;vertical-align:middle}.dot.g{background:#34d399}
+.pc .btn{width:auto;padding:10px 16px}.ed{border:0;background:none;color:var(--mut);font-size:1.2em;cursor:pointer;padding:6px}
+details{margin-top:8px}summary{cursor:pointer;color:var(--acc)}details li{margin:4px 0}
+.warn{background:#3a2a0f;color:#fbbf24;border-radius:12px;padding:10px 14px;margin:10px 0}
+.field{margin:8px 0}.field input{width:100%;box-sizing:border-box}
+</style></head><body>
+<div id="v"></div>
+<script src="/app/qa.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let S={pcs:[]},WAKING={},EDIT=null,T=0;
+const HELP=`<details><summary>How to prepare a PC (once)</summary><ul>
+ <li><b>BIOS / UEFI</b>: turn on "Wake on LAN" (or "Power on by PCI-E", "Resume by LAN"). Some PCs also need "ErP" or "Deep sleep" off.</li>
+ <li><b>Windows</b>: Device Manager &gt; Network adapters &gt; your card &gt; Power Management: tick "Allow this device to wake the computer" and "Only allow a magic packet"; Advanced: "Wake on Magic Packet" on. Turn off "Fast startup" (Control Panel &gt; Power Options &gt; Choose what the power buttons do).</li>
+ <li><b>Linux</b>: <code>sudo ethtool -s &lt;card&gt; wol g</code> (and make it stay with your distribution's network settings).</li>
+ <li>A <b>network cable</b>: over Wi-Fi almost no PC can be woken.</li>
+ <li>The <b>MAC address</b>: Windows <code>ipconfig /all</code> ("Physical Address" of the cable's card); Linux <code>ip link</code>; Mac: System Settings &gt; Network &gt; Details &gt; Hardware. Or type the PC's IP here with the PC on and tap "Find it".</li></ul></details>`;
+async function load(){clearTimeout(T);if(EDIT===null){try{S=await qa.get('/list');if(!Array.isArray(S.pcs))S.pcs=[]}catch(e){$('v').innerHTML='<div class="card">'+esc(e.message)+'</div>'}draw()}T=setTimeout(load,3000)}
+function draw(){const v=$('v');
+ if(EDIT!==null)return;
+ if(!S.wake){v.innerHTML='<div class="card">Log in with an account that can edit to wake the PCs.</div>';return}
+ let h=S.home?'':'<div class="warn">&#9888;&#65039; The board is on its own hotspot: it can wake only PCs connected to it. Connect it to your home Wi-Fi (NAS &gt; Settings &gt; Network) to wake the PCs of your home network.</div>';
+ h+=S.pcs.map((p,i)=>{const w=WAKING[i],up=p.up==1;
+  const st=!p.ip?'':up?'<span class="dot g"></span>on':w?'waking... ('+Math.round((Date.now()-w)/1000)+' s)':p.up==0?'<span class="dot"></span>no answer':'checking...';
+  return `<div class="pc"><span class="ic">&#128421;&#65039;</span><div class="tx"><b>${esc(p.n)}</b><small>${st?st+' &middot; ':''}${esc(p.ip||p.mac)}</small></div>
+   ${S.master?`<button class="ed" title="Change" onclick="edit(${i})">&#9998;</button>`:''}<button class="btn ${up?'':'pri'}" onclick="wake(${i})" ${up?'disabled':''}>${up?'On':'Wake'}</button></div>`}).join('');
+ if(!S.pcs.length)h+=`<div class="card"><p>No PCs yet.${S.master?' Add the computers to wake: a name and the MAC address of their network card.':' The master adds them.'}</p></div>`;
+ if(S.master)h+=`<div class="btns"><button class="btn pri" onclick="edit(-1)">+ Add a PC</button></div>`;
+ h+=`<div class="card">${HELP}<p class="mut" style="font-size:.85em;margin-top:10px">"on" means the PC answered (a ping, or a network port): a PC whose firewall answers nothing stays "no answer" even when it's on.</p></div>`;
+ v.innerHTML=h}
+async function wake(i){try{qa.toast(await qa.post('/wake','',{i:i+1}));WAKING[i]=Date.now();setTimeout(()=>{delete WAKING[i];draw()},180000);draw()}catch(e){qa.toast(e.message,true)}}
+function edit(i){EDIT=i;const p=i>=0?S.pcs[i]:{n:'',mac:'',ip:''};
+ $('v').innerHTML=`<div class="card"><h3 style="margin-top:0">${i>=0?'Change the PC':'Add a PC'}</h3>
+  <div class="field">Name<input id="n" maxlength="40" value="${esc(p.n)}" placeholder="PC studio"></div>
+  <div class="field">IP address (optional: to see if it's on)<input id="ip" value="${esc(p.ip)}" placeholder="192.168.1.20" inputmode="decimal"></div>
+  <div class="field">MAC address<div style="display:flex;gap:6px"><input id="mac" value="${esc(p.mac)}" placeholder="1A:2B:3C:4D:5E:6F" style="flex:1"><button type="button" class="btn" style="width:auto;padding:8px 10px" onclick="findMac()">Find it</button></div></div>
+  <p class="mut" style="font-size:.85em">"Find it": with the PC on, from its IP.</p>
+  <div class="btns">${i>=0?'<button class="btn dan" onclick="save(1)">Remove</button>':''}<button class="btn" onclick="EDIT=null;draw()">Cancel</button><button class="btn pri" onclick="save(0)">Save</button></div></div>`}
+async function save(del){const i=EDIT;if(del&&!confirm('Remove '+S.pcs[i].n+'?'))return;
+ const a={i:i+1,n:$('n').value,mac:$('mac').value,ip:$('ip').value.trim()};if(del)a.del='1';
+ try{S=await qa.post('/set','',a);if(!Array.isArray(S.pcs))S.pcs=[];EDIT=null;draw()}catch(e){qa.toast(e.message,true)}}
+async function findMac(){const ip=$('ip').value.trim();if(!ip)return qa.toast('Type the IP address first',true);qa.toast('Asking '+ip+'...');
+ for(let t=0;t<6;t++){try{const m=await qa.get('/mac',{ip});if(m){$('mac').value=m;return qa.toast('Found: '+m)}}catch(e){return qa.toast(e.message,true)}await new Promise(r=>setTimeout(r,700))}
+ qa.toast('No answer from '+ip+': is the PC on, on this network?',true)}
+load();
+</script></body></html>

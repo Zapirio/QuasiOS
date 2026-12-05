@@ -1,0 +1,31 @@
+{
+  "id": "robot",
+  "name": "Robot",
+  "version": 1,
+  "adult": 0,
+  "flags": [
+    "no-food-bar",
+    "needs-oil",
+    "releasable"
+  ],
+  "effects": {
+    "beer": {
+      "health": 10,
+      "energy": 5
+    },
+    "whiskey": {
+      "health": 15
+    },
+    "cigarette": {
+      "health": 5,
+      "happy": 10
+    },
+    "water": {
+      "health": -5
+    },
+    "bath": {
+      "health": -10,
+      "clean": 30
+    }
+  }
+}

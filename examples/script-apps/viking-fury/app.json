@@ -1,0 +1,13 @@
+{
+  "api": 1,
+  "id": "viking-fury",
+  "name": "Viking Fury",
+  "version": "1.0",
+  "author": "QuasiPC",
+  "icon": "🪓",
+  "color": "#ff7a20",
+  "category": "Games",
+  "description": "The barbarian of the intro spot and his hammer against waves of goblins, and at the end the orc in armour. A side-scrolling brawler, early-90s style. On the QuasiPC screen with the phone as joypad, or on the phone; the best scores stay on the board.",
+  "hardware": [],
+  "permissions": ["screen", "web", "storage"]
+}

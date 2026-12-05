@@ -1,0 +1,44 @@
+# QuasiPets drawing: one character per pixel, "." = transparent.
+# (c) 2026 Zapirio, all rights reserved: not under the Apache License (TRADEMARKS.md).
+# color <char> <rrggbb> [eye]   ("eye": closed while the pet sleeps)
+size 16 16
+color k 2a1a10
+color o f0a040
+color p ffc0c0
+color w fff0e0
+color e 205020 eye
+color n e06070
+frame
+................
+..k.........k...
+..kk.......kk...
+..kpk.....kpk...
+..kookkkkkook...
+.kooooooooooook.
+.kooeeoooeeoook.
+.kooeeoooeeoook.
+.kwoooonnoooowk.
+.koooookkooooook
+..kwooooooowok..
+..kkoooooooookk.
+...koowwwwwook..
+...koowwwwwook.k
+...kookkkkkookko
+...kkk.....kkk..
+frame
+................
+..k.........k...
+..kk.......kk...
+..kpk.....kpk...
+..kookkkkkook...
+.kooooooooooook.
+.kooeeoooeeoook.
+.kooeeoooeeoook.
+.kwoooonnoooowk.
+.koooookkooooook
+..kwooooooowok..
+..kkoooooooookk.
+...koowwwwwook..
+...koowwwwwookk.
+...kookkkkkookok
+...kkk.....kkk..

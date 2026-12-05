@@ -1,0 +1,169 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="/os/app.css">
+<style>
+body{--acc:#ffb020;margin:0}
+.pins{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px}
+.pin{background:var(--card);border-radius:14px;padding:12px;border:2px solid transparent;transition:border-color .2s}
+.pin.hit{border-color:#ff5a5a}
+.top{display:flex;align-items:center;gap:8px;margin-bottom:8px}
+.top b{font:700 1.05em ui-monospace,monospace;flex:1}
+.tag{font-size:.7em;border:1px solid var(--line);border-radius:6px;padding:1px 5px;color:var(--mut)}
+.led{width:16px;height:16px;border-radius:50%;background:#222;border:1px solid #444;flex:none}
+.led.h{background:#38d26a;box-shadow:0 0 8px #38d26a}.led.p{background:var(--acc)}.led.a{background:#3c96ff}
+.big{font:700 1.9em ui-monospace,monospace;color:var(--acc);margin:6px 0 2px}
+.small{font-size:.8em;color:var(--mut)}
+.row{display:flex;gap:8px;align-items:center;margin-top:8px}.row>*{flex:1}
+.row input[type=number]{max-width:90px;flex:none}
+.btn.sm{padding:8px 10px;font-size:.9em}
+svg{width:100%;height:36px;display:block;margin-top:6px}
+.dev{font:600 .95em ui-monospace,monospace;color:var(--acc)}
+#bytes{font:600 1em ui-monospace,monospace;word-break:break-all}
+.bar{position:sticky;top:0;z-index:4;background:var(--bg);padding:10px 0 4px}
+</style>
+</head><body><div class="wrap">
+<div class="bar"><div class="btns" style="margin:0">
+<button class="btn pri" id="findb" onclick="find()">Find a wire</button>
+<button class="btn" onclick="release()">Release all</button>
+</div>
+<p class="small" id="findmsg"></p></div>
+
+<h3>Free pins</h3>
+<div class="pins" id="pins"></div>
+
+<h3>I2C bus</h3>
+<div class="card">
+<div class="two"><select id="sda"></select><select id="scl"></select></div>
+<div class="row"><select id="khz"><option value="100">100 kHz</option><option value="400">400 kHz</option><option value="50">50 kHz</option></select>
+<button class="btn pri" onclick="scan()">Find devices</button></div>
+<div id="devs" class="small" style="margin-top:10px"></div>
+<div id="regs" class="hide">
+<h3>Read / write</h3>
+<div class="row"><input id="ra" placeholder="address (hex)"><input id="rr" placeholder="register (hex, optional)"><input id="rn" type="number" min="1" max="32" value="1" title="bytes"></div>
+<div class="btns"><button class="btn" onclick="rd()">Read</button></div>
+<div class="row"><input id="wb" placeholder="bytes to write, hex: register then data, e.g. 6B 00"></div>
+<div class="btns"><button class="btn" onclick="wr()">Write</button></div>
+<p id="bytes" class="mut"></p>
+</div>
+</div>
+
+<p class="mut" style="font-size:.8em">3.3 V on every pin, never 5 V. An output gives 20 mA at most: put a resistor in series with an LED (330 Ω), and drive relays, motors and buzzers through a transistor or a driver board. Inputs and edges are sampled every 20 ms: right for buttons and slow signals, not for fast pulses. Analog: 0 to about 3.1 V. When the app closes every pin goes back to a plain input.</p>
+</div>
+<script src="/app/qa.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const MODES = [['', 'not used'], ['in', 'input'], ['pullup', 'input, pull-up'], ['pulldown', 'input, pull-down'],
+  ['out', 'output'], ['blink', 'output, blinking'], ['pwm', 'PWM'], ['adc', 'analog input']];
+// common I2C addresses: what is usually there
+const DEV = {0x0C:'AK8963 compass',0x0D:'QMC5883L compass',0x10:'VEML7700 light',0x14:'GT911 touch',0x15:'CST816 touch',
+  0x18:'LIS3DH / MCP9808',0x19:'LIS3DH accelerometer',0x1A:'WM8960 audio',0x1E:'HMC5883L compass',
+  0x20:'PCF8574 / MCP23017 expander',0x21:'PCF8574 / MCP23017',0x22:'PCF8574 / MCP23017',0x23:'BH1750 light / PCF8574',
+  0x24:'PCF8574 / MCP23017',0x25:'PCF8574 / MCP23017',0x26:'PCF8574 / MCP23017',0x27:'LCD backpack PCF8574',
+  0x29:'VL53L0X distance / TSL2591',0x36:'MAX17048 fuel gauge',0x38:'FT6236 touch / AHT20',0x39:'APDS9960 / TSL2561',
+  0x3C:'OLED SSD1306 / SH1106',0x3D:'OLED SSD1306 / SH1106',0x3F:'LCD backpack PCF8574A',
+  0x40:'INA219 / PCA9685 / HTU21 / Si7021',0x41:'INA219',0x44:'SHT3x / SHT4x',0x45:'SHT3x',
+  0x48:'ADS1115 / LM75 / PCF8591',0x49:'ADS1115',0x4A:'ADS1115',0x4B:'ADS1115',0x50:'EEPROM AT24Cxx',0x51:'PCF8563 clock / EEPROM',
+  0x53:'ADXL345 accelerometer',0x57:'MAX30102 / EEPROM of a DS3231',0x5A:'MLX90614 / CCS811',0x5B:'CCS811',0x5D:'GT911 touch',
+  0x60:'Si1145 / MPL3115',0x62:'SCD40 CO2',0x68:'MPU6050 / DS3231 / DS1307',0x69:'MPU6050 / ICM20948',0x6B:'LSM6DS / BQ25895',
+  0x70:'TCA9548A mux / HT16K33',0x76:'BME280 / BMP280',0x77:'BME280 / BMP280 / BMP180'};
+const h2 = a => '0x' + a.toString(16).toUpperCase().padStart(2, '0');
+const ago = ms => ms < 0 ? 'never' : ms < 1000 ? 'now' : ms < 60000 ? Math.round(ms / 1000) + ' s ago' : Math.round(ms / 60000) + ' min ago';
+let S = null, built = '', hist = {}, busy = 0;
+
+function card(p) {                                   // the controls of a pin, built again only when its mode changes
+  const o = MODES.filter(m => m[0] != 'adc' || p.adc).map(m => `<option value="${m[0]}"${m[0] == p.mode ? ' selected' : ''}>${m[1]}</option>`).join('');
+  let c = '';
+  if (p.mode == 'i2c') c = '<p class="small">Used by the I2C bus. Choose another mode to free it.</p>';
+  else if (p.mode == 'find') c = '<p class="small">Pull-up on, waiting for GND.</p>';
+  else c = `<select onchange="setm(${p.pin},this.value)">${o}</select>`;
+  if (['in', 'pullup', 'pulldown'].includes(p.mode)) c +=
+    `<div class="big" id="v${p.pin}"></div><div class="small" id="e${p.pin}"></div>` +
+    `<div class="btns"><button class="btn sm" onclick="zero(${p.pin})">Count from 0</button></div>`;
+  if (p.mode == 'out') c += `<div class="big" id="v${p.pin}"></div>` +
+    `<div class="row"><button class="btn pri" onclick="post('/toggle',{pin:${p.pin}})">Switch</button>` +
+    `<button class="btn" onclick="post('/pulse',{pin:${p.pin},ms:$('ms${p.pin}').value})">Pulse</button>` +
+    `<input type="number" id="ms${p.pin}" value="100" min="1" max="10000" title="ms"></div><div class="small">Pulse: the other level for that many ms, then back.</div>`;
+  if (p.mode == 'blink') c += `<div class="big" id="v${p.pin}"></div><div class="row"><span class="small">Period, ms</span>` +
+    `<input type="number" value="${p.period}" min="20" max="60000" onchange="setm(${p.pin},'blink',{period:this.value})"></div>`;
+  if (p.mode == 'pwm') c += `<div class="big" id="v${p.pin}"></div>` +
+    `<input type="range" min="0" max="100" value="${p.duty}" oninput="$('v${p.pin}').textContent=this.value+' %';pwm(${p.pin},this.value,null)">` +
+    `<div class="row"><span class="small">Frequency, Hz</span><input type="number" value="${p.freq}" min="10" max="40000" onchange="pwm(${p.pin},null,this.value)"></div>` +
+    `<div class="small">LED: 1000 Hz. Motor: 20000 Hz. Buzzer: the note (440 = A). Slower than 10 Hz: use blinking.</div>`;
+  if (p.mode == 'adc') c += `<div class="big" id="v${p.pin}"></div><div class="small" id="e${p.pin}"></div><svg id="g${p.pin}" viewBox="0 0 100 36" preserveAspectRatio="none"><polyline fill="none" stroke="#3c96ff" stroke-width="1.5" vector-effect="non-scaling-stroke"/></svg>` +
+    `<div class="btns"><button class="btn sm" onclick="zero(${p.pin})">Min and max from now</button></div>`;
+  return `<div class="pin" id="c${p.pin}"><div class="top"><span class="led" id="l${p.pin}"></span><b>GPIO ${p.pin}</b>${p.adc ? '<span class="tag">ADC</span>' : ''}</div>${c}</div>`;
+}
+
+function show(r) {
+  S = r;
+  const key = r.pins.map(p => p.pin + p.mode).join();
+  if (key != built) {                                // a mode changed: build the cards again
+    built = key;
+    $('pins').innerHTML = r.pins.map(card).join('');
+    const opts = r.pins.map(p => `<option value="${p.pin}">GPIO${p.pin}</option>`).join('');
+    for (const [id, lab] of [['sda', 'SDA'], ['scl', 'SCL']]) { const v = $(id).value; $(id).innerHTML = `<option value="">${lab} pin</option>` + opts; $(id).value = v }
+    if (r.i2c) { $('sda').value = r.i2c.sda; $('scl').value = r.i2c.scl }
+  }
+  for (const p of r.pins) {                          // the live values, in place
+    const v = $('v' + p.pin), e = $('e' + p.pin), l = $('l' + p.pin);
+    let cls = '';
+    if (['in', 'pullup', 'pulldown', 'out', 'blink', 'find', 'i2c'].includes(p.mode) && p.val == 1) cls = 'h';
+    if (p.mode == 'pwm') cls = 'p';
+    if (p.mode == 'adc') cls = 'a';
+    l.className = 'led ' + cls;
+    $('c' + p.pin).classList.toggle('hit', r.finding && r.found == p.pin && r.foundAgo < 3000);
+    if (!v) continue;
+    if (p.mode == 'pwm') { if (!busy) v.textContent = p.duty + ' %' }
+    else if (p.mode == 'adc') {
+      v.textContent = (p.mv / 1000).toFixed(3) + ' V';
+      e.textContent = `${p.mv} mV · min ${p.mvmin} · max ${p.mvmax}`;
+      const h = hist[p.pin] = (hist[p.pin] || []).concat(p.mv).slice(-60);
+      const lo = Math.min(...h), hi = Math.max(...h, lo + 20);
+      $('g' + p.pin).firstChild.setAttribute('points', h.map((m, i) => `${i * 100 / 59},${34 - (m - lo) * 32 / (hi - lo)}`).join(' '));
+    }
+    else {
+      v.textContent = (p.val == 1 ? '1 · HIGH' : '0 · LOW') + (p.pulsing ? ' (pulse)' : '');
+      if (e) e.textContent = `Changes: ${p.edges} · last ${ago(p.ago)}`;
+    }
+  }
+  $('findb').textContent = r.finding ? 'Stop finding' : 'Find a wire';
+  $('findmsg').textContent = r.finding ? (r.found >= 0 ? `GND on GPIO ${r.found} (${ago(r.foundAgo)}). Touch another one, or Stop.` :
+    'Every unused pin has a pull-up: touch a wire to GND and its pin lights up, here and on the board.') : '';
+  if (r.i2c) {
+    const f = Array.isArray(r.i2c.found) ? r.i2c.found : [];
+    $('devs').innerHTML = `GPIO${r.i2c.sda} SDA, GPIO${r.i2c.scl} SCL, ${r.i2c.khz} kHz: ` + (f.length ? f.map(a =>
+      `<div><span class="dev" onclick="$('ra').value='${a.toString(16).toUpperCase()}'" style="cursor:pointer">${h2(a)}</span> ${DEV[a] || ''}</div>`).join('') :
+      'no device answered. Check the power, GND in common, the pull-ups.');
+    $('regs').classList.remove('hide');
+  } else $('regs').classList.add('hide');
+}
+
+const load = () => qa.get('/pins').then(show).catch(e => qa.toast(e.message, true));
+async function post(path, args) { try { show(await qa.post(path, '', args)) } catch (e) { qa.toast(e.message, true); load() } }
+const setm = (pin, mode, extra) => post('/set', Object.assign({ pin, mode }, extra || {}));
+const zero = pin => { delete hist[pin]; post('/zero', { pin }) };
+const release = () => { hist = {}; post('/release', {}) };
+const find = () => post('/find', { on: S && S.finding ? 0 : 1 });
+let pt = null;
+function pwm(pin, duty, freq) {                      // the slider sends at most every 120 ms
+  const p = S.pins.find(x => x.pin == pin);
+  if (duty != null) p.duty = +duty;
+  if (freq != null) p.freq = +freq;
+  busy++; clearTimeout(pt);
+  pt = setTimeout(() => post('/set', { pin, mode: 'pwm', duty: p.duty, freq: p.freq }).finally(() => busy = 0), 120);
+}
+function scan() {
+  if (!$('sda').value || !$('scl').value || $('sda').value == $('scl').value) return qa.toast('Choose two different pins', true);
+  post('/i2c', { sda: $('sda').value, scl: $('scl').value, khz: $('khz').value });
+}
+async function rd() {
+  try { const r = await qa.post('/i2cread', '', { addr: $('ra').value, reg: $('rr').value, n: $('rn').value }); $('bytes').textContent = `${r.hex}   (${(Array.isArray(r.dec) ? r.dec : []).join(', ')})` }
+  catch (e) { qa.toast(e.message, true) }
+}
+async function wr() {
+  try { const r = await qa.post('/i2cwrite', '', { addr: $('ra').value, bytes: $('wb').value }); $('bytes').textContent = 'Written: ' + r.sent }
+  catch (e) { qa.toast(e.message, true) }
+}
+load();
+setInterval(() => { if (!document.hidden) load() }, 400);
+</script></body></html>

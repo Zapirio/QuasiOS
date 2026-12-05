@@ -1,0 +1,12 @@
+{
+  "api": 1,
+  "id": "text-to-screen",
+  "name": "Text to screen",
+  "version": "1.0",
+  "author": "QuasiPC",
+  "icon": "💬",
+  "color": "#ffffff",
+  "category": "Basic",
+  "description": "Type on the phone, it appears on the board (and full screen on any phone or TV): colour, style and motion. The board's button changes the motion.",
+  "permissions": ["screen", "button", "web", "storage"]
+}

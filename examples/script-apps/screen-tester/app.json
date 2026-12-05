@@ -1,0 +1,13 @@
+{
+  "api": 1,
+  "id": "screen-tester",
+  "name": "Screen Tester",
+  "version": "1.0",
+  "author": "QuasiPC",
+  "icon": "🖥️",
+  "color": "#40c8ff",
+  "category": "Tools",
+  "description": "Try a screen wired to the board's free pins, or the board's own screen: OLED and character LCDs (I2C), colour TFTs ST7735, ST7789, ILI9341, GC9A01 and e-ink (SPI), LED matrices and 4-digit displays. One test picture tells if size, colours and wiring are right.",
+  "hardware": [],
+  "permissions": ["screen", "web", "pins"]
+}

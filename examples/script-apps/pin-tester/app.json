@@ -1,0 +1,17 @@
+{
+  "api": 1,
+  "id": "pin-tester",
+  "name": "Pin Tester",
+  "version": "2.0",
+  "author": "QuasiPC",
+  "icon": "🧪",
+  "color": "#ffb020",
+  "category": "Tools",
+  "description": "A bench tool for building apps that drive hardware: every free pin as input (level, changes), output (switch, pulse, blink), PWM or analog input, live on the phone and on the board's screen. Find which pin a wire goes to, find the I2C devices and read or write their registers.",
+  "hardware": [],
+  "permissions": [
+    "screen",
+    "web",
+    "pins"
+  ]
+}

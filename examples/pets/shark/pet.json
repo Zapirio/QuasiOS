@@ -1,0 +1,20 @@
+{
+  "id": "shark",
+  "name": "Shark",
+  "version": 1,
+  "adult": 5760,
+  "min": {
+    "food": 60
+  },
+  "flags": [
+    "no-drink"
+  ],
+  "effects": {
+    "meat": {
+      "food": "x2"
+    },
+    "bath": {
+      "happy": 15
+    }
+  }
+}

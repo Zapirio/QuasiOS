@@ -1,0 +1,68 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/os/app.css"><style>body{--acc:#ffffff;margin:0}textarea{min-height:90px;resize:vertical;font-size:1.1em}
+.pv{position:relative;overflow:hidden;aspect-ratio:2/1;border-radius:12px;border:1px solid var(--line);margin:6px 0 8px;cursor:pointer}
+.pv:fullscreen{border:0;border-radius:0;aspect-ratio:auto;width:100vw;height:100vh}
+#pt{position:absolute;left:0;top:0;white-space:pre;font-family:ui-monospace,Menlo,Consolas,monospace;line-height:1.15;transform-origin:0 0}
+.pvl{display:flex;justify-content:space-between;align-items:center;color:var(--mut);font-size:.85em}</style></head>
+<body><div>
+<div class="pvl"><span id="pvt">On the board</span><button class="btn" style="width:auto;padding:6px 12px" onclick="full()">Full screen</button></div>
+<div class="pv" id="pv" onclick="full()"><div id="pt"></div></div>
+<div class="field"><span id="tl">What appears on the board</span><textarea id="t" maxlength="300" placeholder="Type here..."></textarea></div>
+<div class="mut" style="font-size:.8em;margin-top:-4px" id="cnt"></div>
+<h3>Motion</h3><div class="chips" id="an"></div>
+<h3>Speed</h3><div class="chips" id="sp"></div>
+<h3>Text colour</h3><div class="sw" id="fg"></div>
+<h3>Background</h3><div class="sw" id="bg"></div>
+<h3>Style</h3><div class="chips" id="st"></div>
+<h3>Size</h3><div class="chips" id="sz"></div>
+</div>
+<script src="/app/qa.js"></script><script>
+const $=id=>document.getElementById(id),toast=(t,e)=>qa.toast(t,e);
+const getj=()=>qa.get('/get'),post=(a,body)=>qa.post('/set',body==null?'':body,a);
+const FG=['#ffffff','#00ff41','#00e5ff','#3d8bff','#b26bff','#ff50aa','#ff2020','#f08c1e','#ffd400'],BG=['#000000','#001a40','#2a0010','#002a0a','#1a1a1a','#ffffff'];
+let C={};
+function chips(id,names,key){$(id).innerHTML=names.map((n,i)=>`<button onclick="set('${key}',${i+(key=='sp'?1:0)})">${n}</button>`).join('')}
+chips('an',['Still','Scroll &larr;','Scroll &uarr;','Bounce','Blink','Typewriter'],'an');chips('sp',['Slow','Normal','Fast'],'sp');
+chips('st',['Normal','Bold','Tall'],'st');chips('sz',['Auto','S','M','L','XL'],'sz');
+function swatches(id,list,key){$(id).innerHTML=list.map(c=>`<button style="background:${c}" data-c="${c}" onclick="set('${key}','${c}')"></button>`).join('')+
+ (key=='fg'?'<button id="rbw" style="background:conic-gradient(red,yellow,lime,cyan,blue,magenta,red)" title="Rainbow" onclick="set(\'rb\',1)"></button>':'')+
+ `<input type="color" title="Any colour" onchange="set('${key}',this.value)">`}
+swatches('fg',FG,'fg');swatches('bg',BG,'bg');
+function paint(){for(const k of['an','sp','st','sz'])$(k).querySelectorAll('button').forEach((b,i)=>b.classList.toggle('on',i+(k=='sp'?1:0)==C[k]));
+ for(const k of['fg','bg'])$(k).querySelectorAll('button[data-c]').forEach(b=>b.classList.toggle('on',b.dataset.c==C[k]&&!(k=='fg'&&C.rb)));
+ $('rbw').classList.toggle('on',!!C.rb);$('cnt').textContent=$('t').value.length+' / 300'}
+let T=0;
+function send(){clearTimeout(T);T=setTimeout(()=>post({t:1,fg:C.fg,bg:C.bg,rb:C.rb?1:0,st:C.st,sz:C.sz,an:C.an,sp:C.sp},$('t').value).catch(e=>toast(e.message,1)),350)}
+function set(k,v){if(k=='fg')C.rb=0;C[k]=v;paint();send();restart()}
+let edAt=0;$('t').oninput=()=>{C.t=$('t').value;edAt=Date.now();paint();send();restart()};
+async function load(){try{C=await getj();$('t').value=C.t;paint();restart();
+ if(C.scr===0){$('pvt').textContent='Your sign (this board has no screen)';$('tl').textContent='Your text'}}catch(e){toast('Log in to change the text',1)}}
+// the preview: the same motions as on the board, at the board's proportions (2:1), or the whole screen
+const pv=$('pv'),pt=$('pt');let t0=0,lastF=0,bx=0,by=0,vx=1,vy=1,hue=0;
+function full(){(pv.requestFullscreen||pv.webkitRequestFullscreen||(()=>{})).call(pv)}
+function restart(){t0=performance.now();bx=by=0;vx=vy=1;layout()}
+function layout(){if(!C.t&&C.t!=='')return;const W=pv.clientWidth,H=pv.clientHeight,an=C.an,multi=an==0||an==2||an==4||an==5,tall=C.st==2;
+ pt.style.fontWeight=C.st==1?'800':'500';pt.style.color=C.fg;pv.style.background=C.bg;pt.style.whiteSpace=multi?'pre-wrap':'pre';
+ pt.style.width=multi?(tall?W/0.6:W)+'px':'auto';pt.textContent=multi?C.t:C.t.replace(/\n/g,' ');
+ let fs;const one=[.6,.25,.4,.6,.9],many=[0,.12,.2,.3,.42];
+ if(!multi)fs=H*one[C.sz]*(tall?.6:1);
+ else if(C.sz>0||an==2)fs=H*(many[C.sz]||.2)*(tall?.6:1);
+ else{for(fs=H*.9;fs>6;fs*=.9){pt.style.fontSize=fs+'px';pt.style.width=(tall?W/0.6:W)+'px';if(pt.scrollHeight*(tall?1.6:1)<=H)break}}
+ pt.style.fontSize=fs+'px';pt.style.transform=tall?'scale(.6,1)':'';pt.dataset.sy=tall?1:0}
+function anim(t){requestAnimationFrame(anim);if(!C.t&&C.t!=='')return;const W=pv.clientWidth,H=pv.clientHeight,sp=C.sp||2,el=(t-t0)/1000,dt=Math.min(.1,(t-lastF)/1000);lastF=t;
+ const tall=C.st==2,w=pt.offsetWidth*(tall?.6:1),h=pt.offsetHeight;let x=(W-w)/2,y=(H-h)/2,show=1;
+ if(C.an==1){const v=H*.5*sp,L=W+w;x=W-(el*v)%L;y=(H-h)/2}
+ else if(C.an==2){const v=H*.12*sp,L=H+h;x=(W-w)/2;y=H-(el*v)%L}
+ else if(C.an==3){const v=H*.4*sp;bx+=vx*v*dt;by+=vy*v*dt*.6;if(bx<0||bx>Math.max(0,W-w)){vx=-vx;bx=Math.max(0,Math.min(bx,W-w))}if(by<0||by>Math.max(0,H-h)){vy=-vy;by=Math.max(0,Math.min(by,H-h))}x=bx;y=by}
+ else if(C.an==4)show=(el*sp*1.2|0)%2==0;
+ else if(C.an==5){const n=C.t.length,k=Math.min(n,el*sp*8|0);pt.textContent=C.t.slice(0,k);if(el*sp*8>n+sp*16)restart()}
+ if(C.an!=5&&pt.textContent.length!=(C.an==0||C.an==2||C.an==4?C.t:C.t.replace(/\n/g,' ')).length)layout();
+ if(C.rb){hue=(hue+dt*120)%360;pt.style.color=`hsl(${hue},100%,55%)`}
+ pt.style.visibility=show?'visible':'hidden';pt.style.transform=`translate(${x}px,${y}px)`+(tall?' scale(.6,1)':'')}
+addEventListener('resize',layout);document.addEventListener('fullscreenchange',()=>setTimeout(layout,50));requestAnimationFrame(anim);
+// others may change the text from their phone: follow them (not while typing here)
+const KEYS=['t','fg','bg','rb','st','sz','an','sp'];
+setInterval(async()=>{if(Date.now()-edAt<5000||document.activeElement==$('t'))return;try{const d=await getj();
+ if(KEYS.some(k=>d[k]!=C[k])){C=d;$('t').value=C.t;paint();restart()}}catch(e){}},4000);
+load();
+</script></body></html>

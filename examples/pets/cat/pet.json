@@ -1,0 +1,17 @@
+{
+  "id": "cat",
+  "name": "Cat",
+  "version": 1,
+  "adult": 2880,
+  "flags": [
+    "wakes-alone"
+  ],
+  "effects": {
+    "bath": {
+      "happy": -20
+    },
+    "meat": {
+      "food": "x1.5"
+    }
+  }
+}

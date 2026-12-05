@@ -1,0 +1,121 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="/os/app.css">
+<style>
+body{--acc:#40c8ff;margin:0}
+select,input{width:100%}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+label{display:flex;flex-direction:column;gap:4px;font-size:.85em;color:#aaa}
+label.ck{flex-direction:row;align-items:center;gap:8px;font-size:.95em;color:inherit}
+label.ck input{width:auto}
+#st{padding:10px;border-radius:10px;background:#1a1a1a;min-height:2.6em}
+.hide{display:none}
+</style>
+</head><body><div class="wrap">
+<h3>Screen</h3>
+<select id="scr" onchange="form()"></select>
+<p class="mut" id="what" style="font-size:.85em"></p>
+<div class="grid" id="pins"></div>
+<div id="extra"></div>
+<div class="btns"><button class="btn pri" onclick="test()">Test</button><button class="btn hide" id="scanb" onclick="scan()">Find I2C devices</button></div>
+<p id="st">Choose a screen and its pins, then Test.</p>
+<div id="ctl" class="hide"><h3>The screen just tested</h3>
+<div id="lightrow"><label>Brightness <b id="lv">100%</b><input type="range" id="light" min="0" max="100" value="100" oninput="light(this.value)"></label></div>
+<div id="bltrow" class="btns hide"><button class="btn" onclick="light(100)">Light on</button><button class="btn" onclick="light(0)">Light off</button></div>
+<div class="btns" id="powrow"><button class="btn pri" id="pow" onclick="power()">Turn the screen off</button></div>
+<p class="mut" id="nolight" style="font-size:.85em"></p></div>
+<p class="mut" style="font-size:.8em">Only the board's free pins are offered. Power: 3.3 V for most screens; character LCDs, LED matrices and 4-digit displays want 5 V. Ground in common, always. When the app closes, the pins go back to plain inputs.</p>
+</div>
+<script src="/app/qa.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+// pins: [name, label, optional]
+const I2C = [['sda', 'SDA'], ['scl', 'SCL']];
+const TFT = [['sck', 'SCK (SCL, CLK)'], ['mosi', 'MOSI (SDA, DIN)'], ['cs', 'CS'], ['dc', 'DC (RS, A0)'], ['rst', 'RST (optional)', 1], ['bl', 'BL / LED (optional)', 1]];
+const EPD = [['sck', 'SCK (CLK)'], ['mosi', 'MOSI (DIN)'], ['cs', 'CS'], ['dc', 'DC'], ['rst', 'RST'], ['busy', 'BUSY (optional)', 1]];
+const S = [
+  ['The board\'s own screen', { type: 'own' }, [], 'The screen set in Settings > Screen & board.'],
+  ['OLED 0.96" 128x64 (SSD1306, I2C)', { type: 'oled', kind: 'ssd1306', h: 64 }, I2C, 'The most common small OLED. Address 0x3C (sometimes 0x3D).'],
+  ['OLED 0.91" 128x32 (SSD1306, I2C)', { type: 'oled', kind: 'ssd1306', h: 32 }, I2C, 'The long thin OLED.'],
+  ['OLED 1.3" 128x64 (SH1106, I2C)', { type: 'oled', kind: 'sh1106', h: 64 }, I2C, 'Looks like the 0.96", but another chip: try this if that one is shifted.'],
+  ['LCD 16x2 with I2C backpack (PCF8574)', { type: 'lcd', cols: 16, rows: 2 }, I2C, 'Address 0x27 or 0x3F. Wants 5 V.'],
+  ['LCD 20x4 with I2C backpack (PCF8574)', { type: 'lcd', cols: 20, rows: 4 }, I2C, 'Address 0x27 or 0x3F. Wants 5 V.'],
+  ['TFT 0.96" 80x160 (ST7735)', { type: 'tft', w: 80, h: 160, cx: 26, ry: 1, inv: 1, bgr: 1 }, TFT, 'Like QuasiPC\'s own screen.'],
+  ['TFT 1.44" 128x128 (ST7735)', { type: 'tft', w: 128, h: 128, cx: 2, ry: 1, inv: 0, bgr: 1 }, TFT, ''],
+  ['TFT 1.8" 128x160 (ST7735)', { type: 'tft', w: 128, h: 160, cx: 0, ry: 0, inv: 0, bgr: 0 }, TFT, ''],
+  ['TFT 1.14" 135x240 (ST7789)', { type: 'tft', w: 135, h: 240, cx: 52, ry: 40, inv: 1, bgr: 0 }, TFT, 'As on the TTGO T-Display.'],
+  ['TFT 1.3" / 1.54" 240x240 (ST7789)', { type: 'tft', w: 240, h: 240, cx: 0, ry: 0, inv: 1, bgr: 0 }, TFT, 'Many have no CS pin: then choose any free pin for CS, it does no harm.'],
+  ['TFT 1.47" 172x320 (ST7789)', { type: 'tft', w: 172, h: 320, cx: 34, ry: 0, inv: 1, bgr: 0 }, TFT, ''],
+  ['TFT 1.69" 240x280 (ST7789)', { type: 'tft', w: 240, h: 280, cx: 0, ry: 20, inv: 1, bgr: 0 }, TFT, ''],
+  ['TFT 2.0" 240x320 (ST7789)', { type: 'tft', w: 240, h: 320, cx: 0, ry: 0, inv: 1, bgr: 0 }, TFT, ''],
+  ['TFT 2.4" / 2.8" 240x320 (ILI9341)', { type: 'tft', w: 240, h: 320, cx: 0, ry: 0, inv: 0, bgr: 1 }, TFT, 'The touch part (XPT2046) is not tested here.'],
+  ['TFT 1.28" round 240x240 (GC9A01)', { type: 'tft', kind: 'gc9a01', w: 240, h: 240, cx: 0, ry: 0, inv: 1, bgr: 1 }, TFT, 'The corners are outside the round glass: the frame shows only in part.'],
+  ['E-ink 2.13" 122x250 (SSD1680)', { type: 'eink', w: 122, h: 250 }, EPD, 'Black and white, or with red: tick Red ink.'],
+  ['E-ink 2.9" 128x296 (SSD1680)', { type: 'eink', w: 128, h: 296 }, EPD, 'Black and white, or with red: tick Red ink.'],
+  ['LED matrix 8x8 (MAX7219)', { type: 'max7219' }, [['din', 'DIN'], ['clk', 'CLK'], ['cs', 'CS']], 'Wants 5 V.'],
+  ['4 digits (TM1637)', { type: 'tm1637' }, [['clk', 'CLK'], ['dio', 'DIO']], 'Wants 5 V.'],
+];
+let FREE = [], poll = null;
+$('scr').innerHTML = S.map((s, i) => `<option value="${i}">${s[0]}</option>`).join('');
+function form() {
+  const s = S[$('scr').value], p = s[1];
+  $('what').textContent = s[3];
+  $('pins').innerHTML = s[2].map(([k, lab, opt], i) => `<label>${lab}<select id="p_${k}">${opt ? '<option value="">-</option>' : ''}` +
+    FREE.map((f, j) => `<option value="${f}"${!opt && j == i % FREE.length ? ' selected' : ''}>GPIO${f}</option>`).join('') + '</select></label>').join('');
+  let x = '';
+  if (p.type == 'oled' || p.type == 'lcd') x += '<label>I2C address (empty: find it)<input id="o_addr" placeholder="e.g. 3C"></label>';
+  if (p.type == 'tft') x += `<label class="ck"><input type="checkbox" id="o_inv"${p.inv ? ' checked' : ''}> Invert colours</label>` +
+    `<label class="ck"><input type="checkbox" id="o_bgr"${p.bgr ? ' checked' : ''}> Red/blue swapped</label>`;
+  if (p.type == 'eink') x += '<label class="ck"><input type="checkbox" id="o_red"> Red ink</label>';
+  $('extra').innerHTML = x;
+  $('scanb').classList.toggle('hide', p.type != 'oled' && p.type != 'lcd');
+}
+function args() {
+  const s = S[$('scr').value], a = Object.assign({}, s[1]);
+  for (const [k] of s[2]) a[k] = $('p_' + k).value;
+  for (const k of ['addr']) if ($('o_' + k)) a[k] = $('o_' + k).value;
+  for (const k of ['inv', 'bgr', 'red']) if ($('o_' + k)) a[k] = $('o_' + k).checked ? 1 : 0;
+  if (a.inv !== undefined && typeof a.inv == 'boolean') a.inv = a.inv ? 1 : 0;
+  return a;
+}
+function check(a) {
+  const s = S[$('scr').value], used = s[2].map(([k]) => a[k]).filter(v => v !== '');
+  if (new Set(used).size != used.length) { qa.toast('Two functions on the same pin: choose different pins', true); return false }
+  return true;
+}
+let ON = true, lt = null;
+const status = r => {
+  $('st').textContent = r.msg;
+  if (r.busy) { $('ctl').classList.add('hide'); return }
+  if (poll) { clearInterval(poll); poll = null }
+  const any = r.light || r.power || r.note;
+  $('ctl').classList.toggle('hide', !any);
+  $('lightrow').classList.toggle('hide', !r.light || !!r.onoff);         // dimming
+  $('bltrow').classList.toggle('hide', !r.light || !r.onoff);            // light only on / off (LCD backpack)
+  $('powrow').classList.toggle('hide', !r.power);
+  $('nolight').textContent = r.note || (r.power && !r.light ? 'No brightness: give the screen\'s BL / LED pin to dim it (or it is wired to the power).' : '');
+  ON = true; $('pow').textContent = 'Turn the screen off'; $('light').value = 100; $('lv').textContent = '100%';
+};
+function light(v) {                                                        // the slider sends at most every 150 ms
+  $('lv').textContent = v + '%';
+  clearTimeout(lt);
+  lt = setTimeout(() => qa.post('/light', '', { v }).catch(e => qa.toast(e.message, true)), 150);
+}
+async function power() {
+  try { await qa.post('/power', '', { on: ON ? 0 : 1 }); ON = !ON; $('pow').textContent = ON ? 'Turn the screen off' : 'Turn the screen on' }
+  catch (e) { qa.toast(e.message, true) }
+}
+async function test() {
+  const a = args();
+  if (!check(a)) return;
+  try { await qa.post('/test', '', a); if (!poll) poll = setInterval(() => qa.get('/status').then(status).catch(() => {}), 700) }
+  catch (e) { qa.toast(e.message, true) }
+}
+async function scan() {
+  const a = args();
+  if (!check(a)) return;
+  try { const r = await qa.post('/scan', '', { sda: a.sda, scl: a.scl }); $('st').textContent = r.found.length ? 'Found: ' + r.found.join(', ') : 'No device answered: check the wires, the power and the pull-ups.' }
+  catch (e) { qa.toast(e.message, true) }
+}
+qa.get('/pins').then(r => { FREE = r.pins; form() }).catch(e => qa.toast(e.message, true));
+</script></body></html>

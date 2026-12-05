@@ -1,0 +1,143 @@
+# PlatformIO post-build script of QuasiOS: after every build, the files of an update
+# in release/ (BOARD = BOARD_ID of src/board.h, e.g. quasipc-c6):
+#   quasios-BOARD.bin           QuasiOS (.pio/build/quasios/firmware.bin)
+#   quasios-bt-BOARD.bin        QuasiOS-BT built together with it
+#   quasios-update-BOARD.zip    the two as quasios.bin + quasios-bt.bin, for "choose a file"
+#   TAG                         the release's name: b<yyyymmdd>-<hhmmss>, the build's time
+# Publish them on GitHub with  python3 tools/release.py : the boards download the two
+# .bin by themselves (Apps > Tools > Firmware Update); the zip is for people whose
+# board has no internet. The board checks every file (this chip, this board, whole).
+import os, re, zipfile
+
+Import("env")  # noqa: F821
+
+root = env["PROJECT_DIR"]  # noqa: F821
+MON = "JanFebMarAprMayJunJulAugSepOctNovDec"
+
+
+def board_id():
+    m = re.search(r'#define\s+BOARD_ID\s+"([^"]+)"', open(os.path.join(root, "src", "board.h")).read())
+    return m.group(1) if m else "board"
+
+
+def build_of(path):          # the build's time, from the identity card inside the file (runtime.h FW_MARK)
+    m = re.search(rb"\x02QOSFW1\|(\w+)\|([^|]+)\|([^|]+)\|\x03", open(path, "rb").read())
+    return m.group(3).decode() if m else ""
+
+
+def tag_of(build):           # "Dec  4 2026 18:04:41" -> "b20261204-180441" (as fwu::tagOf on the board)
+    m = re.match(r"(\w{3})\s+(\d+)\s+(\d{4})\s+(\d+):(\d+):(\d+)", build)
+    if not m:
+        return ""
+    mon = MON.index(m.group(1)) // 3 + 1
+    return "b%s%02d%02d-%02d%02d%02d" % (m.group(3), mon, int(m.group(2)), int(m.group(4)), int(m.group(5)), int(m.group(6)))
+
+
+FLASH = [  # what  pio run -e loader -t upload  and  pio run -t upload  write, in one go
+    ("0x0", "bootloader.bin"), ("0x8000", "partitions.bin"), ("0xe000", "boot_app0.bin"),
+    ("0x10000", "loader.bin"), ("0x80000", "quasios.bin")]
+
+
+def usb_zip(out, b, build, osb):     # first install over USB, without PlatformIO (esptool or a web flasher)
+    bdir = os.path.join(root, ".pio", "build")
+    fw = env.PioPlatform().get_package_dir("framework-arduinoespressif32") or ""  # noqa: F821
+    src = {"bootloader.bin": os.path.join(bdir, "quasios", "bootloader.bin"),
+           "partitions.bin": os.path.join(bdir, "quasios", "partitions.bin"),
+           "boot_app0.bin": os.path.join(fw, "tools", "partitions", "boot_app0.bin"),
+           "loader.bin": os.path.join(bdir, "loader", "firmware.bin"),
+           "quasios.bin": osb}
+    miss = [n for n, p in src.items() if not os.path.exists(p)]
+    if miss:
+        print("mkupdate: no quasios-usb-%s.zip (missing %s: build the loader too, pio run -e loader)" % (b, ", ".join(miss)))
+        return
+    if os.path.getmtime(src["loader.bin"]) < os.path.getmtime(os.path.join(root, "src", "loader", "loader.cpp")):
+        print("mkupdate: WARNING the loader build is older than src/loader/loader.cpp: pio run -e loader")
+    args = " ".join("%s %s" % (a, n) for a, n in FLASH)
+    readme = ("QuasiOS for %s, built %s: first install over USB\n\n"
+              "Writes the whole program side of the flash: bootloader, partition table,\n"
+              "the loader and QuasiOS. Needed once per board (or to repair it).\n\n"
+              "esptool (pip install esptool), the board on USB:\n"
+              "  esptool.py --chip esp32c6 --baud 460800 write_flash %s\n\n"
+              "Or in Chrome/Edge: https://espressif.github.io/esptool-js/ > Connect,\n"
+              "then add the five files at these addresses:\n%s\n\n"
+              "Then copy quasios-sdcard-%s.zip to the microSD and power the board.\n"
+              "Full guide: docs/INSTALL.md in the project.\n" %
+              (b, build, args, "\n".join("  %-8s %s" % (a, n) for a, n in FLASH), b))
+    z = os.path.join(out, "quasios-usb-%s.zip" % b)
+    with zipfile.ZipFile(z + ".tmp", "w", zipfile.ZIP_DEFLATED) as zf:
+        for a, n in FLASH:
+            zf.write(src[n], n)
+        zf.writestr("README.txt", readme)
+        zf.writestr("flash.sh", "#!/bin/sh\n# QuasiOS first install: ./flash.sh [port]\ncd \"$(dirname \"$0\")\"\n"
+                    "esptool.py --chip esp32c6 ${1:+--port $1} --baud 460800 write_flash %s\n" % args)
+        zf.writestr("flash.bat", "@echo off\r\nrem QuasiOS first install: flash.bat [COM port]\r\ncd /d \"%%~dp0\"\r\n"
+                    "if \"%%1\"==\"\" (esptool --chip esp32c6 --baud 460800 write_flash %s) else "
+                    "(esptool --chip esp32c6 --port %%1 --baud 460800 write_flash %s)\r\n" % (args, args))
+    os.replace(z + ".tmp", z)
+
+
+def sd_zip(out, b, btb):             # the microSD's contents, with the QuasiOS-BT of this build
+    sd = os.path.join(root, "sd-card")
+    z = os.path.join(out, "quasios-sdcard-%s.zip" % b)
+    with zipfile.ZipFile(z + ".tmp", "w", zipfile.ZIP_DEFLATED) as zf:
+        for d, _, fs in os.walk(sd):
+            for f in sorted(fs):
+                p = os.path.join(d, f)
+                rel = os.path.relpath(p, sd)
+                if rel.replace(os.sep, "/") != ".sys/runtime/quasios-bt.bin":
+                    zf.write(p, rel)
+        if os.path.exists(btb):
+            zf.write(btb, ".sys/runtime/quasios-bt.bin")
+    os.replace(z + ".tmp", z)
+
+
+def apps_zip(out):                   # the example script apps and games, each a .zip for the App Installer
+    ex = os.path.join(root, "examples", "script-apps")
+    z = os.path.join(out, "quasios-script-apps.zip")
+    with zipfile.ZipFile(z + ".tmp", "w", zipfile.ZIP_STORED) as zf:
+        for f in sorted(os.listdir(ex)):
+            if f.endswith(".zip"):
+                zf.write(os.path.join(ex, f), f)
+        zf.writestr("README.txt", "Script apps for QuasiOS. Don't unzip them: install each .zip from the NAS page,\n"
+                    "Apps > Tools > App Installer (master), or over USB: python3 tools/app_install.py <app.zip>\n")
+    os.replace(z + ".tmp", z)
+
+
+def make(source, target, env):
+    osb = os.path.join(root, ".pio", "build", "quasios", "firmware.bin")
+    btb = os.path.join(root, ".pio", "build", "bt", "firmware.bin")
+    if not os.path.exists(osb):
+        return
+    b = board_id()
+    out = os.path.join(root, "release")
+    os.makedirs(out, exist_ok=True)
+    for f in os.listdir(out):            # only the latest build's files
+        if f.startswith("quasios") or f == "TAG":
+            os.remove(os.path.join(out, f))
+    build = build_of(osb)
+    tag = tag_of(build)
+    with open(osb, "rb") as i, open(os.path.join(out, "quasios-%s.bin" % b), "wb") as o:
+        o.write(i.read())
+    if os.path.exists(btb):
+        with open(btb, "rb") as i, open(os.path.join(out, "quasios-bt-%s.bin" % b), "wb") as o:
+            o.write(i.read())
+    readme = ("QuasiOS for %s, built %s\n\n"
+              "Install: NAS page > Apps > Tools > Firmware Update (master), choose this zip.\n"
+              "The board checks the files, restarts into its loader and copies the new\n"
+              "version (about a minute: don't unplug it). The previous version stays on the\n"
+              "microSD to go back to.\n" % (b, build))
+    z = os.path.join(out, "quasios-update-%s.zip" % b)
+    with zipfile.ZipFile(z + ".tmp", "w", zipfile.ZIP_STORED) as zf:   # stored: any browser opens it
+        zf.write(osb, "quasios.bin")
+        if os.path.exists(btb):
+            zf.write(btb, "quasios-bt.bin")
+        zf.writestr("README.txt", readme)
+    os.replace(z + ".tmp", z)
+    usb_zip(out, b, build, osb)
+    sd_zip(out, b, btb)
+    apps_zip(out)
+    open(os.path.join(out, "TAG"), "w").write(tag + "\n" + build + "\n")
+    print("mkupdate: release/ ready for %s, %s (publish: python3 tools/release.py)" % (b, tag))
+
+
+env.AddPostAction("$BUILD_DIR/${PROGNAME}.bin", make)  # noqa: F821

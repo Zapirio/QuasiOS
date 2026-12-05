@@ -1,0 +1,12 @@
+# QuasiOS on 4 MB flash, with the loader (see src/loader/loader.cpp):
+#   factory  the loader, never rewritten: starts the program slot, or copies
+#            a firmware from the microSD into it (Blue Radar = QuasiOS-BT)
+#   app0     the program slot: QuasiOS, or QuasiOS-BT while Blue Radar is open
+#   spiffs   the internal memory for files (LittleFS)
+# Name,   Type, SubType,  Offset,   Size
+nvs,      data, nvs,      0x9000,   0x5000,
+otadata,  data, ota,      0xe000,   0x2000,
+factory,  app,  factory,  0x10000,  0x70000,
+app0,     app,  ota_0,    0x80000,  0x300000,
+spiffs,   data, spiffs,   0x380000, 0x70000,
+coredump, data, coredump, 0x3F0000, 0x10000,

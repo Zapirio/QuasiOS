@@ -1,0 +1,17 @@
+{
+  "id": "bird",
+  "name": "Bird",
+  "version": 1,
+  "adult": 1440,
+  "decay": {
+    "happy": 0.7
+  },
+  "effects": {
+    "birdseed": {
+      "food": "x2"
+    },
+    "cigarette": {
+      "health": "x2"
+    }
+  }
+}

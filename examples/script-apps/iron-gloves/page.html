@@ -1,0 +1,299 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<title>Iron Gloves</title></head><body>
+<script src="/app/qa.js"></script><script src="f/retro.js"></script>
+<script>
+// Iron Gloves: boxing on a roof at sunset, in the look of the "street fight" spot
+// (silhouettes, the city behind, the yellow bars, ROUND 1 / FIGHT! / K.O.).
+// A = jab (quick), B = hook (slow, hurts, gets through the guard a little),
+// Down = guard, Up = sway back (dodges). Punching tires you: watch the blue bar.
+// Two rounds won take the match; three opponents make you the champion.
+const R = Retro.init({ a: 'JAB', b: 'HOOK', dpad: 'all', ca: '#ff3a2e', cb: '#ffc21a',
+  help: 'Computer: arrows (Down = guard, Up = dodge), Z = jab, X = hook' });
+const { W, H, ctx } = R;
+const IMG = {}; for (const n of ['title', 'round1', 'round2', 'round3', 'fight', 'ko', 'win', 'lose', 'champ']) IMG[n] = R.image('f/' + n + '.png');
+const FLOOR = 170, LEFT = 34, RIGHT = 286;
+
+const FOES = [
+  { name: 'BRUNO', trunks: '#2e6ae0', gloves: '#2e6ae0', skin: '#3a2430', speed: 1.0, power: 1.0, attack: 0.022, react: 0.25, hp: 100, size: 1.0 },
+  { name: 'TANK IVAN', trunks: '#30a050', gloves: '#20c060', skin: '#2e2230', speed: 0.75, power: 1.45, attack: 0.018, react: 0.35, hp: 130, size: 1.12 },
+  { name: 'KID VIPER', trunks: '#a040d0', gloves: '#e040ff', skin: '#2a1e2e', speed: 1.35, power: 0.9, attack: 0.034, react: 0.55, hp: 100, size: 0.95 },
+];
+const MOVES = {   // frames: when the blow lands, how long it lasts, reach, damage, stamina
+  jab: { hit: 5, end: 13, reach: 64, dmg: 4, cost: 5, guard: 0.12 },
+  hook: { hit: 14, end: 28, reach: 58, dmg: 11, cost: 15, guard: 0.4 },
+};
+
+function fighter(x, dir, look, cpu) {
+  return { x, dir, hp: look.hp, max: look.hp, st: 100, act: 'idle', t: 0, look, cpu, flash: 0, rounds: 0, landed: false, guardT: 0, think: 0 };
+}
+let me, foe, foeN = 0, loop = 0, round = 1, clock = 60, state = 'title', tS = 0, score = 0, shake = 0, msg = null, sparks = [];
+
+function newMatch() {
+  const L = Object.assign({}, FOES[foeN % FOES.length]);
+  const k = 1 + loop * 0.25;                               // round two of the ladder: they are faster and harder
+  L.speed *= 1 + loop * 0.1; L.power *= k; L.attack *= k; L.react = Math.min(0.85, L.react + loop * 0.15); L.hp = Math.round(L.hp * k);
+  me = fighter(104, 1, { name: 'YOU', trunks: '#e02828', gloves: '#ff3a2e', skin: '#3a2636', speed: 1.1, power: 1, hp: 100, size: 1 }, false);
+  foe = fighter(216, -1, L, true);
+  round = 1; state = 'vs'; tS = 0;
+}
+function newRound() {
+  for (const f of [me, foe]) { f.hp = Math.min(f.max, f.hp + f.max * 0.3); f.st = 100; f.act = 'idle'; f.t = 0 }
+  me.x = 104; foe.x = 216; clock = 60; state = 'round'; tS = 0;
+}
+
+// ---------------------------------------------------------------- the fight
+function act(f, a) { if (f.act == a) return; f.act = a; f.t = 0; f.landed = false }
+function canAct(f) { return f.act == 'idle' || f.act == 'guard' }
+function punch(f, kind) {
+  const m = MOVES[kind];
+  if (!canAct(f) || f.st < m.cost * 0.6) return;
+  f.st -= m.cost; act(f, kind);
+  R.noise(40, 0.06, 4000);
+}
+function land(a, b) {                                      // a's blow reaches b?
+  const m = MOVES[a.act], d = (b.x - a.x) * a.dir;
+  if (d < 0 || d > m.reach * a.look.size) { R.noise(60, 0.04, 6000); return }   // a miss: the air
+  if (b.act == 'sway' && b.t < 16) { R.tone(300, 60, { to: 600, type: 'triangle', vol: 0.05 }); return }
+  const tired = 0.6 + 0.4 * a.st / 100;
+  let dmg = m.dmg * a.look.power * tired;
+  if (b.act == 'guard') {
+    dmg *= m.guard; b.st = Math.max(0, b.st - m.cost * 0.8); b.x += a.dir * 4;
+    R.tone(900, 40, { type: 'square', vol: 0.06 }); spark(b.x - b.dir * 14, FLOOR - 52, '#aaf');
+  } else {
+    act(b, 'hit'); b.x += a.dir * (a.act == 'hook' ? 14 : 7); b.flash = 8;
+    if (a.act == 'hook') { shake = 10; R.noise(160, 0.35, 900); R.tone(90, 150, { to: 50, vol: 0.2 }) } else R.noise(80, 0.25, 2200);
+    spark(b.x - b.dir * 12, FLOOR - 56 * b.look.size, a.act == 'hook' ? '#ffd000' : '#fff');
+  }
+  b.hp = Math.max(0, b.hp - dmg);
+  if (a == me) score += Math.round(dmg * 10);
+  if (b.hp <= 0) { act(b, 'down'); act(a, 'win'); state = 'ko'; tS = 0; R.noise(500, 0.4, 600); R.jingle([0, 196, 0, 147], 120, 'triangle') }
+}
+function spark(x, y, c) { for (let i = 0; i < 8; i++) sparks.push({ x, y, vx: R.rnd(-2, 2), vy: R.rnd(-2.5, 1), c, t: 14 }) }
+
+function stepFighter(f, o) {
+  f.t++; if (f.flash) f.flash--;
+  if (f.act == 'jab' || f.act == 'hook') {
+    const m = MOVES[f.act];
+    if (f.t == m.hit && !f.landed) { f.landed = true; land(f, o) }
+    if (f.t >= m.end) act(f, 'idle');
+  }
+  if (f.act == 'hit' && f.t > 14) act(f, 'idle');
+  if (f.act == 'sway' && f.t > 22) act(f, 'idle');
+  if (f.act == 'idle' || f.act == 'guard') f.st = Math.min(100, f.st + (f.act == 'guard' ? 0.15 : 0.32));
+  // keep apart, stay in the ring
+  const gap = 44;
+  if ((o.x - f.x) * f.dir < gap && o.act != 'down') f.x = o.x - f.dir * gap;
+  f.x = R.clamp(f.x, LEFT, RIGHT);
+}
+function player() {
+  if (state != 'fight') return;
+  if (me.act == 'guard' && !R.key('down')) act(me, 'idle');
+  if (canAct(me)) {
+    if (R.hit('a')) return punch(me, 'jab');
+    if (R.hit('b')) return punch(me, 'hook');
+    if (R.hit('up')) { act(me, 'sway'); R.tone(220, 60, { type: 'triangle', vol: 0.05 }); return }
+    if (R.key('down')) { act(me, 'guard'); return }
+    const sp = 1.4 * me.look.speed;
+    if (R.key('left')) me.x -= sp; if (R.key('right')) me.x += sp;
+  }
+}
+function cpu() {
+  if (state != 'fight') return;
+  const f = foe, L = f.look, d = (f.x - me.x) * -f.dir;
+  if (f.act == 'guard' && --f.guardT <= 0) act(f, 'idle');
+  if (!canAct(f)) return;
+  // it sees the blow coming: guard, or a step back
+  const coming = (me.act == 'hook' && me.t < MOVES.hook.hit - 2) || (me.act == 'jab' && me.t < 3);
+  if (coming && d < 70 && f.think <= 0) {
+    f.think = 20;
+    if (Math.random() < L.react) { if (Math.random() < 0.7) { act(f, 'guard'); f.guardT = 20 } else act(f, 'sway') ; return }
+  }
+  if (f.think > 0) f.think--;
+  const sp = 1.2 * L.speed;
+  if (d > 62) f.x -= f.dir * -sp * (f.st > 30 ? 1 : 0.5);
+  else if (d < 48 && Math.random() < 0.05) f.x += f.dir * -sp * 3;
+  if (d <= 64 && Math.random() < L.attack * (0.5 + f.st / 100)) {
+    if (f.st > 30 && Math.random() < 0.3) punch(f, 'hook'); else punch(f, 'jab');
+  } else if (f.st < 20 && Math.random() < 0.02) { act(f, 'guard'); f.guardT = 40 }
+}
+
+function update() {
+  tS++;
+  if (shake) shake--;
+  sparks = sparks.filter(s => (s.x += s.vx, s.y += s.vy, s.vy += 0.2, --s.t > 0));
+  switch (state) {
+    case 'title':
+      if (tS > 20 && (R.hit('a') || R.hit('start'))) { R.unlock(); foeN = 0; loop = 0; score = 0; newMatch() }
+      return;
+    case 'hiscore': if (!R.hiUpdate()) { state = 'title'; tS = 0 } return;
+    case 'vs': if (tS > 150 || (tS > 30 && R.hit('a'))) newRound(); return;
+    case 'round':
+      if (tS == 1) R.tone(660, 200);
+      if (tS == 70) { R.tone(990, 300); R.noise(200, 0.1, 5000) }
+      if (tS > 110) { state = 'fight'; tS = 0 }
+      break;
+    case 'fight':
+      clock -= 1 / 60;
+      if (R.t % 60 == 0) R.live(score, true);
+      if (clock <= 0) {                                    // the bell: the one with more strength wins the round
+        clock = 0; state = 'bell'; tS = 0; R.tone(990, 600);
+        const w = me.hp / me.max >= foe.hp / foe.max ? me : foe; w.rounds++;
+        msg = w == me ? IMG.win : IMG.lose;
+      }
+      break;
+    case 'bell':
+      if (tS > 130) {
+        msg = null;
+        if (me.rounds >= 2 || foe.rounds >= 2 || round >= 3) endMatch(me.rounds > foe.rounds);
+        else { round++; newRound() }
+      }
+      return;
+    case 'ko':
+      if (tS > 200) endMatch(foe.hp <= 0);
+      break;
+    case 'champ':
+      if (tS > 240 || (tS > 60 && R.hit('a'))) { loop++; foeN = 0; newMatch() }
+      return;
+  }
+  player(); cpu();
+  if (state == 'fight' || state == 'ko' || state == 'round') { stepFighter(me, foe); stepFighter(foe, me) }
+}
+function endMatch(won) {
+  if (won) {
+    score += 2000 + Math.round(foe.hp <= 0 ? 3000 : 0) + Math.round(me.hp * 20);
+    foeN++;
+    if (foeN % FOES.length == 0) { state = 'champ'; tS = 0; score += 10000; R.jingle([523, 659, 784, 1047, 784, 1047, 1319], 120) }
+    else newMatch();
+  } else { state = 'hiscore'; R.hiscore(score) }
+}
+
+// ---------------------------------------------------------------- drawing
+const SKY = ['#1a0e2e', '#2c1240', '#4e1a4a', '#7a2248', '#a83040', '#d24a34', '#f07a34', '#ffa848'];
+const city = (() => {                                       // the skyline, made once
+  const c = document.createElement('canvas'); c.width = W; c.height = 90; const x = c.getContext('2d');
+  let s = 7; const r = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  for (const [col, hmin, hmax, win] of [['#3a1638', 30, 70, 0.06], ['#1e0c22', 20, 55, 0.12]]) {
+    for (let bx = -4; bx < W;) {
+      const w = 12 + r() * 22 | 0, h = hmin + r() * (hmax - hmin) | 0;
+      x.fillStyle = col; x.fillRect(bx, 90 - h, w, h);
+      if (r() < 0.3) x.fillRect(bx + w / 2 - 1, 90 - h - 8, 2, 8);
+      for (let wy = 90 - h + 4; wy < 86; wy += 5) for (let wx = bx + 2; wx < bx + w - 2; wx += 4) if (r() < win) { x.fillStyle = '#ffb050'; x.fillRect(wx, wy, 2, 2); x.fillStyle = col }
+      bx += w + (r() * 3 | 0);
+    }
+  }
+  return c;
+})();
+function stage() {
+  for (let i = 0; i < SKY.length; i++) { ctx.fillStyle = SKY[i]; ctx.fillRect(0, i * 14, W, 15) }
+  ctx.fillStyle = '#ffd070'; ctx.beginPath(); ctx.arc(250, 108, 20, Math.PI, 0); ctx.fill();
+  ctx.drawImage(city, 0, 40);
+  // the ring: the floor, the posts, the ropes behind
+  ctx.fillStyle = '#3a2440'; ctx.fillRect(0, 128, W, 72);
+  ctx.fillStyle = '#4a2e4e'; ctx.fillRect(14, 136, W - 28, 44);
+  ctx.fillStyle = '#5a3a5e'; ctx.fillRect(14, 136, W - 28, 3);
+  ctx.fillStyle = '#26142a'; ctx.fillRect(14, 180, W - 28, 20);
+  for (const px of [14, W - 18]) { ctx.fillStyle = '#c8c8d0'; ctx.fillRect(px, 96, 4, 84) }
+  for (let i = 0; i < 3; i++) { ctx.fillStyle = i == 1 ? '#f0f0f0' : '#d02a2a'; ctx.fillRect(16, 104 + i * 10, W - 32, 2) }
+}
+function boxer(f) {                                       // seen from the side, facing its opponent
+  const L = f.look, s = L.size, t = f.t;
+  ctx.save(); ctx.translate(f.x | 0, FLOOR); ctx.scale(f.dir * s, s);
+  const hit = f.flash && (f.flash >> 1) % 2;
+  const body = hit ? '#fff' : L.skin, shade = hit ? '#ddd' : '#140a14', rim = '#ff9a4a';
+  const poly = (c, pts) => { ctx.fillStyle = c; ctx.beginPath(); ctx.moveTo(pts[0], pts[1]); for (let i = 2; i < pts.length; i += 2) ctx.lineTo(pts[i], pts[i + 1]); ctx.closePath(); ctx.fill() };
+  const limb = (c, w, x0, y0, x1, y1, x2, y2) => {     // a limb with a joint, outlined so it stands out from the body
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    for (const [cc, ww] of [['#05020a', w + 2], [c, w]]) { ctx.strokeStyle = cc; ctx.lineWidth = ww; ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke() }
+  };
+  const glove = (x, y, c) => { ctx.fillStyle = '#05020a'; ctx.beginPath(); ctx.arc(x, y, 7.5, 0, 7); ctx.fill(); ctx.fillStyle = c; ctx.beginPath(); ctx.arc(x, y, 6.2, 0, 7); ctx.fill(); ctx.fillStyle = '#ffffff70'; ctx.fillRect(x - 3, y - 5, 4, 2) };
+  const arm = (sx, sy, gx, gy, c, gc) => { const mx = (sx + gx) / 2, my = (sy + gy) / 2 + 7; limb(c, 5, sx, sy, mx, my, gx, gy); glove(gx, gy, gc) };
+  if (f.act == 'down') ctx.rotate(-Math.min(1, t / 18) * 1.5);
+  const bob = f.act == 'idle' ? Math.round(Math.sin(R.t / 8 + f.x) * 1.2) : 0;
+  let lean = 0; if (f.act == 'sway') lean = -Math.sin(Math.min(1, t / 6) * Math.PI / 2) * 10; if (f.act == 'hit') lean = -7 + t * 0.45;
+  if (f.act == 'hook') lean = t < MOVES.hook.hit ? -4 : 6;
+  if (f.act == 'jab' && t >= 3 && t < 9) lean = 4;
+  const st = f.act == 'idle' ? Math.sin(R.t / 7 + f.x * 0.3) * 2 : 0;
+  // legs in guard: the front one forward, the back one behind
+  limb(shade, 6, -4, -40, -12 + st, -20, -16 + st, -2); limb(body, 6, 4, -40, 8 - st, -20, 12 - st, -2);
+  ctx.fillStyle = '#05020a'; ctx.fillRect(-21 + st, -3, 11, 4); ctx.fillRect(8 - st, -3, 12, 4);
+  ctx.translate(lean, bob);
+  // the rear glove: where it is (the far arm, behind the body)
+  let rx = 12, ry = -70, fx = 18, fy = -74;
+  if (f.act == 'guard') { rx = 12; ry = -78; fx = 16; fy = -84 }
+  if (f.act == 'jab') { const k = t < 3 ? t / 3 : t < 9 ? 1 : Math.max(0, 1 - (t - 9) / 4); fx = 18 + k * 28; fy = -76 + k * 3 }
+  if (f.act == 'hook') {
+    if (t < MOVES.hook.hit) { const k = t / MOVES.hook.hit; rx = 10 - k * 18; ry = -66 + k * 6 }
+    else { const k = Math.min(1, (t - MOVES.hook.hit) / 3); rx = -8 + k * 44; ry = -60 - k * 16; if (t > 20) { rx = 36 - (t - 20) * 3; ry = -76 + (t - 20) } }
+  }
+  if (f.act == 'hit') { fx = 12; fy = -62; rx = 6; ry = -58 }
+  if (f.act == 'sway') { fx = 10; fy = -82; rx = 6; ry = -76 }
+  if (f.act == 'win') { fx = 8; fy = -108 - Math.abs(Math.sin(t / 8)) * 4; rx = -4; ry = -106 }
+  if (f.act == 'down') { fx = 22; fy = -52; rx = 14; ry = -46 }
+  arm(-4, -66, rx, ry, shade, L.gloves);                   // the far arm
+  // trunks, torso (wide shoulders), neck, head
+  poly(L.trunks, [-11, -48, 11, -48, 13, -34, 2, -34, 0, -38, -2, -34, -13, -34]);
+  ctx.fillStyle = '#fff8'; ctx.fillRect(-11, -48, 22, 2);
+  poly(body, [-9, -48, 9, -48, 13, -60, 12, -70, 4, -73, -8, -73, -13, -68, -12, -58]);
+  poly(rim, [-13, -68, -12, -58, -9, -48, -11, -48, -14.5, -58, -15, -67]);               // the sunset on its back
+  ctx.fillStyle = body; ctx.fillRect(-2, -78, 7, 7);
+  ctx.beginPath(); ctx.arc(1, -83, 7.5, 0, 7); ctx.fill();
+  poly(body, [4, -84, 10, -80, 8, -76, 3, -77]);                                            // the jaw, forward
+  ctx.fillStyle = rim; ctx.fillRect(-7, -86, 2, 6);
+  if (L.name == 'YOU') { ctx.fillStyle = '#e02828'; ctx.fillRect(-6, -89, 14, 3) }
+  ctx.fillStyle = hit ? '#000' : '#ffe8c0'; ctx.fillRect(5, -85, 2, 1);
+  arm(6, -68, fx, fy, body, L.gloves);                     // the near arm, in front
+  ctx.restore();
+}
+function bars() {
+  const bar = (x, f, right) => {
+    const w = 120, k = f.hp / f.max, sk = f.st / 100;
+    ctx.fillStyle = '#000'; ctx.fillRect(x - 1, 5, w + 2, 9); ctx.fillStyle = '#3a1a1a'; ctx.fillRect(x, 6, w, 7);
+    ctx.fillStyle = k < 0.25 && (R.t >> 3) % 2 ? '#ff4030' : '#ffd000'; ctx.fillRect(right ? x + w - w * k : x, 6, w * k, 7);
+    ctx.fillStyle = '#000'; ctx.fillRect(x - 1, 15, w + 2, 4); ctx.fillStyle = '#2a8cff'; ctx.fillRect(right ? x + w - w * sk : x, 16, w * sk, 2);
+    R.text(f.look.name, right ? x + w : x, 22, '#fff', 1, right ? 'r' : 'l', '#000');
+    for (let i = 0; i < 2; i++) { ctx.fillStyle = i < f.rounds ? '#ffd000' : '#444'; ctx.fillRect(right ? x + w - 6 - i * 8 : x + i * 8, 32, 5, 5) }
+  };
+  bar(8, me, false); bar(W - 128, foe, true);
+  R.text(String(Math.ceil(clock)).padStart(2, '0'), W / 2, 6, '#fff', 2, 'c', '#000');
+  R.text(String(score), W / 2, 24, '#ffd000', 1, 'c', '#000');
+}
+const center = (img, y) => img.complete && ctx.drawImage(img, (W - img.width) / 2 | 0, y);
+
+function draw() {
+  ctx.save();
+  if (shake) ctx.translate((Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake * 0.5);
+  stage();
+  if (state == 'title') {
+    ctx.restore();
+    ctx.fillStyle = '#0006'; ctx.fillRect(0, 0, W, H);
+    center(IMG.title, 14);
+    boxer({ x: 110, dir: 1, look: { name: 'YOU', trunks: '#e02828', gloves: '#ff3a2e', skin: '#1a1020', size: 1.1 }, act: 'guard', t: 0, flash: 0 });
+    boxer({ x: 210, dir: -1, look: { name: 'X', trunks: '#2e6ae0', gloves: '#2e6ae0', skin: '#1a1020', size: 1.1 }, act: 'guard', t: 0, flash: 0 });
+    if ((R.t >> 5) % 2) R.text('PRESS A TO FIGHT', W / 2, 112, '#fff', 1, 'c', '#000');
+    R.text('A JAB  B HOOK  DOWN GUARD  UP DODGE', W / 2, 186, '#ccc', 1, 'c', '#000');
+    if (R.best) R.text('RECORD ' + R.best, W - 4, 4, '#ffd000', 1, 'r', '#000');
+    return;
+  }
+  for (const f of [foe, me].sort((a, b) => (a.act == 'down') - (b.act == 'down'))) boxer(f);
+  for (const s of sparks) { ctx.fillStyle = s.c; ctx.fillRect(s.x | 0, s.y | 0, 2, 2) }
+  ctx.restore();
+  ctx.fillStyle = '#1a0e1e'; ctx.fillRect(0, 190, W, 10);
+  ctx.fillStyle = '#d02a2a'; ctx.fillRect(0, 188, W, 2);                              // the front rope
+  bars();
+  if (state == 'vs') {
+    ctx.fillStyle = '#000a'; ctx.fillRect(0, 60, W, 70);
+    R.text('MATCH ' + (foeN % FOES.length + 1) + (loop ? '  ROUND ' + (loop + 1) + ' OF THE LADDER' : ''), W / 2, 66, '#aaa', 1, 'c');
+    R.big('VS', W / 2, 80, 3);
+    R.text('YOU', 70, 88, '#ff5040', 2, 'c', '#000'); R.text(foe.look.name, 250, 88, '#60a0ff', 2, 'c', '#000');
+    R.text(['THE BRAWLER', 'SLOW, HITS LIKE A TRUCK', 'FAST HANDS, GOOD GUARD'][foeN % FOES.length], W / 2, 114, '#ddd', 1, 'c');
+  }
+  if (state == 'round') { if (tS < 70) center(IMG['round' + round], 70); else center(IMG.fight, 64) }
+  if (state == 'ko' && tS > 20) center(IMG.ko, 58 + Math.max(0, 30 - tS) * 2);
+  if (state == 'bell' && msg) { R.text('TIME', W / 2, 52, '#fff', 2, 'c', '#000'); center(msg, 72) }
+  if (state == 'champ') { ctx.fillStyle = '#000a'; ctx.fillRect(0, 50, W, 90); center(IMG.champ, 62); R.text('BONUS 10000', W / 2, 110, '#fff', 1, 'c'); R.text('NOW THEY COME BACK STRONGER', W / 2, 124, '#aaa', 1, 'c') }
+  if (state == 'hiscore') R.hiDraw();
+}
+
+R.loop(update, draw);
+</script></body></html>
