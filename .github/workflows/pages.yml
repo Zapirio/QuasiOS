@@ -1,6 +1,8 @@
 # The web installer (web/installer/) on GitHub Pages, with the files of the latest release
 # next to it in fw/: https://<owner>.github.io/<repo>/
 # Runs when a release is published (and by hand: Actions > Pages > Run workflow).
+# A release's run is on its tag, which the github-pages environment doesn't let deploy
+# (only main): so it just starts this workflow again on main, which deploys.
 name: Pages
 
 on:
@@ -13,16 +15,29 @@ on:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 concurrency:
   group: pages
   cancel-in-progress: true
 
 jobs:
-  deploy:
+  on-main:
+    if: github.event_name == 'release'
     runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run pages.yml --repo "$GITHUB_REPOSITORY" --ref main
+
+  deploy:
+    if: github.event_name != 'release'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
