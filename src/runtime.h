@@ -297,6 +297,15 @@ static void updBoot() {
   if (u == 2) { prefs.putUChar("upd", 0); prefs.putUChar("ut", 0); updRolled = true; }
   prefs.end();
 #ifndef QUASIOS_BT
+  // The update page's message is about one version: "ok:<it>", "back:<it>", "rolled:<failed>|<it>".
+  // Another version started (e.g. flashed over USB): the message is old news, gone.
+  String m = lastMsg();
+  if (m.length()) {
+    int c = m.indexOf(':'), bar = m.indexOf('|');
+    String k = m.substring(0, c), v = m.substring(c + 1);
+    String it = k == "rolled" ? (bar > 0 ? m.substring(bar + 1) : String("")) : v;
+    if (it != FW_BUILD) setMsg("");
+  }
   if (u == 1 && loaderThere()) {
     updPending = true;
     esp_ota_set_boot_partition(esp_partition_find_first(ESP_PARTITION_TYPE_APP, ESP_PARTITION_SUBTYPE_APP_FACTORY, nullptr));
@@ -329,7 +338,7 @@ static void bootFiles() {
       SD.rename(PREV, QOS);
       putHash("hq", hp);
       prefs.begin("qboot", false); prefs.remove("hp"); prefs.remove("pv"); prefs.end();
-      setMsg("rolled:" + failed);
+      setMsg("rolled:" + failed + "|" + FW_BUILD);   // shown by this version only
     }
     SD.remove(BTNEW);
   }
