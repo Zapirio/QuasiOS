@@ -166,8 +166,11 @@ Installer (next section).
 3. **Settings > Users**: create the **master** account. Until it exists,
    anyone connected to the board has full access.
 4. **Settings > Wi-Fi**: change the hotspot's password, or join your home
-   Wi-Fi (the board then is at http://quasipc.local on your network; if the
-   home Wi-Fi is lost, the hotspot comes back).
+   Wi-Fi. The board then is at http://quasipc.local on your network; many
+   Android phones and some Wi-Fi repeaters don't find `.local` names: then use
+   its IP address, shown on the board's screen (and on the web installer page
+   when the board is plugged in). If the home Wi-Fi can't be reached, the
+   hotspot comes back and the board keeps trying.
 5. Apps: **Apps** on the main page. To add the example apps and games:
    **Apps > Tools > App Installer**, choose one of the `.zip` files of
    `quasios-script-apps.zip` (unzip that one first, not the apps inside it).
@@ -258,7 +261,8 @@ Only one previous version is kept.
 | "The board is not on a Wi-Fi with internet" | join your home Wi-Fi (Settings > Wi-Fi), or use [the web installer](https://zapirio.github.io/QuasiOS/) or [an update file](#c-from-a-file-the-board-without-internet) |
 | Blue Radar refuses to open | `quasios-bt.bin` on the card is not the one of this version: copy it from the release's `quasios-sdcard` zip, or NAS page > Apps > Blue Radar > Install |
 | The board isn't found over USB | another data cable; close any serial monitor; BOOT + RESET as above; on Linux, the `dialout` group |
-| `quasipc.local` doesn't open | use the board's IP address (192.168.4.1 on its hotspot; on your Wi-Fi it's shown on the board's screen and in your router) |
+| `quasipc.local` doesn't open | use the board's IP address: 192.168.4.1 on its hotspot; on your Wi-Fi it's on the board's screen, in your router's list of devices, and on the [web installer](https://zapirio.github.io/QuasiOS/) page when the board is plugged in |
+| Back to the board's own hotspot | Settings > Wi-Fi > Hotspot > Save and reboot (the home Wi-Fi stays saved for later) |
 | Stuck in an app | hold the **BOOT** button for 3 seconds: the board goes back to the NAS |
 | Forgot the master password | there is no back door. Over USB, `esptool.py --chip esp32c6 erase_region 0x9000 0x5000` erases the board's **settings** (accounts, Wi-Fi, app settings) and leaves the files: the board starts as new. Files in the Vault stay locked without their password. |
 

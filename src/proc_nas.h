@@ -111,8 +111,11 @@ static void drawNetPage(bool force) {
   int k = K(), n = deviceCount();
   // "OFFLINE" sounded like "no internet": only how many devices are connected, on two lines, nothing else
   String state = n ? String(n) + (n == 1 ? " DEVICE" : " DEVICES") : String("ZERO DEVICES"), sub = "CONNECTED";
-  if (!force && state == drawnA) return;
-  drawnA = state;
+  // On the home Wi-Fi the board's address, which phones need when name.local doesn't open
+  // (many Android phones and some repeaters don't find .local names); the devices below it.
+  if (netState == NET_STA && WiFi.isConnected()) { sub = state; state = WiFi.localIP().toString(); }
+  if (!force && state + sub == drawnA) return;
+  drawnA = state + sub;
   gfx->fillScreen(RGB565_BLACK);
   int sx = min(fitSize(state, W - 4, 3 * k), fitSize(sub, W - 4, 3 * k)), sy = sx * 3 / 2;   // a little taller than wide
   int gap = 4 * k, top = (H - (14 * sy + gap)) / 2;

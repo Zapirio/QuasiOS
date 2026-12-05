@@ -887,7 +887,7 @@ async function netRetry(){if(await post('/api/net/retry'))setTimeout(me,35000)}
 function saveNet(){const c=document.querySelector('input[name=nm]:checked'),m=c?c.value:'0',s=$('ssids').value,app=$('appw').value,host=($('hn').value||'quasipc').toLowerCase();
  if(m=='1'&&!s)return toast('Choose your home network first (press Scan)',1);
  if(app&&app.length<8)return toast('The hotspot password needs at least 8 characters',1);
- const where=m=='1'?`connect to "${s}" and open http://${host}.local`:`join the Wi-Fi "${$('apn').value}"`+(app?' with the new password':'')+'; this page opens by itself';
+ const where=m=='1'?`connect to "${s}" and open http://${host}.local (if it doesn't open, use the address shown on the board's screen or in your router's list of devices)`:`join the Wi-Fi "${$('apn').value}"`+(app?' with the new password':'')+'; this page opens by itself';
  if(!confirm('The board will reboot. Afterwards '+where+'. Continue?'))return;
  const newNet=s&&(s!=ME.sta||$('wpw').value);
  post(`/api/net?mode=${m}&s=${enc(newNet?s:'')}&p=${enc($('wpw').value)}&apn=${enc($('apn').value)}&app=${enc(app)}&host=${enc(host)}`)}

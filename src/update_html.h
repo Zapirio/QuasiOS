@@ -42,7 +42,7 @@ function drawGh(){const s=ST,g=$('gh');if(!s.repo){g.classList.add('hide');retur
  if(d.st==1||d.st==2){const p=d.tot?d.got/d.tot:0;h+=`<p>Downloading ${d.st==1?'QuasiOS':'its Bluetooth part'}: ${MB(d.got)} of ${MB(d.tot)}</p><div class="bar"><i style="width:${100*p}%"></i></div><p class="mut">The board downloads it by itself: you can close this page.</p>`;
   clearTimeout(POLL);POLL=setTimeout(load,1000)}
  else{if(d.st==-1&&d.err)h+=`<div class="msg bad">${esc(d.err)}</div>`;
-  if(!s.online)h+=`<p>The board is on its own hotspot, without internet: connect it to your home Wi-Fi (Settings &gt; Network) to look for updates. Or open <a href="${esc(page)}" target="_blank" rel="noopener">the release page</a> on a phone with internet, download the zip for <b>${esc(s.board)}</b>, and choose it below.</p>`;
+  if(!s.online)h+=`<p>The board is on its own hotspot, without internet: connect it to your home Wi-Fi (Settings &gt; Wi-Fi) to look for updates. Or open <a href="${esc(page)}" target="_blank" rel="noopener">the release page</a> on a phone with internet, download the zip for <b>${esc(s.board)}</b>, and choose it below.</p>`;
   else if(r.err)h+=`<p class="mut">${esc(r.err)}</p>`;
   else if(r.done&&r.newer)h+=`<p>&#127881; <b>A new version is out</b>: built ${esc(tagTxt(r.tag))}.</p><div class="btns"><button class="btn pri" onclick="fetchUp()">&#11015;&#65039; Download it</button><a class="btn" href="${esc(page)}" target="_blank" rel="noopener">What's new</a></div>`;
   else if(r.done)h+=`<p>&#9989; This is the latest version.</p>`;

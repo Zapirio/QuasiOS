@@ -219,7 +219,10 @@ async function probe(ms = 3000) {
     const b = { qos: true, ver, app: ver.replace(/.* running /, "") };
     const chk = await c.cmd("update check", l => l.startsWith("this:") || l.startsWith("update:"), 4000);
     b.sd = !!chk && chk.startsWith("this:");
-    b.inBt = !chk && /QuasiOS-BT|Blue Radar/i.test(ver);
+    b.inBt = !chk;                            // no "update" command: QuasiOS-BT (Blue Radar or a Bluetooth app) is running
+    const w = await c.cmd("wifi", l => l.startsWith("home Wi-Fi:") || l.startsWith("address:"), 3000);
+    const wm = w && w.match(/^home Wi-Fi: (.*?)\s+(\d+\.\d+\.\d+\.\d+)/);
+    if (wm) { b.ssid = wm[1]; b.ip = wm[2]; }
     const m = chk && chk.match(/build (.+?); previous: ([^;]*); last: (.*)$/);
     if (m) { b.build = m[1]; b.prev = m[2]; b.last = m[3]; }
     if (!b.build) b.build = (ver.match(/(\w{3}\s+\d+\s+\d{4}\s+\d+:\d+:\d+)/) || [])[1] || "";
@@ -277,8 +280,9 @@ function showBoard(b) {
   if (b.qos) {
     h = `<div class="kv"><span>On the board</span><b>${esc(b.ver.replace(/ on .*/, ""))}${b.build ? ", built " + esc(nice(b.build)) : ""}</b></div>
          <div class="kv"><span>Running</span><b>${esc(b.app)}</b></div>
-         <div class="kv"><span>microSD</span><b>${b.sd ? "yes" : b.inBt ? "?" : "no"}</b></div>`;
-    if (b.inBt) adv = `<div class="msg wrn">The board is running <b>Blue Radar</b>. Close it from the phone (it goes back to QuasiOS), then press Disconnect and Connect again. Or install over it below.</div>`;
+         <div class="kv"><span>microSD</span><b>${b.sd ? "yes" : b.inBt ? "?" : "no"}</b></div>` +
+        (b.ip ? `<div class="kv"><span>On the Wi-Fi "${esc(b.ssid)}"</span><b>http://${esc(b.ip)}</b></div>` : "");
+    if (b.inBt) adv = `<div class="msg wrn">The board is running <b>${esc(b.app)}</b>, a Bluetooth app (it runs on QuasiOS-BT, which can't update). Close it from the phone (the board goes back to QuasiOS), then press Disconnect and Connect again. Or install over it below.</div>`;
     else if (up) adv = `<div class="msg ok">This board already has the latest version. You can install it again if something is wrong.</div>`;
     else if (b.sd) adv = `<div class="msg inf">A newer version is available: press <b>Update</b>.</div>`;
     else adv = `<div class="msg wrn">A newer version is available. Without a microSD in the board the update is written directly over USB: press <b>Install</b> (settings and files stay). Put a microSD in the board to get Blue Radar too.</div>`;
