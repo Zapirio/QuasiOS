@@ -8,12 +8,28 @@ network drive (NAS) for your files, with a dozen built-in apps, apps written
 by others in Lua and installed from the microSD, games, a home for other ESP32
 boards, and a Bluetooth and Wi-Fi scanner. Nothing to install on the phone.
 
+It is also a **Bitcoin, crypto and stock price ticker**: live prices and candles
+on its little screen, price alerts on Telegram (see [BTC etc.](#-btc-etc-bitcoin-crypto-and-stock-prices)).
+
 **[Install or update over USB, from the browser → zapirio.github.io/QuasiOS](https://zapirio.github.io/QuasiOS/)**
 · [Installation guide](docs/INSTALL.md) · [Latest release](../../releases/latest)
 
 ---
 
 ## What it does
+
+### 📈 BTC etc.: Bitcoin, crypto and stock prices
+A desk ticker for the markets you follow, on the board's screen and on your phone:
+- **Bitcoin and up to 8 symbols**: crypto (BTC, ETH, SOL...), stocks, ETFs,
+  indices, currencies, commodities (gold, oil...). Search them by name on the
+  page; prices from Yahoo Finance, no account or API key.
+- **On the screen**: the symbol, the price with its currency ($, €, £), the
+  change, and the **candles** (15-minute, hourly or daily). Shown among the other
+  pages, or always, as a dedicated ticker that stays on.
+- **Price alerts on Telegram**, with your own bot: above a price, below a price,
+  or a move of N %. Sent once when crossed, again only after the price went back.
+- Refreshed every 1, 2, 5 or 15 minutes; it runs inside the NAS, which keeps
+  serving your files meanwhile. Needs the board on a Wi-Fi with internet.
 
 ### The NAS (the home screen)
 - **Your files on the network**: browse, upload, download, rename, move from
@@ -31,10 +47,8 @@ boards, and a Bluetooth and Wi-Fi scanner. Nothing to install on the phone.
   albums, playlists, a player), **Share** (a clipboard, links for guests with
   a QR code on the screen), **Space** (what fills the card, duplicates),
   **QuasiPets** (digital pets that live in the board), **Q Automate** (rules
-  "when → do"), **BTC etc.** (the price and candles of Bitcoin and of up to 8
-  crypto, stocks, ETFs, indices, currencies, commodities on the board's screen,
-  with alerts on Telegram; prices from Yahoo Finance, needs the home Wi-Fi),
-  **Remote Stats** (a computer's CPU, RAM, GPU on the board's
+  "when → do"), **BTC etc.** (Bitcoin, crypto and stock prices, see
+  above), **Remote Stats** (a computer's CPU, RAM, GPU on the board's
   screen).
 
 ### Built-in apps
