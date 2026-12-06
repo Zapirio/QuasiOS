@@ -237,7 +237,7 @@ static void drawDash(bool force) {
   int bottom = 2 * k + 7 * TY;          // text from the top edge down to here
   int labW = strlen(lab[dashPage]) * 6 * TS;
   bool card = dashPage == 4;                // "SD" big, then a small "card" on its baseline
-  if (card) labW += 4 * 6 * k;
+  if (card) labW += 2 * k + 4 * 6 * 2 * k;   // a space, then "card" twice as wide (the value gets a little narrower)
   if (force) {
     gfx->fillScreen(RGB565_BLACK);
     gfx->setTextSize(TS, TY);
@@ -245,8 +245,8 @@ static void drawDash(bool force) {
     gfx->setCursor(1, bottom - 7 * TY);
     gfx->print(lab[dashPage]);
     if (card) {
-      gfx->setTextSize(k, 2 * k);
-      gfx->setCursor(1 + 2 * 6 * TS - TS + k, bottom - 7 * 2 * k);
+      gfx->setTextSize(2 * k, 3 * k);
+      gfx->setCursor(1 + 2 * 6 * TS + 2 * k, bottom - 7 * 3 * k);
       gfx->print("card");
     }
   }
