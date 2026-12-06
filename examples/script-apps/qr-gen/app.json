@@ -1,0 +1,13 @@
+{
+  "api": 1,
+  "id": "qr-gen",
+  "name": "QR-gen",
+  "version": "1.0",
+  "author": "QuasiPC",
+  "icon": "icon.png",
+  "color": "#22c55e",
+  "category": "Office",
+  "description": "Makes QR codes for links, e-mails (to, cc, bcc, subject and message, all optional), Telegram and WhatsApp chats. Colours, size and a text under the code; saved on the NAS as PNG or SVG, or shown on the board's screen to scan it from there. The phone or PC that opens it does the work.",
+  "hardware": [],
+  "permissions": ["screen", "button", "web", "storage", "files"]
+}

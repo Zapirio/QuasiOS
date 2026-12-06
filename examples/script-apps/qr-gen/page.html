@@ -1,0 +1,203 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="/os/app.css">
+<!-- QR-gen: the page. The phone or computer makes the QR code (f/qr.js) and the picture;
+     the board keeps the form, the recent codes, and shows the code on its screen.
+     Copyright 2026 Zapirio. Licensed under the Apache License, Version 2.0. -->
+<style>
+body{--acc:#22c55e;margin:0}
+.card{background:var(--card);border-radius:14px;padding:14px 16px;margin:10px 0}
+.tabs{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:8px 0}
+.tabs button{border:1px solid var(--line);background:var(--card);color:inherit;border-radius:12px;padding:10px 4px;font:inherit;font-size:.9em;cursor:pointer;line-height:1.25}
+.tabs button span{display:block;font-size:1.5em}
+.tabs button.on{border-color:var(--acc);box-shadow:0 0 0 1px var(--acc) inset;font-weight:600}
+.field{margin:9px 0}.field label{display:block;font-size:.88em;color:var(--mut);margin-bottom:3px}
+.field input,.field textarea,.field select{width:100%;box-sizing:border-box;font:inherit}
+.field textarea{min-height:70px;resize:vertical}
+.opt{color:var(--mut);font-weight:400;font-size:.9em}
+.two{display:flex;gap:8px}.two>*{flex:1;min-width:0}
+.hint{font-size:.82em;color:var(--mut);margin:4px 0 0}
+.warn{background:#3a2a0f;color:#fbbf24;border-radius:10px;padding:8px 12px;margin:8px 0;font-size:.9em}
+.out{text-align:center}
+.out img{max-width:100%;width:300px;image-rendering:pixelated;border-radius:6px;background:#fff}
+.content{font:.8em ui-monospace,Menlo,monospace;color:var(--mut);word-break:break-all;margin:8px 0 0;text-align:left;max-height:5.5em;overflow:auto}
+.meta{font-size:.82em;color:var(--mut);margin-top:4px}
+.btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}.btns .btn{flex:1;min-width:8em}
+details summary{cursor:pointer;color:var(--acc);font-weight:600}
+.cols{display:flex;gap:10px;align-items:center}.cols input[type=color]{width:52px;height:36px;padding:0;border:0;background:none}
+.rec{display:flex;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid var(--line);cursor:pointer}
+.rec:last-child{border-bottom:0}.rec .ic{font-size:1.3em}.rec .l{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rec .x{border:0;background:none;color:var(--mut);font-size:1.1em;cursor:pointer;padding:4px 8px}
+.empty{color:var(--mut);font-size:.9em}
+.hide{display:none!important}
+</style></head><body>
+<div class="tabs" id="tabs"></div>
+<div class="card" id="form"></div>
+<div class="card out">
+ <img id="img" alt="QR code">
+ <div class="meta" id="meta"></div>
+ <div id="warn"></div>
+ <div class="content" id="content"></div>
+ <div class="btns">
+  <button class="btn pri" id="bSave" onclick="saveFile()">&#128190; Save to the NAS</button>
+  <button class="btn" id="bShow" onclick="toBoard()">&#128250; Show on the board</button>
+ </div>
+ <p class="hint">On the phone: press and hold the picture to save or share it. On the computer: right-click it.</p>
+ <p class="hint hide" id="saved"></p>
+</div>
+<div class="card">
+ <details id="look"><summary>&#127912; Look and file</summary>
+  <div class="field"><label>Error correction <span class="opt">(more = still readable when damaged or with a logo on it, but denser)</span></label>
+   <select id="ecl" onchange="changed()"><option value="L">Low (7%)</option><option value="M" selected>Medium (15%)</option><option value="Q">Quartile (25%)</option><option value="H">High (30%)</option></select></div>
+  <div class="field"><label>Colours</label>
+   <div class="cols"><input type="color" id="fg" value="#000000" oninput="changed()"><span>code</span><input type="color" id="bg" value="#ffffff" oninput="changed()"><span>background</span>
+   <button class="btn" style="width:auto;padding:6px 10px" onclick="$('fg').value='#000000';$('bg').value='#ffffff';changed()">Reset</button></div></div>
+  <div class="two">
+   <div class="field"><label>Size of the picture</label><select id="px" onchange="changed()"><option>256</option><option selected>512</option><option>1024</option><option>2048</option></select></div>
+   <div class="field"><label>White border <span class="opt">(squares)</span></label><select id="qz" onchange="changed()"><option>1</option><option>2</option><option selected>4</option><option>6</option></select></div>
+  </div>
+  <div class="field"><label>Text under the code <span class="opt">(optional)</span></label><input id="cap" maxlength="60" placeholder="e.g. Scan me" oninput="changed()"></div>
+  <div class="two">
+   <div class="field"><label>File name <span class="opt">(optional)</span></label><input id="fname" maxlength="60" placeholder="made from the content" oninput="changed()"></div>
+   <div class="field"><label>Format</label><select id="fmt" onchange="changed()"><option value="png">PNG (picture)</option><option value="svg">SVG (prints at any size)</option></select></div>
+  </div>
+  <p class="hint">Saved in the NAS folder <b>QR codes</b>.</p>
+ </details>
+</div>
+<div class="card"><b>&#128337; Recent</b><div id="recent"></div></div>
+<script src="/app/qa.js"></script>
+<script src="f/qr.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const enc=encodeURIComponent;
+const KINDS={
+ link:{icon:'&#128279;',name:'Link',what:'LINK',fields:[
+  {id:'url',label:'Address',ph:'www.example.com',type:'url',need:1,hint:'"https://" is added if missing.'}]},
+ email:{icon:'&#9993;&#65039;',name:'E-mail',what:'E-MAIL',fields:[
+  {id:'to',label:'To',ph:'name@example.com',type:'email',hint:'Several addresses: separate them with commas.'},
+  {id:'cc',label:'Cc',ph:'',type:'email',opt:1},
+  {id:'bcc',label:'Bcc',ph:'',type:'email',opt:1},
+  {id:'subject',label:'Subject',ph:'',opt:1},
+  {id:'body',label:'Message',ph:'',area:1,opt:1}]},
+ telegram:{icon:'&#9992;&#65039;',name:'Telegram',what:'TELEGRAM',fields:[
+  {id:'user',label:'Username or phone number',ph:'@username or +39 333 1234567',hint:'A username opens the chat for everybody; a phone number only for those who have it in their contacts or if the account allows it in its privacy settings.'},
+  {id:'text',label:'Message ready to send',ph:'',area:1,opt:1,hint:'Without a username: Telegram asks whom to send it to.'}]},
+ whatsapp:{icon:'&#128172;',name:'WhatsApp',what:'WHATSAPP',fields:[
+  {id:'phone',label:'Phone number, with the country code',ph:'+39 333 1234567',type:'tel',opt:1,hint:'Empty: WhatsApp asks whom to send the message to.'},
+  {id:'text',label:'Message ready to send',ph:'',area:1,opt:1}]}};
+let KIND='link',F={},Q=null,SCR=0,PNG=null,saveT=0,dirtyKeep=false;
+
+// ---------------------------------------------------------------- what goes in the code
+function phoneDigits(s){return String(s||'').replace(/[^\d+]/g,'').replace(/^00/,'+')}
+function content(){
+ const v=k=>String(F[KIND+'.'+k]||'').trim();
+ if(KIND=='link'){let u=v('url');if(!u)return {err:'Type the address.'};if(!/^[a-z][a-z0-9+.-]*:/i.test(u))u='https://'+u;return {text:u,label:u.replace(/^https?:\/\//,'')}}
+ if(KIND=='email'){
+  const to=v('to').replace(/\s+/g,''),q=[];
+  if(v('cc'))q.push('cc='+enc(v('cc').replace(/\s+/g,'')));
+  if(v('bcc'))q.push('bcc='+enc(v('bcc').replace(/\s+/g,'')));
+  if(v('subject'))q.push('subject='+enc(v('subject')));
+  if(v('body'))q.push('body='+enc(v('body').replace(/\r?\n/g,'\r\n')));
+  if(!to&&!q.length)return {err:'Fill in at least one field.'};
+  const bad=[to,v('cc'),v('bcc')].join(',').split(',').map(s=>s.trim()).filter(s=>s&&!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(s));
+  return {text:'mailto:'+to.split(',').map(a=>enc(a).replace(/%40/g,'@')).join(',')+(q.length?'?'+q.join('&'):''),label:to||v('subject')||'e-mail',warn:bad.length?'Not an e-mail address: '+bad.join(', '):''}}
+ if(KIND=='telegram'){
+  let u=v('user').replace(/^https?:\/\/(t\.me|telegram\.me)\//i,''),t=v('text'),w='';
+  if(!u&&!t)return {err:'Type a username, a phone number or a message.'};
+  if(!u)return {text:'https://t.me/share/url?url='+enc(t),label:'message: '+t};
+  let path;
+  if(/^[+\d][\d\s().-]{5,}$/.test(u)){path='+'+phoneDigits(u).replace(/^\+/,'');if(!/^\+/.test(u.trim())&&!/^00/.test(u.trim()))w='Write the number with its country code (+39 ...).'}
+  else{path=u.replace(/^@/,'');if(!/^[A-Za-z][A-Za-z0-9_]{3,31}$/.test(path))w='A Telegram username has 5-32 letters, digits or _ and starts with a letter.'}
+  return {text:'https://t.me/'+path+(t?'?text='+enc(t):''),label:(path[0]=='+'?path:'@'+path),warn:w}}
+ if(KIND=='whatsapp'){
+  const p=phoneDigits(v('phone')),t=v('text');let w='';
+  if(!p&&!t)return {err:'Type a phone number or a message.'};
+  if(p&&!/^\+/.test(p)&&!/^\s*(\+|00)/.test(v('phone')))w='Write the number with its country code (+39 ...): without it WhatsApp can\'t find it.';
+  const d=p.replace(/^\+/,'');
+  if(p&&(d.length<7||d.length>15))w='That doesn\'t look like a phone number.';
+  return {text:'https://wa.me/'+d+(t?'?text='+enc(t):''),label:p?p:'message: '+t,warn:w}}
+}
+
+// ---------------------------------------------------------------- the form
+function drawTabs(){$('tabs').innerHTML=Object.entries(KINDS).map(([k,o])=>`<button class="${k==KIND?'on':''}" onclick="setKind('${k}')"><span>${o.icon}</span>${o.name}</button>`).join('')}
+function drawForm(){
+ $('form').innerHTML=KINDS[KIND].fields.map(f=>{const id=KIND+'.'+f.id,val=esc(F[id]||'');
+  const inp=f.area?`<textarea id="i_${f.id}" maxlength="1000" placeholder="${esc(f.ph)}" oninput="typed('${f.id}')">${val}</textarea>`
+   :`<input id="i_${f.id}" type="${f.type||'text'}" maxlength="400" placeholder="${esc(f.ph)}" value="${val}" oninput="typed('${f.id}')" autocomplete="off">`;
+  return `<div class="field"><label>${f.label}${f.opt?' <span class="opt">(optional)</span>':''}</label>${inp}${f.hint?`<p class="hint">${f.hint}</p>`:''}</div>`}).join('')}
+function setKind(k){KIND=k;F._kind=k;drawTabs();drawForm();changed()}
+function typed(id){F[KIND+'.'+id]=$('i_'+id).value;dirtyKeep=true;changed()}
+const LOOK=['ecl','fg','bg','px','qz','cap','fname','fmt'];
+function changed(){LOOK.forEach(k=>F['_'+k]=$(k).value);render();clearTimeout(saveT);saveT=setTimeout(()=>qa.post('/form',F).catch(()=>{}),1200)}
+
+// ---------------------------------------------------------------- the picture
+function lum(h){const n=parseInt(h.slice(1),16),c=[n>>16,n>>8&255,n&255].map(v=>{v/=255;return v<=.03928?v/12.92:Math.pow((v+.055)/1.055,2.4)});return .2126*c[0]+.7152*c[1]+.0722*c[2]}
+function render(){
+ const c=content();$('warn').innerHTML='';Q=null;PNG=null;
+ if(!c||c.err){$('img').classList.add('hide');$('meta').textContent=c?c.err:'';$('content').textContent='';btns();return}
+ try{Q=QR.make(c.text,$('ecl').value)}catch(e){$('img').classList.add('hide');$('meta').textContent='Too long for a QR code: make the text shorter (or lower the error correction).';$('content').textContent='';btns();return}
+ Q.text=c.text;Q.label=c.label;
+ const w=[];if(c.warn)w.push(c.warn);
+ const fg=$('fg').value,bg=$('bg').value,L1=lum(fg),L2=lum(bg);
+ if(L1>L2)w.push('The code is lighter than the background: many phones can\'t read it. Use a dark code on a light background.');
+ else if((L2+.05)/(L1+.05)<4)w.push('Little contrast between the code and the background: some phones may not read it.');
+ if(Q.version>25)w.push('A very dense code: print it big, or make the text shorter.');
+ $('warn').innerHTML=w.map(t=>'<div class="warn">&#9888;&#65039; '+esc(t)+'</div>').join('');
+ const cv=canvas(Q,+$('px').value);
+ PNG=cv;$('img').src=cv.toDataURL('image/png');$('img').classList.remove('hide');
+ $('meta').textContent=KINDS[KIND].name+' · '+Q.size+'×'+Q.size+' squares (version '+Q.version+', correction '+Q.ecl+')';
+ $('content').textContent=c.text;btns()}
+function layout(q,px){const qz=+$('qz').value,cap=$('cap').value.trim(),n=q.size+2*qz,s=Math.max(1,Math.floor(px/n)),side=n*s,capH=cap?Math.round(side*.12):0;return {qz,cap,s,side,capH}}
+function canvas(q,px){
+ const L=layout(q,px),cv=document.createElement('canvas');cv.width=L.side;cv.height=L.side+L.capH;
+ const g=cv.getContext('2d');g.fillStyle=$('bg').value;g.fillRect(0,0,cv.width,cv.height);g.fillStyle=$('fg').value;
+ for(let y=0;y<q.size;y++)for(let x=0;x<q.size;x++)if(q.dark(x,y))g.fillRect((x+L.qz)*L.s,(y+L.qz)*L.s,L.s,L.s);
+ if(L.cap){g.font='600 '+Math.round(L.capH*.62)+'px system-ui,sans-serif';g.textAlign='center';g.textBaseline='middle';
+  let f=Math.round(L.capH*.62);while(f>8&&g.measureText(L.cap).width>L.side*.92){f--;g.font='600 '+f+'px system-ui,sans-serif'}
+  g.fillText(L.cap,L.side/2,L.side+L.capH*.42)}
+ return cv}
+function svg(q){
+ const qz=+$('qz').value,n=q.size+2*qz,cap=$('cap').value.trim(),ch=cap?Math.max(3,Math.round(n*.12)):0;let d='';
+ for(let y=0;y<q.size;y++)for(let x=0;x<q.size;x++)if(q.dark(x,y)){let e=x;while(e<q.size&&q.dark(e,y))e++;d+=`M${x+qz},${y+qz}h${e-x}v1h${x-e}z`;x=e}
+ return `<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${n} ${n+ch}" width="${+$('px').value}" shape-rendering="crispEdges">`+
+  `<rect width="${n}" height="${n+ch}" fill="${$('bg').value}"/><path d="${d}" fill="${$('fg').value}"/>`+
+  (cap?`<text x="${n/2}" y="${n+ch*.45}" font-family="system-ui,sans-serif" font-weight="600" font-size="${(ch*.62).toFixed(2)}" text-anchor="middle" dominant-baseline="middle" fill="${$('fg').value}">${esc(cap)}</text>`:'')+'</svg>\n'}
+function btns(){$('bSave').disabled=!Q;$('bShow').disabled=!Q;$('bShow').classList.toggle('hide',!SCR)}
+
+// ---------------------------------------------------------------- save, board, recent
+function fileName(){let b=$('fname').value.trim()||(KINDS[KIND].name+' '+(Q.label||'')).trim();
+ b=b.replace(/^[a-z]+:\/\//i,'').replace(/[\\/:*?"<>|#%&{}$!'`=+@\x00-\x1f]+/g,' ').replace(/\s+/g,' ').trim().slice(0,50).replace(/^\.+/,'')||'QR code';return b}
+async function saveFile(){
+ if(!Q)return;const fmt=$('fmt').value,base=fileName(),dir='/QR codes';
+ let names=[];try{names=(await qa.fs.list(dir)).map(f=>f.n.toLowerCase())}catch(e){}
+ let name=base+'.'+fmt;for(let i=2;names.includes(name.toLowerCase());i++)name=base+' ('+i+').'+fmt;
+ try{
+  const data=fmt=='svg'?svg(Q):await new Promise(r=>PNG.toBlob(r,'image/png'));
+  await qa.fs.put(dir+'/'+name,data,false);
+  $('saved').innerHTML='&#9989; Saved as <b>QR codes/'+esc(name)+'</b> · <a href="#" onclick="qa.openFolder(\'/QR codes\');return false">open the folder</a>';$('saved').classList.remove('hide');
+  qa.toast('Saved: '+name);keep()}
+ catch(e){qa.toast(/40[13]/.test(e.message)||/allow|permission|edit/i.test(e.message)?'Your account can\'t save files on the NAS: ask the master for the "can edit" level.':'Not saved: '+e.message,true)}}
+async function toBoard(){
+ if(!Q)return;const n=Q.size,rows=[];
+ for(let y=0;y<n;y++){let h='';for(let x=0;x<n;x+=4){let v=0;for(let b=0;b<4;b++)v=v*2+(x+b<n&&Q.dark(x+b,y)?1:0);h+=v.toString(16)}rows.push(h)}
+ try{const r=await qa.post('/show',{n,rows,what:KINDS[KIND].what});qa.toast(r.fits?'On the board\'s screen: scan it from there':'Too big for the board\'s screen: make the text shorter',!r.fits);keep()}
+ catch(e){qa.toast(e.message,true)}}
+let REC=[];
+async function keep(){
+ if(!Q||!dirtyKeep&&REC.length&&REC[0].label==Q.label)return;dirtyKeep=false;
+ const form={};Object.keys(F).forEach(k=>{if(k.startsWith(KIND+'.'))form[k]=F[k]});
+ try{REC=(await qa.post('/keep',{kind:KIND,label:Q.label,form})).recent;drawRecent()}catch(e){}}
+function drawRecent(){if(!Array.isArray(REC))REC=[];
+ $('recent').innerHTML=REC.length?REC.map((r,i)=>`<div class="rec" onclick="useRec(${i})"><span class="ic">${(KINDS[r.kind]||KINDS.link).icon}</span><span class="l">${esc(r.label)}</span><button class="x" title="Forget" onclick="event.stopPropagation();forget(${i})">&#10005;</button></div>`).join('')
+  :'<p class="empty">The codes you save or show on the board appear here.</p>'}
+function useRec(i){const r=REC[i];if(!r||!KINDS[r.kind])return;Object.keys(F).forEach(k=>{if(k.startsWith(r.kind+'.'))delete F[k]});Object.assign(F,r.form||{});setKind(r.kind);scrollTo({top:0,behavior:'smooth'})}
+async function forget(i){try{REC=(await qa.post('/forget','',{i:i+1})).recent;drawRecent()}catch(e){qa.toast(e.message,true)}}
+
+// ---------------------------------------------------------------- start
+(async()=>{
+ try{const s=await qa.get('/get');F=s.form&&typeof s.form=='object'&&!Array.isArray(s.form)?s.form:{};REC=s.recent;SCR=s.scr}catch(e){qa.toast(e.message,true)}
+ if(KINDS[F._kind])KIND=F._kind;
+ LOOK.forEach(k=>{if(F['_'+k]!=null&&F['_'+k]!=='')$(k).value=F['_'+k]});
+ drawTabs();drawForm();drawRecent();render()})();
+</script></body></html>

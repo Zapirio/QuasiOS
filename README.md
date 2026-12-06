@@ -64,7 +64,8 @@ also in every release as `quasios-script-apps.zip`:
 - **Games**, early-90s style, played on the board's screen with the phone as
   joypad, or on the phone itself: Quasi Racer, Iron Gloves, Viking Fury,
   Ptero Hunt, Dino Dash.
-- **Tools**: Wake PC (Wake-on-LAN), Text to screen, Image Compressor, Pin
+- **Tools**: QR-gen (QR codes for links, e-mails, Telegram, WhatsApp), Wake PC
+  (Wake-on-LAN), Text to screen, Image Compressor, Pin
   Tester, Screen Tester, BLE Scanner, Counter (the smallest example).
 
 ### No screen needed
