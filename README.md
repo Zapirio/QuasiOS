@@ -31,7 +31,10 @@ boards, and a Bluetooth and Wi-Fi scanner. Nothing to install on the phone.
   albums, playlists, a player), **Share** (a clipboard, links for guests with
   a QR code on the screen), **Space** (what fills the card, duplicates),
   **QuasiPets** (digital pets that live in the board), **Q Automate** (rules
-  "when → do"), **Remote Stats** (a computer's CPU, RAM, GPU on the board's
+  "when → do"), **BTC etc.** (the price and candles of Bitcoin and of up to 8
+  crypto, stocks, ETFs, indices, currencies, commodities on the board's screen,
+  with alerts on Telegram; prices from Yahoo Finance, needs the home Wi-Fi),
+  **Remote Stats** (a computer's CPU, RAM, GPU on the board's
   screen).
 
 ### Built-in apps

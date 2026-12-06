@@ -31,8 +31,9 @@ static String drawnA, drawnB;       // last values drawn, to repaint only what c
 static int drawnLit = -1;
 static int dashPage = 0;
 // pages: 0 wifi, 1 cpu, 2 ram, 3 internal flash, 4 sd, 5 phone, 6 animation, 7 time, 8 date
-static const uint8_t DASH_ORDER[] = {0, 1, 9, 7, 2, 3, 4, 8, 5};   // the round of pages (time and date among the statistics)
+static const uint8_t DASH_ORDER[] = {0, 1, 9, 7, 2, 3, 4, 8, 10, 5};   // the round of pages (time and date among the statistics)
 // 9: another device's figures (Remote Stats, rstat.h), one after the other, instead of 1-4
+// 10: prices and candles (BTC etc., market.h), one symbol after the other; with its "Always", the only page
 static const int DASH_N = sizeof DASH_ORDER;
 
 // What the phone is viewing (reported by the web page while its viewer is open)
@@ -181,6 +182,7 @@ static void drawClockPage(bool force) {
 }
 
 namespace rst { static bool active(); static bool metric(String &lab, int &pct); static void first(); static bool next(); }   // rstat.h
+namespace mkt { static bool pageOn(); static bool fixedOn(); static void first(); static bool next(); static bool nextWrap(); static void draw(bool force); }   // market.h
 
 // Another device's figure (Remote Stats): the QuasiPC layout upside down, the bar
 // on top and "CPU 42%" at the bottom, so it can't be taken for QuasiPC's own.
@@ -212,6 +214,7 @@ static void drawDash(bool force) {
   if (dashPage == 5) { drawCastPage(force); return; }
   if (dashPage == 6) return;   // animation: drawn by animStep()
   if (dashPage == 9) { drawRemotePage(force); return; }
+  if (dashPage == 10) { mkt::draw(force); return; }
   if (dashPage >= 7) { drawClockPage(force); return; }
 
   int pct = 0;
@@ -262,6 +265,7 @@ static void showDashPage(bool wipe) {
 // The internal memory page only without a microSD: with a card everything goes there, the
 // internal memory stays empty, and two storage bars in a row looked like "SD" twice.
 static bool dashPageAvailable(int p) {
+  if (p == 10) return mkt::pageOn();   // BTC etc.: prices and candles (market.h)
   if (p == 9 || (p >= 1 && p <= 4)) { bool r = rst::active(); if (p == 9) return r; if (r) return false; }   // another device instead of QuasiPC's CPU / RAM / storage
   return p >= 7 ? dashClock && clockValid() : p == 6 ? false : p == 5 ? phoneActive() : p == 4 ? sdOk : p == 3 ? (intOk && !sdOk) : true; }
 
@@ -1449,6 +1453,7 @@ namespace autom {   // autom.h (Q Automate, included by os.h): what happens on t
 #include "gallery.h" // photos and videos by month, thumbnails made by the phone, albums
 #include "fwupdate.h" // Firmware Update: a new QuasiOS from the browser (master), through the loader
 #include "rstat.h"   // Remote Stats: another device's CPU / RAM / GPU / disks on the screen
+#include "market.h"  // BTC etc.: prices and candles from the internet, on the screen, alerts on Telegram
 #include "music.h"   // songs, albums, artists, playlists, the player; the board's audio outputs (audio.h)
 namespace qs { static void adminRoutes(); }   // proc_script.h: installing script apps
 namespace pets { static void routes(); static void begin(); static void tick(); static void stop(); static bool lcdWanted(); static bool dinoWantsToRun(); }   // pets.h: QuasiPets live inside the NAS
@@ -1614,6 +1619,7 @@ static void start() {
   fwu::routes();        // Firmware Update: /update, /api/fw/*
   mus::routes();        // Music: /music, /api/mus/* (and the board's audio outputs)
   rst::routes();        // Remote Stats: /rstat, /api/rstat/*
+  mkt::routes();        // BTC etc.: /btc, /api/btc/*
   autom::routes();      // Q Automate: /auto, /api/auto/*
   if (feat::on(feat::PETS)) pets::begin();
   clientsRoute();       // Settings > Clients
@@ -1660,15 +1666,21 @@ static void tick() {
   gal::tick();          // the walk of Gallery, the same way
   fwu::tick();          // restarts into the loader once "Install" was answered
   mus::tick();          // the walk of Music; the board's audio output, fed by the phone
+  mkt::tick();          // BTC etc.: one call to the internet at a time, the alerts
   autoNoteTick();       // a notification of Q Automate on the screen
   if (mode != M_HOME && animCv) { animEnd(); dashPage = 0; }   // left home during an animation
   if (wifiEvt) {                                    // a device joined / left
     wifiEvt = 0;
-    if (hasScreen && mode == M_HOME && screenOn) setDashPage(0, true);
+    if (hasScreen && mode == M_HOME && screenOn && !mkt::fixedOn()) setDashPage(0, true);
   }
   static uint8_t cycles = 0, nextAnim = 0;
   if (!hasScreen) {
     // headless: nothing to draw
+  } else if (mode == M_HOME && screenOn && mkt::fixedOn()) {   // BTC etc. "always": only the prices, one symbol every 5 s
+    if (dashPage != 10) { if (dashPage == 6) animEnd(); mkt::first(); setDashPage(10, true); }
+    else if (millis() - dashSwitchAt >= 5000u && mkt::nextWrap()) setDashPage(10, true);
+    else if (millis() - dashSwitchAt >= 5000u) dashSwitchAt = millis();
+    else if (millis() - dashRefreshAt >= 250) { dashRefreshAt = millis(); drawDash(false); }
   } else if (mode == M_HOME && screenOn && dashPage == 6) {
     if (animKind == 3 && pets::dinoWantsToRun()) startAnim(1);   // the dinosaur pet plays its game by itself
     else if (streamingNow() || !animStep()) {                    // over (or someone is streaming: save CPU)
@@ -1680,6 +1692,9 @@ static void tick() {
       startAnim(3);   // a pet on the screen instead of the CPU / RAM / storage pages (the network page stays 7 s after a device joins)
     } else if (dashPage == 9 && millis() - dashSwitchAt >= 3500u && rst::active() && rst::next()) {   // the device's next figure
       setDashPage(9, true);
+      dashRefreshAt = millis();
+    } else if (dashPage == 10 && millis() - dashSwitchAt >= 4000u && mkt::pageOn() && mkt::next()) {   // the next symbol
+      setDashPage(10, true);
       dashRefreshAt = millis();
     } else if (millis() - dashSwitchAt >= (dashPage == 5 ? 7000u : 3500u)) {   // next page
       int at = 0, i;
@@ -1694,6 +1709,7 @@ static void tick() {
         nextAnim = (nextAnim + 1) % 4;
       } else {
         if (p == 9) rst::first();
+        if (p == 10) mkt::first();
         setDashPage(p, true);
       }
       dashRefreshAt = millis();
@@ -1713,6 +1729,7 @@ static void tick() {
 
 static void stop() {
   pets::stop();
+  mkt::stop();              // BTC etc. pauses while another app has the board
   aud::stop();              // the board's audio output (its memory, its pins)
   stopVideo();
   if (animCv) animEnd();

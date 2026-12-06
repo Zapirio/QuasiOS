@@ -479,7 +479,7 @@ hanging (an I2C device that holds the clock is given up after 20 ms).
 -----------------------
 Some apps don't take the board over: they run together with the NAS, which
 keeps serving files, the network drive and the other phones while they are
-open. Share, Space, Gallery, Music, QuasiPets, Q Automate and Remote Stats are made this way. They
+open. Share, Space, Gallery, Music, QuasiPets, Q Automate, Remote Stats and BTC etc. are made this way. They
 start OFF (src/feats.h): the master turns on the ones the house uses, and
 while one is off a gate answers for its addresses (its page says it is off,
 its API 409), so it costs neither memory nor time. Add a new one to
@@ -506,6 +506,9 @@ has to list, store and hand them over.
   * Per-account data (albums, playlists): a file named from a hash of the
     account's name, given back without what the account may not read any
     more.
+  * Calls to the internet (BTC etc., src/market.h): one at a time, in a
+    task of its own (HTTPS takes a second or two: the NAS keeps answering),
+    only on a Wi-Fi with internet, and only with ~50 KB free in one block.
   * RAM: the NAS and all of them share about 230 KB. Allocate big buffers
     only while used (Music's 128 KB audio buffer exists only while the
     board plays).

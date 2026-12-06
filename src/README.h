@@ -170,6 +170,9 @@
     music.h            Music, inside the NAS: songs / albums / artists / folders, tags and
                        covers read by the phone (/.sys/mtags), playlists, the player,
                        the BOOT button as pause / next (+ music_html.h)
+    market.h           BTC etc., inside the NAS: prices and candles from Yahoo Finance (one
+                       HTTPS call at a time, in a task), on the screen (dashboard page 10,
+                       or always), alerts on Telegram (+ market_html.h)
     fwupdate.h         Firmware Update, inside the NAS (master): a new QuasiOS from the
                        browser, checked, installed through the loader (+ update_html.h;
                        the how is in runtime.h)

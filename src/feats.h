@@ -1,5 +1,5 @@
 // The apps that live inside the NAS and that not everybody needs (Gallery, Music, Share,
-// Space, QuasiPets, Q Automate, Remote Stats): always listed in Apps, but OFF until the master turns them on, so a
+// Space, QuasiPets, Q Automate, Remote Stats, BTC etc.): always listed in Apps, but OFF until the master turns them on, so a
 // board uses no memory and no time for apps nobody opens.
 // While one is off a gate answers for it, ahead of its own handlers: its page says it is
 // off (with "Turn it on" for the master), its API answers 409, the guests' links of Share
@@ -10,6 +10,7 @@
 
 namespace pets { static void begin(); static void stop(); }
 namespace rst { static void stop(); }
+namespace mkt { static void stop(); }
 
 namespace feat {
 
@@ -22,9 +23,10 @@ static const F LIST[] = {
   {"pets", "QuasiPets", {"/pets", "/api/pets", nullptr}},
   {"auto", "Q Automate", {"/auto", "/api/auto", nullptr}},
   {"rstat", "Remote Stats", {"/rstat", "/api/rstat", nullptr}},
+  {"btc", "BTC etc.", {"/btc", "/api/btc", nullptr}},
 };
 static const int N = sizeof LIST / sizeof LIST[0];
-enum { GALLERY, MUSIC, SHARE, SPACE, PETS, AUTO, RSTAT };
+enum { GALLERY, MUSIC, SHARE, SPACE, PETS, AUTO, RSTAT, MKT };   // one bit each in a uint8_t: 8 at most
 static uint8_t mask = 0;
 static bool loaded = false;
 
@@ -85,6 +87,7 @@ static void set(int i, bool v) {
   prefs.begin("feat", false); prefs.putUChar("on", mask); prefs.end();
   if (i == PETS) { if (v) pets::begin(); else pets::stop(); }
   if (i == RSTAT && !v) rst::stop();
+  if (i == MKT && !v) mkt::stop();
 }
 
 static void routes() {
