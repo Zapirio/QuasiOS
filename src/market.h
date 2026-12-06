@@ -453,27 +453,42 @@ static void draw(bool force) {
     gfx->print(online() ? (x.err.length() ? x.err.substring(0, W / (6 * k)) : String("LOADING...")) : String("NEEDS THE HOME WI-FI"));
     return;
   }
+  // the price, with its currency in front: "$97432", the euro and the pound drawn by hand (not in the font)
   String p = screenPrice(x.price);
-  int ps = max(1, fitSize(p, W - labW - 6 * k, 3 * k));
+  static const uint8_t EURO[7] = {0x07, 0x08, 0x1E, 0x08, 0x1E, 0x08, 0x07}, POUND[7] = {0x06, 0x09, 0x08, 0x1C, 0x08, 0x09, 0x1E};
+  const uint8_t *glyph = x.cur == "EUR" ? EURO : x.cur == "GBP" ? POUND : nullptr;
+  bool dollar = x.cur == "USD", sign = dollar || glyph;
+  if (dollar) p = "$" + p;
+  String pw = glyph ? " " + p : p;            // the width the sign takes
+  int ps = max(1, fitSize(pw, W - labW - 6 * k, 3 * k));
+  int px = W - (int)pw.length() * 6 * ps;
   gfx->setTextSize(ps);
   gfx->setTextColor(C_HI);
-  gfx->setCursor(W - (int)p.length() * 6 * ps, 1);
+  if (glyph) {
+    for (int r = 0; r < 7; r++)
+      for (int c = 0; c < 5; c++)
+        if (glyph[r] & (0x10 >> c)) gfx->fillRect(px + c * ps, 1 + r * ps, ps, ps, C_HI);
+    px += 6 * ps;
+  }
+  gfx->setCursor(px, 1);
   gfx->print(p);
-  int top = 1 + max(7 * ls, 7 * ps) + 2 * k;
-  // the change and the currency
+  int top = 1 + max(7 * ls, 7 * ps) + 3 * k;
+  // the change, big under the symbol; on the right the window (or the currency, when it has no sign)
   bool up = x.chg >= 0;
   uint16_t cu = rgb(40, 210, 110), cd = rgb(240, 70, 70);
   String ch = String(up ? "+" : "") + String(x.chg, x.chg > -10 && x.chg < 10 ? 2 : 1) + "%";
-  gfx->setTextSize(k);
+  String info = sign ? String(WINTXT[iv]) : x.cur;
+  int cs = 2 * k;
+  if ((int)(ch.length() + info.length() + 1) * 6 * cs > W) cs = k;
+  gfx->setTextSize(cs);
   gfx->setTextColor(up ? cu : cd);
   gfx->setCursor(1, top);
   gfx->print(ch);
-  String info = x.cur + " " + WINTXT[iv];
   gfx->setTextColor(C_DIM);
-  gfx->setCursor(W - (int)info.length() * 6 * k, top);
+  gfx->setCursor(W - (int)info.length() * 6 * cs, top);
   gfx->print(info);
   // the candles
-  int y0 = top + 9 * k, y1 = H - 1;
+  int y0 = top + 7 * cs + 4 * k, y1 = H - 1;
   int step = max(3 * k, 6 * k), show = min((int)x.n, (W - 2) / step);
   if (show < 1 || y1 - y0 < 8) return;
   int from = x.n - show;
