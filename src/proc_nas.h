@@ -236,12 +236,19 @@ static void drawDash(bool force) {
   const int TS = 4 * k, TY = 6 * k;
   int bottom = 2 * k + 7 * TY;          // text from the top edge down to here
   int labW = strlen(lab[dashPage]) * 6 * TS;
+  bool card = dashPage == 4;                // "SD" big, then a small "card" on its baseline
+  if (card) labW += 4 * 6 * k;
   if (force) {
     gfx->fillScreen(RGB565_BLACK);
     gfx->setTextSize(TS, TY);
     gfx->setTextColor(C_FG);
     gfx->setCursor(1, bottom - 7 * TY);
     gfx->print(lab[dashPage]);
+    if (card) {
+      gfx->setTextSize(k, 2 * k);
+      gfx->setCursor(1 + 2 * 6 * TS - TS + k, bottom - 7 * 2 * k);
+      gfx->print("card");
+    }
   }
   String v = !ok ? String("--") : pct >= 100 ? String("MAX") : String(pct) + "%";
   printValue(v, labW + 4 * k, bottom, TS, TY, ok ? C_FG : C_DIM, force);
@@ -1673,7 +1680,11 @@ static void tick() {
     wifiEvt = 0;
     if (hasScreen && mode == M_HOME && screenOn && !mkt::fixedOn()) setDashPage(0, true);
   }
-  static uint8_t cycles = 0, nextAnim = 0;
+  // the animations (logos, cat, dino) every ~28 s of pages, the same with few pages (hotspot) or many (home
+  // Wi-Fi: clock, date, BTC etc.); after one the round goes on from the page that was next
+  static const uint32_t ANIM_GAP = 28000;
+  static uint32_t pagesSince = 0;
+  static uint8_t nextAnim = 0, afterAnim = 0;
   if (!hasScreen) {
     // headless: nothing to draw
   } else if (mode == M_HOME && screenOn && mkt::fixedOn()) {   // BTC etc. "always": only the prices, one symbol every 5 s
@@ -1685,7 +1696,14 @@ static void tick() {
     if (animKind == 3 && pets::dinoWantsToRun()) startAnim(1);   // the dinosaur pet plays its game by itself
     else if (streamingNow() || !animStep()) {                    // over (or someone is streaming: save CPU)
       if (pets::lcdWanted() && !streamingNow()) startAnim(3);   // back to the pet
-      else setDashPage(0, true);
+      else {
+        int p = dashPageAvailable(afterAnim) ? afterAnim : 0;
+        if (p == 9) rst::first();
+        if (p == 10) mkt::first();
+        setDashPage(p, true);
+        afterAnim = 0;
+        pagesSince = millis();
+      }
     }
   } else if (mode == M_HOME && screenOn) {
     if (pets::lcdWanted() && !streamingNow() && (dashPage != 0 || millis() - dashSwitchAt >= 7000)) {
@@ -1702,8 +1720,10 @@ static void tick() {
       i = at;
       do i = (i + 1) % DASH_N; while (!dashPageAvailable(DASH_ORDER[i]));
       int p = DASH_ORDER[i];
-      if (i <= at && ++cycles % 2 == 0 && !streamingNow()) {   // a whole round done   // every 2nd round: cat or dino
+      if (!pagesSince) pagesSince = millis();
+      if (millis() - pagesSince >= ANIM_GAP && !streamingNow()) {   // time for an animation
         if (dashPage == 6) animEnd();
+        afterAnim = p;
         static const uint8_t ORDER[4] = {2, 0, 2, 1};   // the QuasiOS logos every other time, then cat or dino
         startAnim(ORDER[nextAnim]);
         nextAnim = (nextAnim + 1) % 4;
