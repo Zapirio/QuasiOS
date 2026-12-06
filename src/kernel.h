@@ -163,9 +163,9 @@ static void osSettingsRoutes();                      // shared settings API (os.
 static bool sdOk = false, intOk = false;
 // (its date and time of build is FW_BUILD, runtime.h: it tells two builds apart)
 #ifdef QUASIOS_BT
-static const char *OS_VERSION = "QuasiOS-BT 1.0.1";
+static const char *OS_VERSION = "QuasiOS-BT 1.0.2";
 #else
-static const char *OS_VERSION = "QuasiOS 1.0.1";
+static const char *OS_VERSION = "QuasiOS 1.0.2";
 #endif
 static String sdName;               // volume label of the card ("" if none)
 
