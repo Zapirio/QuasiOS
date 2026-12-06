@@ -168,9 +168,11 @@ repository named in [`src/release.h`](src/release.h). See
 
 ## Related projects
 
-**DogC**, a little home-network guard device that pairs with QuasiPC over
-ESP-NOW and shows up in QuasiPets, is a separate project and is not part of
-this repository. QuasiOS only contains the shared link protocol
+**[DogC](https://github.com/Zapirio/DogC)**, a little home-network guard device
+that pairs with QuasiPC over ESP-NOW (NAS Backup) and shows up in QuasiPets, is a
+separate open-source project: install it from the browser at
+[zapirio.github.io/DogC](https://zapirio.github.io/DogC/). QuasiOS only contains the
+shared link protocol
 (`src/nas_link_proto.h`, also usable by any board through
 [`extras/QuasiLink`](extras/QuasiLink)).
 
