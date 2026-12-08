@@ -16,6 +16,7 @@
 #pragma once
 #include <HTTPClient.h>
 #include <NetworkClientSecure.h>
+#include "netgate.h"   // one HTTPS call at a time in all of QuasiOS, and only with memory to spare
 #include "release.h"
 
 namespace fwu {
@@ -119,6 +120,9 @@ static bool checkNow() {                        // asks GitHub for the latest re
   lastCheck = millis(); checkedOnce = true;
   if (!strlen(UPDATE_REPO)) { rel.err = "This QuasiOS has no address for updates (release.h)"; return false; }
   if (!online()) { rel.err = "The board is not on a Wi-Fi with internet"; return false; }
+  // its turn: a call of BTC etc. or Weather ends in a few seconds (in its own task)
+  if (!netgate::takeWait(netgate::FW, 15000)) { rel.err = "Not now (" + netgate::why() + "): try again in a minute"; return false; }
+  struct Give { ~Give() { netgate::give(netgate::FW); } } give;   // whatever way it ends (after c and h below: declared first, freed last)
   NetworkClientSecure c;
   c.useBuiltinCACertBundle();                   // GitHub's certificate checked: nobody in the middle
   HTTPClient h;
@@ -152,6 +156,7 @@ static bool checkNow() {                        // asks GitHub for the latest re
 static NetworkClientSecure *dc = nullptr;
 static HTTPClient *dh = nullptr;
 static File df;
+static bool dGate = false;                      // holding netgate's turn for the whole download
 static int dl = 0;                              // 0 nothing, 1 QuasiOS, 2 QuasiOS-BT, 3 ready, -1 failed
 static uint32_t dGot = 0, dTot = 0, dLast = 0;
 static String dErr;
@@ -160,6 +165,7 @@ static void dlClose() {
   if (df) df.close();
   if (dh) { dh->end(); delete dh; dh = nullptr; }
   if (dc) { delete dc; dc = nullptr; }
+  if (dGate) { dGate = false; netgate::give(netgate::FW); }
 }
 static void dlFail(const String &e) {
   dlClose();
@@ -169,9 +175,12 @@ static void dlFail(const String &e) {
   dInstall = false;
 }
 static bool dlOpen(int k) {                     // the connection for file k (a few seconds: TLS)
-  dc = new NetworkClientSecure();
+  if (!netgate::takeWait(netgate::FW, 15000)) { dlFail("Not now (" + netgate::why() + "): try again in a minute"); return false; }
+  dGate = true;
+  dc = new (std::nothrow) NetworkClientSecure();
+  dh = new (std::nothrow) HTTPClient();
+  if (!dc || !dh) { dlFail("Not enough memory for the download now: try again"); return false; }
   dc->useBuiltinCACertBundle();
-  dh = new HTTPClient();
   dh->setFollowRedirects(HTTPC_STRICT_FOLLOW_REDIRECTS);   // GitHub sends the files from another server
   dh->setTimeout(15000);
   dh->setUserAgent("QuasiOS");

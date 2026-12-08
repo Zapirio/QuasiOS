@@ -26,6 +26,7 @@
 #include "lauxlib.h"
 #include "lualib.h"
 #include "lan.h"         // lan.*: wake a PC, is a device on, its MAC
+#include "nasdata.h"     // nas.*: the place of Weather, the symbols of BTC etc., prices
 #include <hal/gpio_ll.h>   // pins.spiwrite: straight to the GPIO registers (the driver call is ~10x slower)
 #ifdef QUASIOS_BT
 #include <BLEDevice.h>
@@ -40,18 +41,19 @@ static const char *ROOT = "/.sys/apps";
 static const int API = 1;                        // version of the functions offered to scripts
 static const size_t MEM_LIMIT = 96 * 1024;
 static const uint32_t DATA_QUOTA = 8UL << 20;    // the app's data/ folder
-static const size_t APP_FILE_MAX = 1024 * 1024, APP_TOTAL_MAX = 4 * 1024 * 1024;   // apps live on the microSD only
-static const int APP_FILES_MAX = 32;
+static const size_t APP_FILE_MAX = 16 * 1024 * 1024, APP_TOTAL_MAX = 32 * 1024 * 1024;   // apps live on the microSD only (written and read in pieces: no RAM)
+static const int APP_FILES_MAX = 64;
 
 // ---------- permissions ----------
-enum : uint16_t { PM_SCREEN = 1, PM_BUTTON = 2, PM_WEB = 4, PM_STORAGE = 8, PM_WIFISCAN = 16, PM_BLUETOOTH = 32, PM_PINS = 64, PM_FILES = 128, PM_LAN = 256 };
-static const char *const PERM_ID[] = {"screen", "button", "web", "storage", "wifi-scan", "bluetooth", "pins", "files", "lan"};
+enum : uint16_t { PM_SCREEN = 1, PM_BUTTON = 2, PM_WEB = 4, PM_STORAGE = 8, PM_WIFISCAN = 16, PM_BLUETOOTH = 32, PM_PINS = 64, PM_FILES = 128, PM_LAN = 256, PM_NAS = 512 };
+static const char *const PERM_ID[] = {"screen", "button", "web", "storage", "wifi-scan", "bluetooth", "pins", "files", "lan", "nas"};
 static const char *const PERM_WORDS[] = {"draw on the board's screen", "use the board's button", "have a page on your phone",
                                          "keep its own files on the microSD", "scan the Wi-Fi networks nearby", "use Bluetooth: see the devices nearby and act as a beacon (it opens in about 20 seconds)",
                                          "use the board's free pins: buttons, sensors, motors, touch screens (I2C)",
                                          "read and change your files on the microSD from its page (not the system's, nor the Vault)",
-                                         "wake the computers of your home network and see which devices are on"};
-static const int NPERM = 9;
+                                         "wake the computers of your home network and see which devices are on",
+                                         "read the place of Weather and the symbols of BTC etc., and ask their prices (no keys or passwords)"};
+static const int NPERM = 10;
 
 // ---------- a small JSON reader (app.json here, json.decode for scripts below) ----------
 struct JReader {
@@ -855,6 +857,23 @@ static int nMacOk(lua_State *l) {
   if (lan::parseMac(luaL_checkstring(l, 1), m)) lua_pushstring(l, lan::macStr(m).c_str()); else lua_pushnil(l);
   return 1;
 }
+// sys.info(): how the QuasiPC is (always there: nothing private). The microSD's numbers are the
+// last ones the dashboard counted (maybe minutes old, 0 if never): counting them again can take
+// seconds after a write (the card's whole table is read), and the board would stop meanwhile.
+static int sysInfo(lua_State *l) {
+  lua_createtable(l, 0, 10);
+  lua_pushstring(l, OS_VERSION); lua_setfield(l, -2, "os");
+  lua_pushinteger(l, millis() / 1000); lua_setfield(l, -2, "uptime");
+  lua_pushinteger(l, cpuPct); lua_setfield(l, -2, "cpu");
+  lua_pushinteger(l, ESP.getFreeHeap()); lua_setfield(l, -2, "heap");
+  lua_pushinteger(l, ESP.getHeapSize()); lua_setfield(l, -2, "heaptotal");
+  bool home = netState == NET_STA;
+  lua_pushinteger(l, home ? WiFi.RSSI() : 0); lua_setfield(l, -2, "rssi");
+  lua_pushnumber(l, sdOk ? (double)usageTot[0] : 0); lua_setfield(l, -2, "sdtotal");
+  lua_pushnumber(l, sdOk ? (double)usageUsed[0] : 0); lua_setfield(l, -2, "sdused");
+  lua_pushboolean(l, false); lua_setfield(l, -2, "mic");   // no microphone on the board (yet)
+  return 1;
+}
 static int nInfo(lua_State *l) {
   lua_createtable(l, 0, 3);
   bool home = netState == NET_STA;
@@ -1174,6 +1193,8 @@ static int openLibs(lua_State *L) {
   static const luaL_Reg TIME[] = {{"now", tNow}, {"millis", tMillis}, {"valid", tValid}, {"date", tDate}, {nullptr, nullptr}};
   lib(L, "json", JSON);
   lib(L, "time", TIME);
+  static const luaL_Reg SYS[] = {{"info", sysInfo}, {nullptr, nullptr}};
+  lib(L, "sys", SYS);
   if (man.perms & PM_SCREEN) {
     static const luaL_Reg S[] = {{"clear", sClear}, {"text", sText}, {"textwidth", sTextWidth}, {"fill", sFill}, {"rect", sRect},
                                  {"line", sLine}, {"pixel", sPixel}, {"circle", sCircle}, {"rgb", sRgb}, {"on", sOn},
@@ -1204,6 +1225,10 @@ static int openLibs(lua_State *L) {
   if (man.perms & PM_LAN) {
     static const luaL_Reg N[] = {{"wake", nWake}, {"up", nUp}, {"mac", nMac}, {"macok", nMacOk}, {"info", nInfo}, {nullptr, nullptr}};
     lib(L, "lan", N);
+  }
+  if (man.perms & PM_NAS) {
+    static const luaL_Reg NS[] = {{"place", nasd::lPlace}, {"symbols", nasd::lSymbols}, {"quote", nasd::lQuote}, {nullptr, nullptr}};
+    lib(L, "nas", NS);
   }
 #ifdef QUASIOS_BT
   if (man.perms & PM_BLUETOOTH) {
@@ -1243,11 +1268,11 @@ static bool boot() {
 struct Token { String t; String user; };   // a key for the app's page: whose ("" = not logged in)
 static std::vector<Token> tokens;
 static int tokenLevel(const String &t, const Account **acc = nullptr);
-static void secureHeaders() {           // everything under /app/ runs isolated, wherever it is opened
+static void secureHeaders(bool store = false) {   // everything under /app/ runs isolated, wherever it is opened
   server.sendHeader("Content-Security-Policy", "sandbox allow-scripts allow-forms");
   server.sendHeader("X-Content-Type-Options", "nosniff");
   server.sendHeader("Access-Control-Allow-Origin", "*");
-  server.sendHeader("Cache-Control", "no-store");
+  if (!store) server.sendHeader("Cache-Control", "no-store");
 }
 static const char *typeOf(const String &n) {
   String e = n.substring(n.lastIndexOf('.') + 1);
@@ -1262,13 +1287,16 @@ static const char *typeOf(const String &n) {
   if (e == "jpg" || e == "jpeg") return "image/jpeg";
   if (e == "svg") return "image/svg+xml";
   if (e == "lua" || e == "txt") return "text/plain; charset=utf-8";
+  if (e == "ttf") return "font/ttf";
+  if (e == "otf") return "font/otf";
+  if (e == "woff2") return "font/woff2";
   return "application/octet-stream";
 }
 static void sendAppFile(const String &name) {
   if (!okName(name) || name.indexOf(' ') >= 0 || !appId.length()) { server.send(404, "text/plain", "Not found"); return; }
   File f = SD.open(appPath(appId) + "/" + name, "r");
   if (!f || f.isDirectory()) { if (f) f.close(); server.send(404, "text/plain", "Not found"); return; }
-  secureHeaders();
+  secureHeaders(true);                   // kept by the browser, but checked (no-cache + ETag, below)
   // Asked again each time (a reinstalled app shows its new files at once), but a file that hasn't
   // changed is not sent again: workers started anew reload their code in a moment.
   String tag = "\"" + String((uint32_t)f.size(), 16) + "-" + String((uint32_t)f.getLastWrite(), 16) + "\"";
@@ -1552,11 +1580,13 @@ static void tick() {
   tickAt = now;
   callGlobal("tick", (lua_Integer)(dt > 100000 ? 0 : dt), 50);
   if (man.perms & PM_LAN) lan::tick();
+  if (man.perms & PM_NAS) nasd::tick();
 }
 static void stop() {
   if (L) { callGlobal("stop", 500); closeState(); }
   if (scanState) { WiFi.scanDelete(); scanState = 0; if (netState == NET_AP) WiFi.mode(WIFI_AP); }
   lan::stop();
+  nasd::stop();
 #ifdef QUASIOS_BT
   bleStopAll();
 #endif
@@ -1581,7 +1611,7 @@ static bool okAppFile(const String &n) {
   if (!okName(n) || n.indexOf(' ') >= 0 || n == "data") return false;
   String e = n.substring(n.lastIndexOf('.') + 1);
   e.toLowerCase();
-  for (const char *x : {"json", "lua", "html", "css", "js", "mjs", "wasm", "png", "jpg", "jpeg", "webp", "svg", "txt"}) if (e == x) return true;
+  for (const char *x : {"json", "lua", "html", "css", "js", "mjs", "wasm", "png", "jpg", "jpeg", "webp", "svg", "txt", "ttf", "otf", "woff2", "bin"}) if (e == x) return true;
   return false;
 }
 class InstallHandler : public RequestHandler {
@@ -1604,7 +1634,7 @@ class InstallHandler : public RequestHandler {
       size = strtoul(rawArg("size").c_str(), nullptr, 10);
       if (!validId(id)) return failUp(400, "Bad app id");
       if (!okAppFile(f)) return failUp(400, "This file can't be part of an app: " + f);
-      if (size > APP_FILE_MAX) return failUp(413, f + " is too big (max 1 MB per file)");
+      if (size > APP_FILE_MAX) return failUp(413, f + " is too big (max 16 MB per file)");
       uint64_t total = strtoull(rawArg("total").c_str(), nullptr, 10);   // the whole app, sent with its first file
       if (!storeRoom(0, rawArg("first") == "1" && total > size ? total : size)) return failUp(507, roomMsg(max((uint64_t)size, total)));
       String d = instDir(id);
@@ -1670,7 +1700,7 @@ static int installStaged(const String &id, String &msg) {
   if (d) d.close();
   String bad = !j.length() ? String("app.json is missing") : !parseManifest(j, id, m) ? m.err
              : !SD.exists(src + "/main.lua") ? String("main.lua is missing")
-             : total > APP_TOTAL_MAX ? String("the app is bigger than 4 MB") : nfiles > APP_FILES_MAX ? String("more than 32 files") : String("");
+             : total > APP_TOTAL_MAX ? String("the app is bigger than 32 MB") : nfiles > APP_FILES_MAX ? String("more than 64 files") : String("");
   if (bad.length()) { rmrf(&SD, src); msg = "Not installed: " + bad; return 400; }
   String dst = appPath(id);
   mkdirs(SD, dst);
@@ -1705,7 +1735,7 @@ static String usbInstall(const String &op, const String &id) {
   for (File f = dir ? dir.openNextFile() : File(); f && !bad.length(); f = dir.openNextFile()) {
     String n = baseName(f.name());
     if (f.isDirectory() || !okAppFile(n)) bad = "this file can't be part of an app: " + n;
-    else if (f.size() > APP_FILE_MAX) bad = n + " is too big (max 1 MB per file)";
+    else if (f.size() > APP_FILE_MAX) bad = n + " is too big (max 16 MB per file)";
     f.close();
   }
   if (dir) dir.close();

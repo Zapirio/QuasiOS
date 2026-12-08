@@ -245,15 +245,29 @@ joypad, sounds, high scores) and tools/games/main.lua (the board: the loop,
 the joypad, initials and the table), copied into each one by
 tools/games/make_games.py.
 
-A script app is a folder (at most 32 files, 1 MB each, 4 MB in all):
+A script app is a folder (at most 64 files, 16 MB each, 32 MB in all):
+  (QuasiOS 1.0.3 and older: 32 files, 1 MB each, 4 MB in all. The files
+  stay on the microSD and go to the phone in pieces: big ones cost card
+  space and loading time, not the board's RAM; the browser keeps them in
+  its cache, and a file that didn't change is not sent again.)
   app.json    {"api":1, "id":"myapp", "name":"My App", "version":"1.0",
                "author":"...", "icon":"*", "color":"#33aaff", "category":"Basic",
                "description":"...", "hardware":[],
                "permissions":["screen","button","web","storage","wifi-scan",
-                              "bluetooth","pins","files","lan"]}
+                              "bluetooth","pins","files","lan","nas"]}
   main.lua    the script
   page.html   the phone page, plus .css .js .mjs .wasm .png .jpg .webp .svg
-              .txt .lua (.wasm: WebAssembly the page runs on the phone)
+              .txt .lua .ttf .otf .woff2 .bin (.wasm: WebAssembly the page runs
+              on the phone; fonts; .bin: data the page uses, e.g. a model)
+  Workers     the page runs in a sandbox (its origin is "null"): a Worker
+              must be a classic one made from a blob, and import()s the app's
+              modules by their full address; a module Worker from a blob
+              doesn't start there. E.g. (BASE = new URL('f/', location.href)):
+                new Worker(URL.createObjectURL(new Blob(["import('" + BASE +
+                  "work.mjs')"], {type: 'text/javascript'})))
+              The files are served with CORS, so fetch(BASE + 'x.bin') and
+              importScripts(BASE + 'x.js') work in it too. Examples:
+              examples/script-apps/pdf-tools (PDF.js, Tesseract), image-compressor.
   "hardware"  what it can't work without: "sdcard", or "screen" (avoid it:
               as for the built-in apps, see 4, the page must do everything
               without a screen; screen.on() is false when there is none and
@@ -289,6 +303,10 @@ The script defines (all optional):
 Always there:
   log(...) / print(...)   json.encode(t) json.decode(s)
   time.now() time.date([t]) time.millis() time.valid()   include("other.lua")
+  sys.info()  {os, uptime (s), cpu (%), heap, heaptotal (bytes), rssi (dBm,
+              0 off the home Wi-Fi), sdtotal, sdused (bytes, as the dashboard
+              last counted them; 0 if not yet), mic (false: no microphone
+              on the board yet)}
 With a permission:
   screen   clear([c]) text(s,x,y[,size,color,bg]) textwidth(s[,size]) fill rect
            text(..., tall)       stretched upwards: size wide, tall high
@@ -371,6 +389,35 @@ With a permission:
            qa.fs.rm(path)     deletes a file
            qa.openFolder(path)  closes the app and opens that folder in the
                               NAS (e.g. where the app saved its results)
+           qa.openPage(path)  closes the app and opens a page of the NAS:
+                              /music, /weather, /btc, /traffic, /notify,
+                              /gallery or / (home) (any permission)
+           qa.yt(op, args)    YouTube's own player (with its ads), shown by
+                              the system page above the app: in the isolated
+                              page it doesn't start. "load" {v: video id} or
+                              {list: playlist id}, "play", "pause", "next",
+                              "prev", "stop", "vol" {v: 0-100}. News in
+                              qa.onyt = function(s) {...}: s.st (-1 not
+                              started, 0 ended, 1 playing, 2 paused, 3
+                              loading), s.title, s.author, s.v, s.t, s.d
+                              (seconds), s.idx (in a playlist). Example:
+                              examples/script-apps/vocalino
+           qa.record(op)      the microphone of the phone / PC, through the
+                              system page: "start", then "stop" -> the
+                              audio (Blob, at most 1 min), "cancel". Only
+                              where qa.canRecord: browsers give the mic
+                              only to https pages, or with Chrome's flag
+                              "Insecure origins treated as secure" set
+                              for the QuasiPC's address
+           qa.download(name, Blob or bytes)  saves a file on the phone / PC
+                              that opened the page (in Downloads, or in
+                              the folder of qa.pickFolder) -> {name,
+                              where}; the browser may ask once to allow
+                              several downloads
+           qa.pickFolder()    the user picks a folder of this device for
+                              qa.download -> its name (only where
+                              qa.canPickFolder: Chrome / Edge on a
+                              computer); qa.pickFolder(null): Downloads
            Heavy work belongs on the phone or PC that opened the page (example:
            examples/script-apps/image-compressor, WebAssembly encoders).
   lan      the home network, a little of it (example: examples/script-apps/
@@ -387,6 +434,16 @@ With a permission:
            lan.macok(text) the MAC in the usual form, or nil if it isn't one
            lan.info()      {home = on the home Wi-Fi (false: its own
                            hotspot), ip, mask}
+  nas      what the NAS apps know (while an app runs they are stopped):
+           nas.place()     the place of Weather: {name, lat, lon, unit "C" or
+                           "F"}, nil if none
+           nas.symbols()   the symbols of BTC etc.: {{sym, label, name, cur,
+                           type}, ...}
+           nas.quote(sym)  a price (Yahoo Finance, asked by the board): nil
+                           while it asks, call again a moment later; then
+                           {price, prev (last close), cur, name, ago (s)};
+                           nil, why if it failed. Kept 2 min, 8 symbols.
+           No keys or passwords. Example: examples/script-apps/vocalino
 The page runs isolated (no localStorage or cookies, no alert/prompt: keep
 data with the script and "storage"); its own files are at f/<name> (e.g.
 <script src="f/retro.js">). It loads /app/qa.js and calls its script with
@@ -499,9 +556,12 @@ has to list, store and hand them over.
   * Per-account data (albums, playlists): a file named from a hash of the
     account's name, given back without what the account may not read any
     more.
-  * Calls to the internet (BTC etc., src/market.h): one at a time, in a
-    task of its own (HTTPS takes a second or two: the NAS keeps answering),
-    only on a Wi-Fi with internet, and only with ~50 KB free in one block.
+  * Calls to the internet (BTC etc., Weather, Traffic, Q Automate, the update): in a
+    task of their own (HTTPS takes a second or two: the NAS keeps answering),
+    only on a Wi-Fi with internet, and only after netgate::take() (src/
+    netgate.h): one HTTPS call at a time in all of QuasiOS, in turns, and only
+    with a free block of 50 KB and 80 KB free in all; give() when it ends.
+    Not now? Ask again at the next tick: nothing is lost.
   * RAM: the NAS and all of them share about 230 KB. Allocate big buffers
     only while used (Music's 128 KB audio buffer exists only while the
     board plays).

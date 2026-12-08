@@ -1,0 +1,68 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>Video Saver</title>
+<link rel="stylesheet" href="/os/app.css?1"><style>
+body{margin:0}.wrap{padding-top:4px}*{box-sizing:border-box}.seg input{width:auto;margin:0}.seg{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center}.st{padding:10px 14px;border-radius:12px;background:var(--card);margin:8px 0;font-size:.92em}.st.ok{border-left:4px solid #22c55e}.st.bad{border-left:4px solid #f59e0b}
+.pc{background:#1e293b;border:1px solid #334155;border-radius:12px;padding:10px 14px;margin:8px 0;font-size:.9em}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.seg label{display:inline-flex;gap:6px;align-items:center}
+.jb{background:var(--card);border-radius:12px;padding:10px 14px;margin:8px 0}.jb small{color:var(--mut);display:block;word-break:break-all}
+.bar{height:6px;background:var(--line);border-radius:3px;overflow:hidden;margin-top:6px}.bar i{display:block;height:100%;background:var(--acc)}
+code{background:var(--bg);padding:2px 6px;border-radius:6px;word-break:break-all}ol{padding-left:20px}li{margin:5px 0}details{margin:6px 0}summary{cursor:pointer;font-weight:600}
+.err{color:#fca5a5}.done{color:#86efac}
+</style></head><body style="--acc:#ef4444"><div class="wrap">
+<div class="pc">&#128187; <b>Works only with a computer: Windows, macOS or Linux.</b> The computer runs the helper <code>quasi_saver.py</code> (with yt-dlp) and does the work. From a phone or tablet you can add links here, but they are saved only while the computer's helper is running.</div>
+<div id="hs"></div>
+<div class="card">
+ <div class="field">Link of the video<input id="url" placeholder="https://www.youtube.com/watch?v=..." autocomplete="off"></div>
+ <div class="seg" style="margin:6px 0"><label><input type="radio" name="kind" value="video" checked onchange="kv()">Video</label><label><input type="radio" name="kind" value="audio" onchange="kv()">Audio only</label></div>
+ <div class="row">
+  <div class="field" id="qf" style="flex:1">Quality<select id="q"><option value="best">The best there is</option><option value="1080">Up to 1080p</option><option value="720" selected>Up to 720p</option><option value="480">Up to 480p</option><option value="360">Up to 360p</option></select></div>
+  <div class="field hide" id="ff" style="flex:1">Format<select id="fmt"><option value="mp3">MP3</option><option value="m4a">M4A (no conversion)</option></select></div>
+ </div>
+ <div class="seg" style="margin:6px 0">Save it:
+  <label><input type="radio" name="dest" value="sd" checked onchange="kv()">on the QuasiPC's SD</label><label><input type="radio" name="dest" value="pc" onchange="kv()">on the computer</label></div>
+ <div class="field" id="df">Folder on the SD<input id="dir" placeholder="/Videos"></div>
+ <p class="mut hide" id="pch" style="font-size:.85em;margin:4px 0">On the computer that runs the helper, in Downloads/QuasiSaver.</p>
+ <button class="btn pri" onclick="add()">Save</button>
+ <p class="mut" style="font-size:.8em;margin:8px 0 0">Save only what you have the right to (your videos, Creative Commons, ...): YouTube's terms don't allow downloading in general.</p>
+</div>
+<div class="row" style="justify-content:space-between"><h3 style="margin:10px 0 4px">List</h3><button class="btn" id="clr" style="background:var(--line)" onclick="clr()">Clear the finished</button></div>
+<div id="jl"></div>
+<h3>&#128295; Set up the computer (once)</h3><div class="card">
+ <ol>
+  <li>Install <b>Python 3</b> from <b>python.org</b> (Windows: tick "Add python.exe to PATH"; macOS and Linux usually have it).</li>
+  <li>Install <b>yt-dlp</b>, in a terminal (Windows: Command Prompt):<br><code>python -m pip install -U yt-dlp</code> <span class="mut">(Windows: <code>py -m pip install -U yt-dlp</code>)</span></li>
+  <li>Install <b>ffmpeg</b> (recommended: for the best quality and for MP3; without it videos are up to 360p and audio M4A only):<br>Windows <code>winget install ffmpeg</code> &middot; macOS <code>brew install ffmpeg</code> &middot; Linux <code>sudo apt install ffmpeg</code></li>
+  <li><button class="btn" onclick="getHelper()">Download quasi_saver.py</button> and start it, in the folder where it is:<br><code id="cmd"></code><br><span class="mut" style="font-size:.88em">If the QuasiPC has accounts it asks a name that can edit files, and its password (kept in memory only). Leave it running; Ctrl+C stops it.</span></li>
+ </ol>
+ <details><summary>It stopped working?</summary><p class="mut" style="font-size:.9em">The sites change often: update yt-dlp with <code>python -m pip install -U yt-dlp</code> and start the helper again. Playlists are not taken: paste the link of one video.</p></details>
+</div>
+</div>
+<script src="/app/qa.js"></script><script>
+const $=id=>document.getElementById(id),esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'})[c]);
+let S={jobs:[],helper:{}},T=0;
+const val=n=>document.querySelector(`input[name=${n}]:checked`).value;
+function kv(){const a=val('kind')=='audio',sd=val('dest')=='sd';$('qf').classList.toggle('hide',a);$('ff').classList.toggle('hide',!a);
+ $('df').classList.toggle('hide',!sd);$('pch').classList.toggle('hide',sd);$('dir').placeholder=a?'/Music':'/Videos'}
+const mb=n=>n?(n/1e6).toFixed(n<1e7?1:0)+' MB':'';
+function draw(){const h=S.helper;
+ $('hs').innerHTML=h.on?`<div class="st ok">&#9989; Computer connected: <b>${esc(h.name)}</b> &middot; yt-dlp ${esc(h.ytdlp)} &middot; ffmpeg ${h.ffmpeg?'yes':'<b>no</b> (video up to 360p, audio M4A)'}</div>`
+  :`<div class="st bad">&#9888;&#65039; No computer connected${h.ago>=0?' (the last one '+Math.round(h.ago/60)+' min ago)':''}: start <code>quasi_saver.py</code> on a computer (see below). The links wait here meanwhile.</div>`;
+ const W={wait:'Waiting for the computer',stop:'Stopped',err:'Failed'},STEP={dl:'Downloading on the computer',conv:'Converting on the computer',up:'Copying to the SD'};
+ $('jl').innerHTML=S.jobs.map(j=>{const work=j.st=='work',out=j.out||'';
+  const where=out.startsWith('sd:')?'On the SD: '+out.slice(3):out.startsWith('pc:')?'On the computer: '+out.slice(3):'';
+  return`<div class="jb"><b>${esc(j.title||j.url)}</b><small>${j.kind=='audio'?'&#127925; '+j.fmt.toUpperCase():'&#127916; '+(j.q=='best'?'best':j.q+'p')} &middot; ${j.dest=='sd'?'SD '+esc(j.dir):'computer'}${j.title?' &middot; '+esc(j.url):''}</small>
+  ${work?`<div>${STEP[j.step]||'Working'}${j.step=='up'?' '+mb(j.size)+' (no progress shown: it takes a while)':' '+j.p+'%'}</div><div class="bar"><i style="width:${j.step=='up'?100:j.p}%"></i></div>`
+   :j.st=='done'?`<div class="done">&#10004; ${esc(where)}</div>`:`<div class="${j.st=='err'?'err':''}">${W[j.st]||''}${j.err&&j.st=='err'?': '+esc(j.err):''}</div>`}
+  <div class="row" style="margin-top:6px">${work||j.st=='wait'?`<button class="btn" style="background:var(--line)" onclick="stop(${j.id})">Stop</button>`:''}
+  ${j.st=='done'&&out.startsWith('sd:')?`<button class="btn" onclick="qa.openFolder('${esc(out.slice(3).replace(/\/[^/]*$/,'')||'/').replace(/'/g,"\\'")}')">Open the folder</button>`:''}</div></div>`}).join('')||'<p class="mut">Nothing yet.</p>';
+ $('clr').classList.toggle('hide',!S.jobs.some(j=>j.st!='wait'&&j.st!='work'))}
+async function load(){try{S=await qa.get('/state');draw()}catch(e){}clearTimeout(T);T=setTimeout(load,S.jobs.some(j=>j.st=='work')?2000:4000)}
+async function add(){const url=$('url').value.trim();if(!/^https?:\/\//.test(url))return qa.toast('Paste a link that starts with https://',1);
+ try{await qa.post('/add',{url,kind:val('kind'),q:$('q').value,fmt:$('fmt').value,dest:val('dest'),dir:$('dir').value.trim()});$('url').value='';qa.toast(S.helper.on?'Added':'Added: it starts when the computer\'s helper runs');load()}catch(e){qa.toast(e.message,1)}}
+async function stop(id){try{await qa.post('/cancel','',{id});load()}catch(e){qa.toast(e.message,1)}}
+async function clr(){try{await qa.post('/clear','');load()}catch(e){qa.toast(e.message,1)}}
+async function getHelper(){try{const r=await fetch(new URL('f/quasi_saver.txt',location.href));const b=await r.arrayBuffer();await qa.download('quasi_saver.py',b)}catch(e){qa.toast('Not downloaded: '+e.message,1)}}
+$('cmd').textContent='python quasi_saver.py '+location.host;
+$('url').addEventListener('keydown',e=>{if(e.key=='Enter')add()});
+kv();load();
+</script></body></html>

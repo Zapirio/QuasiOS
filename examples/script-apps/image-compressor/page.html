@@ -75,9 +75,15 @@ body{--acc:#2ec4a6;margin:0}
 <div class="card hide" id="dev">
  <div class="field">Pictures on this device (JPEG, PNG, WebP)<input type="file" id="pick" multiple accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp"></div>
  <p class="mut hide" id="pickHelp" style="font-size:.82em;margin-top:-4px">Android opens its Files app: the photos are in Images, or on the phone / SD card in DCIM &rarr; Camera. (The Photos picker hands big photos over damaged.)</p>
- <div class="field">Save the small copies on the QuasiPC in<input id="dest" value="/Compressed" maxlength="200"></div>
- <p class="note">Only the compressed pictures travel to the QuasiPC: the originals stay on this device.</p>
+ <p class="note">The originals stay as they are.</p>
 </div>
+
+<div class="card" id="toD">
+ <div class="ck"><div class="ic">📱</div><div><b>Saved on this device</b><small>as <i>name</i>-compressed, in <span id="toWhere">⬇️ Downloads</span></small></div></div>
+ <div class="btns"><button class="btn hide" id="toPick">📁 Choose another folder</button><button class="btn hide" id="toBack">⬇️ Back to Downloads</button></div>
+ <p class="note hide" id="toHelp">To save somewhere else: in the browser's settings, turn on “Ask where to save each file”. With many pictures the browser may ask once to allow several downloads.</p>
+</div>
+<div class="card hide" id="toQ"><div class="ck"><div class="ic">🗄️</div><div><b>Saved on the QuasiPC</b><small>see Compression settings &rarr; Save on the QuasiPC</small></div></div></div>
 
 
 <div class="btns go"><button class="btn pri" id="go" disabled>Choose some pictures</button></div>
@@ -103,6 +109,8 @@ body{--acc:#2ec4a6;margin:0}
   <div class="field">Size<select id="size"><option value="0">Keep the size</option><option value="3840">At most 3840 px</option><option value="2560">At most 2560 px</option><option value="1920">At most 1920 px</option><option value="1280">At most 1280 px</option></select></div>
   <div class="field">Photo info (EXIF)<select id="exif"><option value="all">Keep it</option><option value="nogps">Keep, no place</option><option value="none">Remove it</option></select></div>
  </div>
+ <label class="opt"><input type="checkbox" id="toB"> Save on the QuasiPC instead of this device</label>
+ <div class="field hide" id="destF">Folder on the QuasiPC<input id="dest" value="/Compressed" maxlength="200"></div>
  <div class="field" id="outF">Where<select id="out"><option value="folder">A “compressed” folder beside them</option><option value="replace">Replace the originals</option></select></div>
  <p class="note hide" id="outW" style="color:var(--red)">The originals are overwritten (only by a smaller picture): keep a copy of the ones you care about.</p>
  <p class="note">A picture that wouldn't get at least 5% smaller is left as it is. EXIF stays only in JPEG.</p>

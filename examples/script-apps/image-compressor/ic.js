@@ -8,7 +8,10 @@ const IMG = /\.(jpe?g|png|webp)$/i;
 const LEVELS = { hi: [82, 'No difference you can see: the safe choice for photos you keep.'],
                  mid: [74, 'Much smaller; a difference only when zooming in a lot.'],
                  lo: [62, 'The smallest: fine for sharing and the web.'] };
-let S = { lvl: 'mid', q: 74, fmt: 'same', png: 'lossless', size: '0', exif: 'all', out: 'folder', src: 'sd', dir: '/', dest: '/Compressed', sub: false };
+let S = { lvl: 'mid', q: 74, fmt: 'same', png: 'lossless', size: '0', exif: 'all', out: 'folder', src: 'sd', dir: '/', dest: '/Compressed', sub: false, to: 'dev' };
+// to: where the small copies go: 'dev' this phone / PC (Downloads, or a folder picked), 'board' the QuasiPC
+const toDev = () => S.to !== 'board';
+let FOLDER = '';                         // the folder of this device picked for this visit ('' : Downloads)
 let pool = null, MAXMP = 50, ORIENTS = true, running = false, stopNow = false, armed = false;
 // DECODE: the workers decode the pictures themselves (W_ORIENTS: and turn them by their EXIF).
 // BUDGET: the megapixels being worked on at once; RECYCLE: a worker that did a picture this big
@@ -34,7 +37,7 @@ catch(x){postMessage({id:m.id,err:String(x&&x.message||x)})}}`;
   const ws = [], wait = new Map();
   let id = 0;
   const spawn = i => {
-    const w = new Worker(url, { type: 'module' });
+    const w = new Worker(url);                  // classic (it imports enc.js itself): module Workers made from a blob don't start in the app's sandbox
     w.busy = false;
     w.onmessage = e => { const p = wait.get(e.data.id); if (!p) return; wait.delete(e.data.id);
       if (p.recycle) { w.terminate(); ws[i] = spawn(i); } else w.busy = false;   // a big one: its memory back to the device
@@ -145,9 +148,15 @@ function showSettings() {
   $('q').value = S.q; $('qv').textContent = S.q;
   $('lvlN').textContent = S.lvl === 'own' ? 'Quality ' + S.q + ': 80-85 looks like the original, under 60 shows.' : LEVELS[S.lvl][1];
   for (const k of ['fmt', 'png', 'size', 'exif', 'out']) $(k).value = S[k];
-  $('dest').value = S.dest; $('sub').checked = !!S.sub;
+  $('dest').value = S.dest; $('sub').checked = !!S.sub; $('toB').checked = !toDev();
   document.querySelectorAll('#srcT button').forEach(b => b.classList.toggle('on', b.dataset.v === S.src));
-  $('sd').classList.toggle('hide', S.src !== 'sd'); $('outW').classList.toggle('hide', S.src !== 'sd' || S.out !== 'replace'); $('dev').classList.toggle('hide', S.src !== 'dev'); $('outF').classList.toggle('hide', S.src !== 'sd');
+  $('sd').classList.toggle('hide', S.src !== 'sd'); $('dev').classList.toggle('hide', S.src !== 'dev');
+  $('toD').classList.toggle('hide', !toDev()); $('toQ').classList.toggle('hide', toDev());
+  $('destF').classList.toggle('hide', S.src !== 'dev' || toDev()); $('outF').classList.toggle('hide', S.src !== 'sd' || toDev());
+  $('outW').classList.toggle('hide', S.src !== 'sd' || S.out !== 'replace' || toDev());
+  $('toWhere').textContent = FOLDER ? '📁 ' + FOLDER : '⬇️ Downloads';
+  $('toPick').classList.toggle('hide', !qa.canPickFolder); $('toBack').classList.toggle('hide', !FOLDER);
+  $('toHelp').classList.toggle('hide', !!qa.canPickFolder);
   summary();
   count();
 }
@@ -158,7 +167,8 @@ function summary() {
   if (S.size !== '0') t.push('≤ ' + S.size + ' px');
   if (S.exif !== 'all') t.push(S.exif === 'none' ? 'no EXIF' : 'no place');
   if (S.png !== 'lossless') t.push('PNG 256 colours');
-  const rep = S.src === 'sd' && S.out === 'replace';
+  if (!toDev()) t.push('saved on the QuasiPC');
+  const rep = S.src === 'sd' && S.out === 'replace' && !toDev();
   if (rep) t.push('replaces the originals');
   $('howS').textContent = t.join(' · ');
   $('howS').classList.toggle('red', rep);
@@ -171,6 +181,9 @@ for (const k of ['fmt', 'png', 'size', 'exif']) $(k).onchange = () => { S[k] = $
 $('out').onchange = () => { S.out = $('out').value; saved(); };
 $('dest').onchange = () => { S.dest = $('dest').value.trim() || '/Compressed'; saved(); };
 $('sub').onchange = () => { S.sub = $('sub').checked; saved(); };
+$('toB').onchange = () => { S.to = $('toB').checked ? 'board' : 'dev'; fresh(); saved(); };
+$('toPick').onclick = async () => { try { const n = await qa.pickFolder(); if (n) { FOLDER = n; showSettings(); } } catch (e) { if (e.message) qa.toast(e.message, true); } };
+$('toBack').onclick = async () => { try { await qa.pickFolder(null); } catch (e) {} FOLDER = ''; showSettings(); };
 document.querySelectorAll('#srcT button').forEach(b => b.onclick = () => { if (running) return; fresh(); S.src = b.dataset.v; saved(); });
 function fresh() { if (!running) { $('run').classList.add('hide'); failed = []; } }   // a new choice: the last results go away
 $('pick').onchange = () => { fresh(); count(); };
@@ -495,7 +508,7 @@ async function one(it, st) {
   let fmt = S.fmt === 'same' ? kind : S.fmt;
   if (fmt === 'png' && S.png === 'png8') fmt = 'png8';
   const max = +S.size, info = kind === 'jpeg' ? jpegInfo(b) : null;
-  const orig = S.src === 'dev' ? b : null;   // kept only to save it as it was (from the device)
+  const orig = (S.src === 'dev') !== toDev() ? b : null;   // kept only to save it as it was somewhere else
   const mp = mpOf(b, kind, info, max), recycle = mp >= RECYCLE;
   let out, w, h;
   await take(mp);
@@ -532,6 +545,8 @@ async function one(it, st) {
 const EXT = { jpeg: 'jpg', webp: 'webp', png: 'png', png8: 'png' };
 function sameFamily(name, fmt) { const e = extOf(name); return EXT[fmt] === e || (fmt === 'jpeg' && (e === 'jpeg' || e === 'jpg')); }
 function newName(name, fmt) { return sameFamily(name, fmt) ? name : name.replace(/\.[^.]+$/, '') + '.' + EXT[fmt]; }
+// "photo.jpg" -> "photo-compressed.jpg" (with the extension of the new format)
+function smallName(name, fmt) { const n = newName(name, fmt), d = n.lastIndexOf('.'); return d > 0 ? n.slice(0, d) + '-compressed' + n.slice(d) : n + '-compressed'; }
 async function putFree(path, data) {     // a new name if it's taken: "photo (2).jpg"
   for (let i = 1; i < 50; i++) {
     const p = i === 1 ? path : path.replace(/(\.[^./]+)?$/, ` (${i})$1`);
@@ -539,14 +554,16 @@ async function putFree(path, data) {     // a new name if it's taken: "photo (2)
   }
   throw new Error('too many files with this name');
 }
+// -> the path on the QuasiPC, or '' when it went to this device
 async function save(it, r, st) {
   st('save');
+  if (toDev()) { await qa.download(r.out ? smallName(it.name, r.fmt) : it.name, r.out || r.orig); return ''; }
   if (S.src === 'dev') {
     const dest = '/' + S.dest.replace(/^\/+|\/+$/g, '');
-    return putFree(join(dest === '/' ? '/' : dest, r.out ? newName(it.name, r.fmt) : it.name), r.out || r.orig);
+    return putFree(join(dest === '/' ? '/' : dest, r.out ? smallName(it.name, r.fmt) : it.name), r.out || r.orig);
   }
   const d = dirOf(it.path);
-  if (S.out === 'folder') { const p = join(join(d, 'compressed'), newName(it.name, r.fmt)); await put(p, r.out, true); return p; }
+  if (S.out === 'folder') { const p = join(join(d, 'compressed'), smallName(it.name, r.fmt)); await put(p, r.out, true); return p; }
   if (sameFamily(it.name, r.fmt)) { await put(it.path, r.out, true); return it.path; }
   const p = await putFree(join(d, newName(it.name, r.fmt)), r.out);   // another format: the new file, then the old one goes
   for (let t = 0; ; t++) {               // the new one is safe on the card: the original goes (tried twice)
@@ -568,17 +585,17 @@ function line(name, cls, txt) {
   $('res').prepend(d);
 }
 let failed = [];                         // the pictures of the last batch that failed: "Try them again"
-const STAGE = { read: 'reading it: ', work: 'compressing it: ', save: 'saving it on the QuasiPC: ' };
+const STAGE = { read: 'reading it: ', work: 'compressing it: ', save: 'saving it: ' };
 async function go(again) {
   const todo = Array.isArray(again) ? again : items(); if (!todo.length || running) return;
-  if (!Array.isArray(again) && S.src === 'sd' && S.out === 'replace' && !armed) {
+  if (!Array.isArray(again) && S.src === 'sd' && S.out === 'replace' && !toDev() && !armed) {
     armed = true; $('go').textContent = 'Tap again: the originals will be replaced';
     clearTimeout(go.t); go.t = setTimeout(() => { armed = false; count(); }, 6000); return;
   }
   armed = false; clearTimeout(go.t);
   running = true; stopNow = false;
   $('go').disabled = true; $('run').classList.remove('hide', 'done'); $('runT').className = ''; $('res').textContent = ''; $('stop').disabled = false; $('stop').parentNode.classList.remove('hide');
-  document.querySelectorAll('#main select,#main input,#srcT button,#sd .btn').forEach(e => e.disabled = true);
+  document.querySelectorAll('#main select,#main input,#srcT button,#sd .btn,#toD .btn').forEach(e => e.disabled = true);
   let done = 0, ok = 0, before = 0, after = 0, fail = 0, kept = 0;
   const savedAt = [];                    // where the results went: "Open the folder"
   $('open').classList.add('hide');
@@ -591,7 +608,7 @@ async function go(again) {
     $('barI').style.width = (100 * (done + part) / total) + '%';
     const last = [...now].pop();
     $('now').textContent = last ? last[0].name + ': ' + (last[1][0] === 'read' ? (last[0].file ? 'reading' : 'from the QuasiPC ' + Math.round(100 * (last[1][1] || 0)) + '%')
-      : last[1][0] === 'work' ? 'compressing on this device' : 'saving on the QuasiPC') + '…' : '';
+      : last[1][0] === 'work' ? 'compressing on this device' : toDev() ? 'saving on this device' : 'saving on the QuasiPC') + '…' : '';
     const el = performance.now() - t0, left = done ? el / done * (total - done) : 0;
     $('runT').textContent = stopNow ? 'Stopping after the pictures in progress…' : `${done} of ${total}` + (done && done < total ? ` · about ${sec(left)} left` : '');
     $('runS').textContent = before ? `${kb(before)} → ${kb(after)}: ${kb(before - after)} saved (${Math.round(100 * (before - after) / before)}%)` : '';
@@ -615,7 +632,7 @@ async function go(again) {
         const r = await one(it, st);
         if (r.skip) line(it.name, 'k', r.skip);
         else if (r.out.length > r.before * 0.95) {
-          if (S.src === 'dev') { r.out = null; savedAt.push(await save(it, r, st)); line(it.name, 'k', 'already small: saved as it was'); }
+          if (r.orig) { r.out = null; savedAt.push(await save(it, r, st)); line(it.name, 'k', 'already small: saved as it was'); }
           else line(it.name, 'k', 'already small: left as it is');
         } else {
           savedAt.push(await save(it, r, st));
@@ -640,11 +657,11 @@ async function go(again) {
   await Promise.all(Array.from({ length: Math.min(pool.n, todo.length) }, lane));
   while (!stopNow && k < todo.length) await lane(null, 0);   // put back at the end after the other lanes stopped
   running = false;
-  document.querySelectorAll('#main select,#main input,#srcT button,#sd .btn').forEach(e => e.disabled = false);
+  document.querySelectorAll('#main select,#main input,#srcT button,#sd .btn,#toD .btn').forEach(e => e.disabled = false);
   $('stop').disabled = true; $('stop').parentNode.classList.add('hide'); $('barI').style.width = '100%';
   if (failed.length) { $('again').textContent = `↻ Try the ${failed.length} that failed again`; $('again').classList.remove('hide'); }
   readyKey = ''; tell({ k: 'end', i: done, n: total, b: KB(before), a: KB(after), ok, f: fail });
-  const folder = common(savedAt.map(dirOf));
+  const folder = common(savedAt.filter(p => p).map(dirOf));
   if (folder) { $('open').onclick = () => qa.openFolder(folder); $('open').classList.remove('hide'); }
   win(ok, fail, before, after, `${ok} compressed, ${done - ok - fail} left as they were${fail ? ', ' + fail + ' failed' : ''} · ${sec(performance.now() - t0)}`, kept);
   if (ok) qa.post('/done', '', { n: ok, kb: Math.round((before - after) / 1024) }).then(totals).catch(() => {});
@@ -708,7 +725,7 @@ function confetti(box) {
 $('go').onclick = () => go();
 $('again').onclick = () => go(failed.map(it => (delete it.again, it)));
 $('stop').onclick = () => { stopNow = true; $('stop').disabled = true; };
-function totals(st) { if (st && st.files) $('tot').textContent = `So far: ${st.files} pictures compressed, ${kb(st.kb * 1024)} saved on the QuasiPC.`; }
+function totals(st) { if (st && st.files) $('tot').textContent = `So far: ${st.files} pictures compressed, ${kb(st.kb * 1024)} saved.`; }
 
 // ---------------------------------------------------------------- start
 function ready() { tell({ k: 'up' }); $('main').classList.remove('hide'); list(S.dir || '/'); count(); }   // the board: READY TO COMPRESS

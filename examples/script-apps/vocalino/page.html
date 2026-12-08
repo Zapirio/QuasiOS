@@ -1,0 +1,229 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>Vocalino</title>
+<link rel="stylesheet" href="/os/app.css?1"><style>
+body{margin:0;--acc:#8b5cf6}.wrap{padding-top:4px}*{box-sizing:border-box}
+.pl{background:var(--card);border-radius:16px;padding:14px;margin:8px 0;position:sticky;top:0;z-index:2;box-shadow:0 4px 14px #0006}
+.pl .row{display:flex;gap:12px;align-items:center}.pl .nm{font-weight:700;font-size:1.1em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pl small,.st small{color:var(--mut);display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.big{width:56px;height:56px;border-radius:50%;border:0;background:var(--acc);color:#fff;font-size:1.6em;cursor:pointer;flex:none}
+.ic{width:44px;height:44px;border-radius:10px;object-fit:cover;background:var(--line);flex:none;display:flex;align-items:center;justify-content:center;font-size:1.3em}
+.st{display:flex;gap:10px;align-items:center;padding:8px 4px;border-bottom:1px solid var(--line)}.st:last-child{border:0}.st>div{flex:1;min-width:0}
+.st.on .nm{color:var(--acc)}.nm{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ib{background:none;border:0;color:var(--fg);font-size:1.25em;cursor:pointer;padding:4px 6px;flex:none}.ib.y{color:#facc15}
+.ctl{display:flex;gap:10px;align-items:center;margin-top:10px;flex-wrap:wrap}.ctl input[type=range]{flex:1;min-width:120px}
+.srch{display:flex;gap:6px;flex-wrap:wrap}.srch input{flex:2 1 140px;min-width:0}.srch select{flex:1 1 120px;width:0;min-width:0}
+.st>.ic,.pl .row>.ic{flex:none}html,body{overflow-x:hidden}
+.hint{font-size:.8em;color:var(--mut);margin:10px 2px}
+.tabs{display:flex;gap:6px;margin:10px 0}.tabs button{flex:1;padding:9px 6px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--fg);cursor:pointer;font-size:.95em}
+.tabs button.on{background:var(--acc);border-color:var(--acc);color:#fff}.th{width:64px;height:36px;border-radius:6px;object-fit:cover;flex:none;background:var(--line)}
+.msg{background:var(--bg);border-radius:12px;padding:8px 12px;margin:6px 0;font-size:.95em}.msg.voc{border-left:3px solid var(--acc)}.msg small{display:block;color:var(--mut);font-size:.78em}
+.mic{font-size:1.15em;padding:12px 18px;border-radius:30px}.mic.rec{background:#ef4444;animation:pu 1s infinite}@keyframes pu{50%{opacity:.6}}
+.st2{padding:8px 12px;border-radius:10px;background:var(--bg);margin:8px 0;font-size:.9em}.st2.bad{border-left:3px solid #f59e0b}.st2.ok{border-left:3px solid #22c55e}
+details{margin:8px 0}summary{cursor:pointer;font-weight:600}code{background:var(--bg);padding:1px 5px;border-radius:5px;word-break:break-all}.hint li{margin:4px 0}
+.sm{width:40px;height:40px;border-radius:50%;border:1px solid var(--line);background:none;color:var(--fg);font-size:1.05em;cursor:pointer;flex:none}
+</style></head><body><div class="wrap">
+<div class="pl">
+ <div class="row"><div class="ic" id="pic">&#128251;</div><div style="flex:1;min-width:0"><div class="nm" id="pn">No radio yet</div><small id="pi">Search one below, or pick a favourite</small></div>
+  <button class="sm hide" id="pp" onclick="prev()" title="Previous">&#9198;</button><button class="big" id="pb" onclick="toggle()" title="Play / pause">&#9654;</button><button class="sm" id="pnx" onclick="next()" title="Next">&#9197;</button></div>
+ <div class="ctl"><span>&#128264;</span><input type="range" id="vol" min="0" max="100" value="80" oninput="setVol(this.value)" onchange="saveVol()">
+  <select id="slp" onchange="sleepSet()" style="width:auto"><option value="0">&#9201; No timer</option><option value="15">Stop in 15 min</option><option value="30">Stop in 30 min</option><option value="60">Stop in 1 hour</option><option value="90">Stop in 1 h 30</option></select></div>
+</div>
+<div class="tabs"><button id="tbR" class="on" onclick="tab('R')">&#128251; Radio</button><button id="tbY" onclick="tab('Y')">&#9654;&#65039; YouTube</button><button id="tbV" onclick="tab('V')">&#127897;&#65039; Voice</button><button onclick="toMusic()">&#127925; Music &#8599;</button></div>
+<div id="tY" class="hide">
+ <div class="card"><div class="srch"><input id="yu" placeholder="Paste a YouTube link: a video or a playlist" style="flex:3 1 200px"><input id="yn" placeholder="Name (optional)" style="flex:1 1 120px"><button class="btn pri" onclick="ytAdd()">Add</button></div>
+  <p class="hint" style="margin:8px 0 0">YouTube's own player opens above, with YouTube's ads (none with YouTube Premium, if this browser is logged in). A video ends: the next one of the list starts. A playlist plays all its videos. With the phone's screen off YouTube usually pauses: the radio doesn't.</p></div>
+ <div class="card" id="yl"></div>
+</div>
+<div id="tV" class="hide">
+ <div class="card">
+  <div class="row" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+   <button class="btn pri mic hide" id="vrec" onclick="recBtn()">&#127908; Talk</button>
+   <label class="btn pri mic" id="vcap">&#127908; Record<input type="file" accept="audio/*" capture style="display:none" onchange="fileIn(this)"></label>
+   <label class="btn mic" style="background:var(--line)">&#128193; Audio file<input type="file" accept="audio/*,video/*" style="display:none" onchange="fileIn(this)"></label>
+  </div>
+  <p class="mut hide" id="vbmic" style="margin:8px 0 0">&#127908; The QuasiPC's microphone is on: say "ok Vocalino" near it.</p>
+  <div class="srch" style="margin-top:10px"><input id="vtx" placeholder="...or write: accendi la radio, meteo, bitcoin, aiuto" style="flex:1 1 200px"><button class="btn pri" onclick="vsend()">Send</button></div>
+  <div class="mut" id="vst" style="font-size:.82em;margin-top:6px">The voice AI (Whisper) is downloaded the first time you speak: <span id="vmsz">~41 MB</span>, then it works on this device.</div>
+  <div id="vlg"></div>
+ </div>
+ <details class="card"><summary>&#10067; How to use the microphone</summary><div class="hint" style="font-size:.88em;color:var(--fg)">
+  <p style="margin:6px 0">Browsers give the microphone only to <b>https</b> pages, and the QuasiPC is http. So there are three ways:</p>
+  <ol style="padding-left:20px">
+   <li><b>&#127908; Record</b> (phone): it opens the phone's recorder. Speak, stop, confirm: Vocalino understands and does it. Then <b>&#128193; Audio file</b> takes a recording already made. <span id="vlive" class="hide">Here the microphone works directly: <b>Talk</b>, then <b>Stop</b>.</span></li>
+   <li><b>&#9992;&#65039; Telegram</b> (from anywhere): send a voice note or a text to your bot (set it below). This page must be open on a phone or PC at home: it is the one that listens and plays.</li>
+   <li><b>Direct microphone</b> (Chrome, Android or PC): open <code>chrome://flags/#unsafely-treat-insecure-origin-as-secure</code>, write there <code>http://quasipc.local</code> and the QuasiPC's address (e.g. <code>http://192.168.0.8</code>), Enabled, Relaunch. Then the <b>Talk</b> button appears here.</li>
+  </ol>
+  <p style="margin:6px 0">Speak simply, one thing at a time: "ok Vocalino, accendi la radio", "metti Virgin", "volume 40", "la prossima", "ferma", "metti la playlist", "che tempo fa", "dimmi il bitcoin", "titoli" (the symbols of BTC etc., or one by its name: "Apple"), "riepilogo" (time, weather, prices: what the dashboard shows), "che ore sono", "statistiche", "cerca Leonardo da Vinci", "chi è Rita Levi-Montalcini", "arrivederci" (closes Vocalino). With the chat on, anything else too: "raccontami una barzelletta". Also in English, if the language below is English.</p>
+  <p class="mut" style="margin:6px 0">Privacy: the audio never leaves this device (Telegram's voice notes pass through Telegram). The AI model comes from huggingface.co.</p>
+ </div></details>
+ <h3>&#9881;&#65039; Settings</h3><div class="card">
+  <div style="display:flex;gap:10px;flex-wrap:wrap"><div class="field" style="flex:1 1 140px">Language<select id="vlang" onchange="vset({lang:this.value})"><option value="it">Italiano</option><option value="en">English</option></select></div>
+   <div class="field" style="flex:1 1 180px">Voice AI<select id="vmod" onchange="vset({model:this.value})"><option value="tiny">Whisper tiny: fast (~41 MB)</option><option value="base">Whisper base: better (~77 MB)</option></select></div></div>
+  <label style="display:flex;gap:8px;align-items:center;margin:8px 0"><input type="checkbox" id="vsp" onchange="vset({speak:this.checked})" style="width:auto"> Answer aloud too (the radio goes quieter meanwhile)</label>
+  <div>Your place, for the weather: <b id="vpl">none</b></div><p class="hint" style="margin:2px 0">Empty: the place of the Weather app. The stocks are those of BTC etc.</p>
+  <div class="srch" style="margin-top:6px"><input id="vpq" placeholder="City (e.g. Cagliari)"><button class="btn" style="background:var(--line)" onclick="placeFind()">Find</button></div><div id="vpr"></div>
+ </div>
+ <h3>&#129504; Chat</h3><div class="card">
+  <p class="hint" style="margin:0 0 8px">What is not a command ("raccontami una barzelletta", "cosa cucino stasera?") goes to a chat. Searches ("cerca...", "chi è...") use Wikipedia, free.</p>
+  <div class="seg" style="display:flex;flex-direction:column;gap:8px">
+   <label style="display:flex;gap:8px;align-items:flex-start"><input type="radio" name="chat" value="off" onchange="chatSet({chat:'off'})" style="width:auto;margin-top:4px"><span><b>Off</b>: Vocalino answers only its commands</span></label>
+   <label style="display:flex;gap:8px;align-items:flex-start"><input type="radio" name="chat" value="local" onchange="chatSet({chat:'local'})" style="width:auto;margin-top:4px"><span><b>Small AI on this device</b> (experimental): free and private, but ~500 MB to download the first time, 10-30 s per answer on a PC (slower on a phone), and a bit silly. Better on a computer.</span></label>
+   <label style="display:flex;gap:8px;align-items:flex-start"><input type="radio" name="chat" value="claude" onchange="chatSet({chat:'claude'})" style="width:auto;margin-top:4px"><span><b>Claude</b> (Anthropic): smart and quick, with your own API key (paid per use: a short answer costs a fraction of a cent). What you say goes to Anthropic.</span></label>
+  </div>
+  <div id="aic" class="hide" style="margin-top:10px">
+   <div class="mut" id="ais" style="font-size:.88em;margin-bottom:6px"></div>
+   <p class="mut hide" id="aino" style="margin:4px 0">Only the QuasiPC's owner can set the key.</p>
+   <div class="srch"><input id="aik" placeholder="API key (sk-ant-...)" autocomplete="off" style="flex:3 1 200px"><button class="btn pri" onclick="aiSave()">Save</button><button class="btn" style="background:var(--line)" onclick="aiTest()">Try</button></div>
+   <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:8px"><div class="field" style="flex:1 1 200px">Model<select id="vcm" onchange="chatSet({cmodel:this.value})"><option value="claude-opus-5-5">Claude Opus 5.5: the best</option><option value="claude-sonnet-5-5">Claude Sonnet 5.5: quicker, cheaper</option><option value="claude-haiku-5-5">Claude Haiku 5.5: quickest, cheapest</option></select></div></div>
+   <label style="display:flex;gap:8px;align-items:center;margin:8px 0"><input type="checkbox" id="vweb" onchange="chatSet({web:this.checked})" style="width:auto"> Claude may search the web for news and fresh facts (each search costs extra)</label>
+   <details><summary>How to get the key</summary><ol class="hint" style="padding-left:20px;color:var(--fg)">
+    <li>Open <b>platform.claude.com</b> (the Claude Console: an account of its own, not claude.ai) and add a little credit in Billing.</li>
+    <li>In <b>API keys</b> make a key, copy it and paste it above. It stays on the QuasiPC; only its owner's page gets it.</li>
+    <li>Set a monthly spend limit in the Console, to be safe.</li>
+   </ol></details>
+  </div>
+ </div>
+ <h3>&#129668; Your commands</h3><div class="card">
+  <div id="vcl"></div>
+  <div class="srch" style="margin-top:8px"><input id="vcw" placeholder='When I say (e.g. "protocollo colazione")' style="flex:1 1 100%">
+   <input id="vcs" placeholder='Vocalino answers (e.g. "Buongiorno!")' style="flex:1 1 180px"><input id="vcr" placeholder='and does (e.g. "radio; meteo; bitcoin")' style="flex:1 1 180px"><button class="btn pri" onclick="cmdAdd()">Add</button></div>
+  <p class="hint" style="margin:6px 0 0">"Does" is a list of commands separated by ; (the same you say). Up to 20.</p>
+ </div>
+ <h3>&#9992;&#65039; Telegram</h3><div class="card">
+  <p class="mut hide" id="tgno" style="margin:4px">Only the QuasiPC's owner sets Telegram.</p>
+  <div id="tgc" class="hide">
+   <div id="tgs" class="st2 bad">Off</div>
+   <div class="srch"><input id="tgk" placeholder="The bot's key (123456:ABC...)" autocomplete="off" style="flex:3 1 200px"><button class="btn pri" onclick="tgSave()">Save</button></div>
+   <label style="display:flex;gap:8px;align-items:center;margin:8px 0"><input type="checkbox" id="tgon" onchange="tgOn(this.checked)" style="width:auto"> On (while this page is open)</label>
+   <div id="tgch"></div><button class="btn" style="background:var(--line);margin-top:6px" onclick="tgPair()">Pair a chat</button><div id="tgp" style="margin-top:8px"></div>
+   <details><summary>How to make the bot (2 minutes)</summary><ol class="hint" style="padding-left:20px;color:var(--fg)">
+    <li>In Telegram open <b>@BotFather</b>, send <code>/newbot</code>, choose a name and a username ending in "bot".</li>
+    <li>BotFather gives a key like <code>123456:ABC-DEF...</code>: paste it above, Save. It stays on the QuasiPC (only the owner sees it).</li>
+    <li>Press <b>Pair a chat</b>, open your bot in Telegram and send it the number shown. Only paired chats are listened to (up to 5): the others get no answer.</li>
+    <li>Keep Vocalino open on a phone or PC at home (also with the screen off, if the browser keeps it running): it answers your voice notes and texts, and the radio plays there.</li>
+   </ol></details>
+  </div>
+ </div>
+</div>
+<div id="tR">
+<h3>&#11088; Favourites</h3><div class="card" id="fv"></div>
+<h3>&#128269; Find a radio</h3><div class="card">
+ <div class="srch"><input id="q" placeholder="Name (e.g. Rai, Virgin, jazz...)"><select id="cc"><option value="">All countries</option></select>
+  <input id="tag" placeholder="Genre (rock, news...)" style="flex:1 1 160px"><button class="btn pri" onclick="search(0)">Search</button></div>
+ <div id="rs" style="margin-top:8px"></div>
+</div>
+<p class="hint">It plays on this device: on its speaker, headphones or Bluetooth speakers. Keep this page open (the screen of the phone may turn off). On the QuasiPC's screen you see what plays; its button: short = play / pause, long = the next favourite.<br>Radios from <a href="https://www.radio-browser.info/" target="_blank" rel="noopener">radio-browser.info</a>, a free list made by its users.</p>
+</div>
+</div>
+<script src="/app/qa.js"></script><script>
+const $=id=>document.getElementById(id),esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'})[c]);
+let S={fav:[],def:'',vol:80,yt:[]},SEQ=-1,FAVJ='',YTJ='',SRC='radio',YI=null,YS={st:-1},MORE=false,CUR=null,ST='off',RES=[],API='',PAGE=0,SLEEP=0,volT=0;
+const A=new Audio();A.preload='none';
+const HLS=!!A.canPlayType('application/vnd.apple.mpegurl');
+const FLAG=cc=>cc&&cc.length==2?String.fromCodePoint(...[...cc.toUpperCase()].map(c=>127397+c.charCodeAt(0))):'';
+const info=s=>[FLAG(s.cc)+' '+(s.cc||''),s.codec,s.kbps?s.kbps+' kbps':'',s.tags].filter(x=>x&&x.trim()).join(' · ');
+// ---- the radio-browser.info servers: one of them, picked at random
+async function api(path){if(!API){try{const l=await(await fetch('https://all.api.radio-browser.info/json/servers')).json();const h=[...new Set(l.map(x=>x.name))];API='https://'+h[Math.random()*h.length|0]}catch(e){API='https://de1.api.radio-browser.info'}}
+ const r=await fetch(API+path);if(!r.ok)throw new Error('radio-browser answered '+r.status);return r.json()}
+const mine=x=>({id:x.stationuuid,name:(x.name||'').trim(),url:x.url_resolved||x.url,icon:x.favicon||'',cc:x.countrycode||'',tags:(x.tags||'').split(',').slice(0,3).join(', '),codec:x.codec||'',kbps:x.bitrate||0,hls:!!x.hls});
+// ---- playing
+const ytName=x=>x?(x.name||(x.list&&!x.v?'YouTube playlist':'YouTube video')):'';
+const thumb=x=>x&&x.v?'https://i.ytimg.com/vi/'+x.v+'/mqdefault.jpg':'';
+function show(){if(SRC=='yt')return showYt();const s=CUR;$('pp').classList.add('hide');$('pn').textContent=s?s.name:'No radio yet';
+ $('pi').textContent=s?({load:'Tuning...',err:'This radio doesn\'t answer now: try another',pause:'Paused'}[ST]||info(s)):'Search one below, or pick a favourite';
+ $('pic').innerHTML=s&&s.icon?`<img class="ic" src="${esc(s.icon)}" onerror="this.parentNode.innerHTML='&#128251;'">`:'&#128251;';
+ $('pb').innerHTML=ST=='play'||ST=='load'?'&#10074;&#10074;':'&#9654;';
+ document.querySelectorAll('.st').forEach(e=>e.classList.toggle('on',!!CUR&&e.dataset.id==CUR.id));
+ qa.post('/now',{st:CUR?ST:'off',name:CUR?CUR.name:'',info:CUR?[s.cc,s.codec,s.kbps?s.kbps+' KBPS':''].filter(Boolean).join(' '):''}).catch(()=>{})}
+function setState(s){ST=s;show()}
+function showYt(){const x=YI,st=YS.st,on=st==1||st==3;$('pp').classList.remove('hide');
+ $('pn').textContent=YS.title||ytName(x);$('pi').textContent=st==2?'Paused':st==3?'Loading...':st==0?'Ended':st==-1?'Starting YouTube...':(YS.author||'YouTube')+(YS.d?' \u00b7 '+tm(YS.t)+' / '+tm(YS.d):'');
+ const th=YS.v?'https://i.ytimg.com/vi/'+YS.v+'/mqdefault.jpg':thumb(x);$('pic').innerHTML=th?`<img class="ic" src="${th}" onerror="this.parentNode.innerHTML='&#9654;'">`:'&#9654;';
+ $('pb').innerHTML=on?'&#10074;&#10074;':'&#9654;';markYt();
+ qa.post('/now',{src:'yt',st:on?(st==1?'play':'load'):st==2?'pause':'off',name:YS.title||ytName(x),info:'YOUTUBE'+(YS.author?' '+YS.author:'')}).catch(()=>{})}
+const tm=n=>(n/60|0)+':'+String(n%60|0).padStart(2,'0');
+function play(s){if(!s)return;if(s.hls&&!HLS){qa.toast('This radio uses HLS, which this browser can\'t play: try another',1);return}
+ if(SRC=='yt'){qa.yt('stop');SRC='radio'}CUR=s;setState('load');A.src=s.url;A.volume=$('vol').value/100;A.play().catch(e=>{if(e.name=='NotAllowedError')setState('pause');else setState('err')});
+ if(s.id&&!/^x/.test(s.id))api('/json/url/'+encodeURIComponent(s.id)).catch(()=>{});   // counts the click (radio-browser's request)
+ if('mediaSession' in navigator)try{navigator.mediaSession.metadata=new MediaMetadata({title:s.name,artist:'Vocalino radio',artwork:s.icon?[{src:s.icon}]:[]})}catch(e){}}
+function toggle(){if(SRC=='yt'){if(YS.st==1||YS.st==3)qa.yt('pause');else if(YS.st==-1)playYt(YI);else qa.yt('play');return}
+ if(!CUR){const d=S.fav.find(f=>f.id==S.def)||S.fav[0];if(d)play(d);else qa.toast('Search a radio first',1);return}
+ if(ST=='play'||ST=='load'){A.pause();A.removeAttribute('src');A.load();setState('pause')}else play(CUR)}
+function next(){if(SRC=='yt'){if(YI&&YI.list)qa.yt('next');else ytStep(1);return}
+ if(!S.fav.length)return;const i=CUR?S.fav.findIndex(f=>f.id==CUR.id):-1;play(S.fav[(i+1)%S.fav.length])}
+function prev(){if(SRC!='yt')return;if(YI&&YI.list)qa.yt('prev');else ytStep(-1)}
+A.addEventListener('playing',()=>setState('play'));
+A.addEventListener('waiting',()=>{if(ST=='play')setState('load')});
+A.addEventListener('error',()=>{if(A.getAttribute('src'))setState('err')});
+if('mediaSession' in navigator)try{navigator.mediaSession.setActionHandler('play',toggle);navigator.mediaSession.setActionHandler('pause',toggle);navigator.mediaSession.setActionHandler('nexttrack',next)}catch(e){}
+function setVol(v){A.volume=v/100;if(SRC=='yt')qa.yt('vol',{v:+v})}
+function saveVol(){clearTimeout(volT);volT=setTimeout(()=>qa.post('/vol',{v:+$('vol').value}).catch(()=>{}),500)}
+function sleepSet(){clearTimeout(SLEEP);const m=+$('slp').value;if(m)SLEEP=setTimeout(()=>{if(SRC=='yt')qa.yt('pause');else if(ST=='play'||ST=='load')toggle();$('slp').value='0';qa.toast('Timer: radio stopped')},m*60000)}
+// ---- YouTube
+function parseYt(u){u=u.trim();let v='',l='';
+ try{const x=new URL(/^https?:/i.test(u)?u:'https://'+u),h=x.hostname.replace(/^(www|m|music)\./,'');
+  if(h=='youtu.be')v=x.pathname.slice(1,12);
+  else if(/(^|\.)youtube(-nocookie)?\.com$/.test(h)){v=x.searchParams.get('v')||'';const m=x.pathname.match(/^\/(shorts|embed|live)\/([\w-]{11})/);if(m)v=m[2];l=x.searchParams.get('list')||''}}catch(e){}
+ if(!v&&/^[\w-]{11}$/.test(u))v=u;if(!/^[\w-]{11}$/.test(v))v='';if(!/^[\w-]{10,64}$/.test(l))l='';
+ if(l)v='';   // a link with a list: the whole playlist
+ return{v,l}}
+async function ytAdd(){const p=parseYt($('yu').value);if(!p.v&&!p.l)return qa.toast('That is not a YouTube video or playlist link',1);
+ try{await qa.post('/ytadd',{v:p.v,list:p.l,name:$('yn').value.trim()});$('yu').value='';$('yn').value='';await load();qa.toast('Added')}catch(e){qa.toast(e.message,1)}}
+function playYt(x){if(!x)return;if(SRC=='radio'&&(ST=='play'||ST=='load')){A.pause();A.removeAttribute('src');A.load();ST='pause'}
+ SRC='yt';YI=x;YS={st:-1};qa.yt('load',{v:x.v,list:x.list});show();
+ if('mediaSession' in navigator)try{navigator.mediaSession.metadata=new MediaMetadata({title:ytName(x),artist:'Vocalino \u00b7 YouTube'})}catch(e){}}
+function ytStep(by){const l=S.yt;if(!l.length)return;const i=YI?l.findIndex(x=>x.id==YI.id):-1;playYt(l[(i+by+l.length)%l.length])}
+qa.onyt=s=>{const was=YS.st;YS=s||{st:-1};if(SRC!='yt')return;
+ if(YI&&!YI.name&&YS.title&&!YI.list){YI.name=YS.title;qa.post('/ytname',{id:YI.id,name:YS.title}).catch(()=>{})}
+ if(YS.st==0&&was!=0&&YI&&!YI.list&&S.yt.length>1)ytStep(1);   // a video ended: the next one
+ if(YS.st==-1&&was!=-1&&was!==undefined){}                    // closed with its X: stays the source, play starts it again
+ show()};
+function drawYt(){const l=S.yt;
+ $('yl').innerHTML=l.length?l.map((x,i)=>`<div class="st yt" data-y="${x.id}">${x.v?`<img class="th" src="${thumb(x)}" loading="lazy">`:'<div class="th" style="display:flex;align-items:center;justify-content:center">&#9776;</div>'}
+  <div onclick="playYt(S.yt[${i}])" style="cursor:pointer"><div class="nm">${esc(ytName(x))}</div><small>${x.list?'Playlist':'Video'}</small></div>
+  <button class="ib" onclick="playYt(S.yt[${i}])" title="Play">&#9654;</button><button class="ib" title="Up" onclick="ytMv(${x.id},-1)">&#8593;</button><button class="ib" title="Remove" onclick="ytDel(${x.id})">&#10005;</button></div>`).join('')
+  :'<p class="mut" style="margin:4px">Nothing yet: paste the link of a video or of a playlist above (from the YouTube app: Share &gt; Copy link).</p>';markYt()}
+function markYt(){document.querySelectorAll('.st.yt').forEach(e=>e.classList.toggle('on',SRC=='yt'&&!!YI&&e.dataset.y==YI.id))}
+async function ytDel(id){try{await qa.post('/ytdel',{id});load()}catch(e){qa.toast(e.message,1)}}
+async function ytMv(id,by){try{await qa.post('/ytmove',{id,by});load()}catch(e){qa.toast(e.message,1)}}
+function tab(t){for(const x of 'RYV'){$('t'+x).classList.toggle('hide',t!=x);$('tb'+x).classList.toggle('on',t==x)}}
+function toMusic(){if(confirm('Open Music (the songs of the SD)? Vocalino closes: the radio stops.'))qa.openPage('/music')}
+// ---- favourites
+function drawFav(){const f=S.fav;
+ $('fv').innerHTML=f.length?f.map((s,i)=>`<div class="st" data-id="${esc(s.id)}"><div class="ic">${s.icon?`<img class="ic" src="${esc(s.icon)}" onerror="this.parentNode.innerHTML='&#128251;'">`:'&#128251;'}</div>
+  <div onclick="play(S.fav[${i}])" style="cursor:pointer"><div class="nm">${esc(s.name)}</div><small>${esc(info(s))}</small></div>
+  <button class="ib${s.id==S.def?' y':''}" title="Ready when the app opens" onclick="setDef(${i})">${s.id==S.def?'&#9733;':'&#9734;'}</button>
+  <button class="ib" title="Up" onclick="mv(${i},-1)">&#8593;</button><button class="ib" title="Remove" onclick="unfav(${i})">&#10005;</button></div>`).join('')
+  :'<p class="mut" style="margin:4px">None yet: add them with &#9825; from the search. The one with &#9733; is ready when Vocalino opens.</p>';
+ if(CUR)document.querySelectorAll('.st').forEach(e=>e.classList.toggle('on',e.dataset.id==CUR.id));if(RES.length)drawRes()}
+async function fav(i){const s=RES[i];try{await qa.post('/fav',{station:s});await load();qa.toast('Added to the favourites')}catch(e){qa.toast(e.message,1)}}
+async function unfav(i){try{await qa.post('/fav',{id:S.fav[i].id,del:true});load()}catch(e){qa.toast(e.message,1)}}
+async function setDef(i){try{await qa.post('/def',{id:S.fav[i].id});load()}catch(e){qa.toast(e.message,1)}}
+async function mv(i,by){try{await qa.post('/move',{id:S.fav[i].id,by});load()}catch(e){qa.toast(e.message,1)}}
+// ---- search
+async function search(p){PAGE=p;const q=$('q').value.trim(),cc=$('cc').value,tag=$('tag').value.trim();
+ if(!p)$('rs').innerHTML='<p class="mut">Searching...</p>';
+ let u='/json/stations/search?hidebroken=true&order=clickcount&reverse=true&limit=30&offset='+p*30;
+ if(q)u+='&name='+encodeURIComponent(q);if(cc)u+='&countrycode='+cc;if(tag)u+='&tag='+encodeURIComponent(tag.toLowerCase());
+ try{const l=(await api(u)).map(mine).filter(s=>s.url&&(HLS||!s.hls));RES=p?RES.concat(l):l;MORE=l.length==30;drawRes();if(!RES.length)$('rs').innerHTML='<p class="mut">Nothing found: try another name, country or genre.</p>'}
+ catch(e){$('rs').innerHTML='<p class="mut">The list of the radios can\'t be reached: this device needs internet ('+esc(e.message)+').</p>'}}
+function drawRes(){ const ids=new Set(S.fav.map(f=>f.id));
+ $('rs').innerHTML=RES.map((s,i)=>`<div class="st" data-id="${esc(s.id)}"><div class="ic">${s.icon?`<img class="ic" src="${esc(s.icon)}" loading="lazy" onerror="this.parentNode.innerHTML='&#128251;'">`:'&#128251;'}</div>
+  <div onclick="play(RES[${i}])" style="cursor:pointer"><div class="nm">${esc(s.name)}</div><small>${esc(info(s))}</small></div>
+  <button class="ib" onclick="play(RES[${i}])" title="Play">&#9654;</button>${ids.has(s.id)?'<button class="ib y" title="In the favourites">&#9829;</button>':`<button class="ib" onclick="fav(${i})" title="Add to the favourites">&#9825;</button>`}</div>`).join('')
+  +(MORE?'<button class="btn" style="margin-top:8px" onclick="search(PAGE+1)">More</button>':'');
+ if(CUR)document.querySelectorAll('.st').forEach(e=>e.classList.toggle('on',e.dataset.id==CUR.id))}
+async function countries(){try{const l=await api('/json/countries?order=stationcount&reverse=true&hidebroken=true');
+ const mineCC=((navigator.language||'').split('-')[1]||'').toUpperCase();
+ $('cc').innerHTML='<option value="">All countries</option>'+l.filter(c=>c.iso_3166_1&&c.stationcount>=5).sort((a,b)=>a.name.localeCompare(b.name)).map(c=>`<option value="${esc(c.iso_3166_1)}">${FLAG(c.iso_3166_1)} ${esc(c.name)} (${c.stationcount})</option>`).join('');
+ if(mineCC&&[...$('cc').options].some(o=>o.value==mineCC))$('cc').value=mineCC}catch(e){}}
+// ---- the board: favourites, and its button
+async function load(){try{S=await qa.get('/state');
+  if(SEQ<0){SEQ=S.seq;$('vol').value=S.vol;A.volume=S.vol/100;if(!CUR){CUR=S.fav.find(f=>f.id==S.def)||null;show()}}
+  else if(S.seq!=SEQ){SEQ=S.seq;if(S.cmd=='next')next();else toggle()}
+  const j=JSON.stringify([S.fav,S.def]);if(j!=FAVJ){FAVJ=j;drawFav()}
+  const k=JSON.stringify(S.yt||[]);if(k!=YTJ){YTJ=k;S.yt=S.yt||[];drawYt()}}catch(e){}}
+setInterval(load,1500);
+$('q').addEventListener('keydown',e=>{if(e.key=='Enter')search(0)});$('yu').addEventListener('keydown',e=>{if(e.key=='Enter')ytAdd()});$('tag').addEventListener('keydown',e=>{if(e.key=='Enter')search(0)});
+load().then(()=>{show()});countries().then(()=>search(0));
+</script><script src="f/voice.js"></script><script src="f/chat.js"></script></body></html>

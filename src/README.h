@@ -163,6 +163,9 @@
     lan.h              the "lan" permission of script apps: Wake-on-LAN, is a device
                        on (ping / TCP), the MAC from the IP (ARP). Wake PC is a script
                        app: examples/script-apps/wake-pc
+    nasdata.h          the "nas" permission of script apps: the place of Weather, the
+                       symbols of BTC etc. (from their settings), prices from Yahoo
+                       Finance asked by the board (netgate). Used by Vocalino
     (Wake PC, Text to screen and Dino Dash are script apps on the microSD, not in the
      firmware: examples/script-apps/wake-pc, text-to-screen, dino-dash; install them
      with the App Installer or tools/app_install.py)
@@ -173,6 +176,18 @@
     market.h           BTC etc., inside the NAS: prices and candles from Yahoo Finance (one
                        HTTPS call at a time, in a task), on the screen (dashboard page 10,
                        or always), alerts on Telegram (+ market_html.h)
+    weather.h          Weather, inside the NAS: now and the next 3 days from Open-Meteo,
+                       on the screen (dashboard page 11, or always); on the hotspot a
+                       phone with the NAS open gives it (+ weather_html.h)
+    traffic.h          Traffic, inside the NAS: trip times with the traffic from TomTom
+                       (the user's key), up to 2 routes, only in the hours chosen; on the
+                       screen (dashboard page 12, or always) (+ traffic_html.h)
+    notify.h           Notifications, inside the NAS: of phones (a secret link each: /n/<key>),
+                       computers and paired boards (/dev/notify), a card on the screen,
+                       the last 12 on /notify for the master (+ notify_html.h)
+    netgate.h          one HTTPS call at a time in all of QuasiOS (BTC etc., Weather,
+                       Traffic, Q Automate, the update), only with memory to spare; the
+                       small GETs in a task (Job) for Weather and Traffic
     fwupdate.h         Firmware Update, inside the NAS (master): a new QuasiOS from the
                        browser, checked, installed through the loader (+ update_html.h;
                        the how is in runtime.h)

@@ -220,7 +220,8 @@ code{color:var(--acc);word-break:break-all;font-size:.9em}
 <label class="field">Wi-Fi password<input id="wpw" type="password" autocomplete="off"></label></div>
 <h3>Board hotspot</h3><div class="two"><label class="field">Name<input id="apn" maxlength="31"></label>
 <label class="field">New password<input id="appw" type="password" placeholder="unchanged" autocomplete="new-password"></label></div>
-<label class="field">Address<div style="display:flex;align-items:center;gap:6px"><span class="mut">http://</span><input id="hn" maxlength="31" placeholder="quasipc"><span class="mut">.local</span></div></label>
+<h3>Address</h3><div class="sub">The name you open the board with, on its hotspot and on your home Wi-Fi: letters, digits and -.</div>
+<label class="field">Name<div style="display:flex;align-items:center;gap:6px"><span class="mut">http://</span><input id="hn" maxlength="31" placeholder="quasipc"><span class="mut">.local</span></div></label>
 <div class="btns"><button class="btn pri" onclick="saveNet()">Save and reboot</button></div></div>
 
 <div data-p="acc"><h3>Master</h3><div class="sub">Sees and edits everything and manages the settings. Until it exists, anyone connected has full access.</div>
@@ -719,13 +720,40 @@ async function zipDl(d,names){if(!names.length)return;const b=new URLSearchParam
  toast(`ZIP: ${j.files} item${j.files>1?'s':''}, ${fmt(j.bytes)}. It is made while it downloads`+(min>1?` (about ${min} min)`:'')+'.')}
 function zipHere(){if(D=='/')zipDl('/',FILES.map(f=>f.n));else zipDl(D.replace(/\/[^/]+$/,'')||'/',[D.split('/').pop()])}
 async function mkdir(){const n=await ask('New folder','','Create',0,'');if(!n)return;await post(`/api/mkdir?s=${S}&p=${enc(pathOf(n))}`);load()}
-function uploadBlob(f,i,n){return new Promise(res=>{const x=new XMLHttpRequest(),fd=new FormData();fd.append('f',f,f.name);
- const t=$('toast');toast(`Uploading ${n>1?`(${i+1}/${n}) `:''}${f.name}`,0,1);t.insertAdjacentHTML('beforeend','<progress max="100" value="0"></progress>');
- x.upload.onprogress=e=>{const pr=t.querySelector('progress');if(pr)pr.value=e.loaded/e.total*100};
- x.onload=()=>{toast(x.responseText,x.status!=200);res(x.status==200)};x.onerror=()=>{toast('Upload failed: '+f.name,1);res(false)};
- x.open('POST',`/api/upload?s=${S}&d=${enc(D)}`);x.send(fd)})}
-async function upload(files){files=[...files];let ok=0;for(let i=0;i<files.length;i++)ok+=await uploadBlob(files[i],i,files.length);
- if(files.length>1)toast(`${ok} of ${files.length} files uploaded`,ok<files.length);$('up').value='';load()}
+// ---------- upload: one queue, one file at a time (the board takes one request at a time) ----------
+// Each file keeps the folder it was chosen for. A broken connection or a board that stops
+// answering (nothing sent for 30 s) is tried again twice; what still fails is listed at the end
+// with "Try again". The screen is kept on while uploading (a phone asleep drops the upload).
+let UPQ=[],UPF=[],upRun=false,upLock=null;
+function uploadBlob(it,i,n){return new Promise(res=>{const f=it.f,x=new XMLHttpRequest(),fd=new FormData();fd.append('f',f,f.name);
+ const t=$('toast');toast(`Uploading ${n>1?`(${i}/${n}) `:''}${f.name}${it.try?' (again)':''}`,0,1);t.insertAdjacentHTML('beforeend','<progress max="100" value="0"></progress>');
+ let last=Date.now();const wd=setInterval(()=>{if(Date.now()-last>30000)x.abort()},2000);
+ const end=(ok,msg,again)=>{clearInterval(wd);res({ok,msg,again})};
+ x.upload.onprogress=e=>{last=Date.now();const pr=t.querySelector('progress');if(pr)pr.value=e.loaded/e.total*100};
+ x.onload=()=>end(x.status==200,x.responseText.replace(/^Error: /,''),x.status>=500&&x.status!=507&&!/full/.test(x.responseText));
+ x.onerror=()=>end(false,'the connection broke off',true);
+ x.onabort=()=>end(false,'the board stopped answering',true);
+ x.open('POST',`/api/upload?s=${it.s}&d=${enc(it.d)}`);x.send(fd)})}
+function upload(files){files=[...files];$('up').value='';if(!files.length)return;
+ UPQ.push(...files.map(f=>({f,s:S,d:D,try:0})));if(!upRun)upGo()}
+async function upKeepOn(){if(upRun&&!upLock&&navigator.wakeLock&&document.visibilityState=='visible')try{upLock=await navigator.wakeLock.request('screen');upLock.onrelease=()=>{upLock=null}}catch(e){}}
+async function upGo(){upRun=true;upKeepOn();
+ const fails=[];let ok=0,k=0,msg='';
+ while(UPQ.length){const it=UPQ.shift();k++;
+  let r;
+  for(;;){r=await uploadBlob(it,k,k+UPQ.length);if(r.ok||!r.again||it.try>=2)break;
+   it.try++;toast(`${it.f.name}: ${r.msg}. Trying again...`,1,1);await new Promise(z=>setTimeout(z,it.try*3000))}
+  if(r.ok){ok++;msg=r.msg}else fails.push({...it,msg:r.msg})}
+ upRun=false;try{upLock&&upLock.release()}catch(e){}upLock=null;
+ load();
+ if(fails.length)upFailed(fails,ok);else toast(k>1?`${ok} files uploaded`:msg)}
+function upFailed(f,ok){UPF=f;toast('');
+ openSheet(`<h2>&#9888; ${f.length} file${f.length>1?'s':''} not uploaded<button class="x" onclick="closeSheet()"></button></h2><div class="sub">${ok?ok+' uploaded, these not. ':''}A weak Wi-Fi or a phone that went to sleep can break an upload: they can be sent again.</div>`+
+  f.map(x=>`<div class="trow"><span class="ic">&#9888;</span><div class="tn"><b>${esc(x.f.name)}</b><small>${fmt(x.f.size)} &middot; ${esc(x.msg)}</small></div></div>`).join('')+
+  `<div class="btns"><button class="btn pri" onclick="upRetry()">Try again</button></div>`)}
+function upRetry(){closeSheet();UPQ.push(...UPF.map(x=>({f:x.f,s:x.s,d:x.d,try:0})));UPF=[];if(!upRun)upGo()}
+document.addEventListener('visibilitychange',upKeepOn);
+addEventListener('beforeunload',e=>{if(upRun){e.preventDefault();e.returnValue=''}});
 // drag and drop files onto the page (computer)
 document.addEventListener('dragover',e=>{if(W){e.preventDefault();$('app').classList.add('drop')}});
 document.addEventListener('dragleave',e=>{if(!e.relatedTarget)$('app').classList.remove('drop')});
@@ -813,8 +841,14 @@ function openSet(tab){openTpl('tplSet');stab(tab||'net');users();sysInfo();if(ta
 const ST=['Hotspot is on','Joining the home network...','Connected to the home network','Home network not found: backup hotspot is on'];
 function scrMode(v){if(!confirm('The board will reboot to apply this. Continue?')){$('scrm').value=ME.scr;return}post('/api/scrmode?v='+v)}
 function nmv(){const c=document.querySelector('input[name=nm]:checked');$('nmsta').classList.toggle('hide',!c||c.value!='1')}
+// Weather and Traffic: when the board can't ask by itself (its own hotspot), this page asks Open-Meteo
+// (and TomTom, only for the master: the call holds the key) with this device's internet and gives the
+// answer to the board (weather.h, traffic.h). Every 5 minutes while open.
+let WXT=0;async function wxFeed(){try{const w=await(await fetch('/api/wx/need')).json();if(w.url){const r=await fetch(w.url);if(r.ok)await fetch('/api/wx/feed',{method:'POST',body:await r.text()})}}catch(e){}
+ if(ME&&ME.admin)try{const w=await(await fetch('/api/trf/need')).json();if(w.url){const r=await fetch(w.url);if(r.ok)await fetch('/api/trf/feed?i='+w.i,{method:'POST',body:await r.text()})}}catch(e){}}
 async function me(){
  ME=await(await fetch('/api/me')).json();
+ if(!WXT){WXT=setInterval(wxFeed,300000);setTimeout(wxFeed,3000)}
  $('t0').textContent='microSD'+(ME.sdname?': '+ME.sdname:'');
  $('userbtn').innerHTML=!ME.master?'&#128100;':ME.logged?'&#128100;<span class="un"> '+esc(ME.u)+'</span>':'&#128100;<span class="un"> Log in</span>';
  $('userbtn').title=ME.logged?'Logged in as '+ME.u:'Log in';
@@ -907,14 +941,18 @@ const SPACE={id:'space',feat:'space',name:'Space',icon:'&#128202;',desc:'What fi
 const DEVSRV={id:'devsrv',name:'ESP Server',icon:'&#127760;',desc:'Other ESP32 boards (sensors, gadgets, DogC) keep their logs, files and state here, over Wi-Fi or wirelessly with ESP-NOW. Off until you turn it on.',color:'#33d6ff',cat:'Connections',server:1};
 const RSTAT={id:'rstat',feat:'rstat',name:'Remote Stats',icon:'&#128223;',desc:'The board\'s screen shows the CPU, RAM, GPU, battery and disks of another device instead of its own: a computer (a small script), an ESP32 board paired with the ESP Server, DogC, or a phone with the page open. Drawn upside down so it isn\'t taken for QuasiPC; when the device stops sending, the screen goes back to QuasiPC by itself.',color:'#4ade80',cat:'Connections',link:'/rstat'};
 const MKT={id:'btc',feat:'btc',name:'BTC etc.',icon:'&#8383;',desc:'The price and the candles of Bitcoin on the board\'s screen, and of what else you want to follow (up to 8): crypto, stocks, ETFs, indices, currencies, gold and oil. Among the screen\'s pages, or always on it. Alerts on Telegram when a price goes above or below a limit, or moves too much. Needs the board on a Wi-Fi with internet.',color:'#f7931a',cat:'Office',link:'/btc'};
+const WX={id:'weather',feat:'weather',name:'Weather',icon:'&#9925;',desc:'The weather now and the next 3 days for your town on the board\'s screen: among the screen\'s pages, or always on it. From Open-Meteo, free, no account. On the home Wi-Fi the board asks by itself; on its own hotspot a phone with the NAS open (and mobile data) gives it.',color:'#38bdf8',cat:'Office',link:'/weather'};
+const TRF={id:'traffic',feat:'traffic',name:'Traffic',icon:'&#128678;',desc:'How long your trip takes now with the traffic (e.g. Home > Work, up to 2 routes) on the board\'s screen, only in the days and hours you choose. From TomTom, with your free key.',color:'#f59e0b',cat:'Office',link:'/traffic'};
+const NTF={id:'notify',feat:'notify',name:'Notifications',icon:'&#128276;',desc:'The notifications of your phones, computers and boards on the board\'s screen, and the last ones here. Android: with MacroDroid or Tasker; computers and scripts: a link; paired boards: their key. Only the master sees them.',color:'#a855f7',cat:'Office',link:'/notify'};
 const TERM={id:'term',name:'Terminal',icon:'&gt;_',desc:'The command line of QuasiOS: files on the microSD and the internal memory (ls, cd, cat, cp, mv, rm...), memory, Wi-Fi, apps, devices. Only for the master.',color:'#00ff41',cat:'Tools',link:'/term'};
+const SCAP={id:'scap',name:'Screen Recorder',icon:'&#127909;',desc:'The board\'s screen, live and big on a phone, tablet or computer, whatever app is open: take a screenshot or record a video (made by the browser). Only for the master.',color:'#ef4444',cat:'Tools',link:'/os/screen'};
 const USBX={id:'usbx',name:'USB Transfer',icon:'&#128268;',desc:'Move files between a computer and QuasiPC over the USB cable, with no Wi-Fi: about 250 KB/s to the board and 430 KB/s from it. Works in Chrome or Edge on Windows, macOS and Linux.',color:'#ffb000',cat:'File management',usb:1};
 const FWUP={id:'fwup',name:'Firmware Update',icon:'&#11014;&#65039;',desc:'Installs a new version of QuasiOS from this page, without the USB cable: choose the update made by the build, the board checks it and restarts with it. The previous version is kept to go back to. Only for the master.',color:'#38bdf8',cat:'Tools',link:'/update'};
 const AUTO={id:'auto',feat:'auto',name:'Q Automate',icon:'&#9881;&#65039;',desc:'Rules made by the master: when something happens (a time of day, the free space getting low, a paired device that changes state, sends a value or goes silent...), the board does up to three things (a notification, empty the trash, delete old files, open an app, wake a PC...). Everything stays inside the board.',color:'#34d399',cat:'Tools',link:'/auto'};
 const APPUN={id:'appun',name:'App Uninstaller',icon:'&#128465;',desc:'Removes apps made by others (script apps) from the microSD, with their data or without. Only for the master.',color:'#ff5a5a',cat:'Tools',un:1};
 const APPDEV={id:'appdev',name:'App Developer',icon:'&#128736;',desc:'For whoever makes apps: opens the folder where each app keeps its data and files on the board. Only for the master.',color:'#40c8ff',cat:'Tools',dev:1};
 const APPINST={id:'appinst',name:'App Installer',icon:'&#128230;',desc:'Installs apps made by others (script apps): choose the app\'s .zip file, or its folder, and confirm what it may do.',color:'#c77dff',cat:'Tools',inst:1};
-async function openApps(){if(ME.admin)fetch('/api/fw/state').then(r=>r.ok&&r.json()).then(j=>{if(j&&j.rel&&j.rel.newer&&!/new/.test(FWUP.name)){FWUP.name+=' \u2022 new';}}).catch(()=>{});const FT=await fetch('/api/feat').then(r=>r.json()).catch(()=>({}));for(const x of [PETS,GALLERY,MUSIC,SHARE,SPACE,AUTO,RSTAT,MKT])x.off=!FT[x.id];APPL=[MKT,PETS,GALLERY,MUSIC,SHARE,SPACE,DEVSRV,RSTAT,USBX,...(ME.admin?[AUTO,APPINST,APPUN,APPDEV,FWUP,TERM]:[]),...(await(await fetch('/os/procs')).json()).filter(x=>!x.default)];
+async function openApps(){if(ME.admin)fetch('/api/fw/state').then(r=>r.ok&&r.json()).then(j=>{if(j&&j.rel&&j.rel.newer&&!/new/.test(FWUP.name)){FWUP.name+=' \u2022 new';}}).catch(()=>{});const FT=await fetch('/api/feat').then(r=>r.json()).catch(()=>({}));for(const x of [PETS,GALLERY,MUSIC,SHARE,SPACE,AUTO,RSTAT,MKT,WX,TRF,NTF])x.off=!FT[x.id];APPL=[MKT,WX,TRF,PETS,GALLERY,MUSIC,SHARE,SPACE,DEVSRV,RSTAT,USBX,...(ME.admin?[NTF,AUTO,APPINST,APPUN,APPDEV,FWUP,SCAP,TERM]:[]),...(await(await fetch('/os/procs')).json()).filter(x=>!x.default)];
  const cats=[...new Set([...CATS.slice(0,-1),...APPL.map(x=>x.cat),'Games'])];
  openSheet(`<h2>Apps<button class="ib x" onclick="closeSheet()">&#10005;</button></h2>`+
  cats.map(c=>{const l=APPL.map((x,i)=>[x,i]).filter(a=>a[0].cat==c);return l.length?`<div class="acat">${esc(c)}</div><div class="agrid">`+
@@ -963,7 +1001,7 @@ function appRemove(i){const a=APPL[i];
 async function appRemoveGo(i){const a=APPL[i];const r=await fetch(`/os/apps/remove?id=${enc(a.id.slice(1))}&data=${$('rmdata').checked?1:0}`,{method:'POST'});
  toast(await r.text(),!r.ok);if(r.ok){await openApps();appTool('un')}}
 // ---- installing a script app: a folder with app.json and main.lua
-const PERMW={'screen':"draw on the board's screen",'button':"use the board's button",'web':'have a page on your phone','storage':'keep its own files on the microSD','wifi-scan':'scan the Wi-Fi networks nearby','bluetooth':'use Bluetooth','pins':"use the board's free pins: buttons, sensors, motors, touch screens",'files':"read and change your files on the microSD from its page (not the system's, nor the Vault)",'lan':'wake the computers of your home network and see which devices are on'};
+const PERMW={'screen':"draw on the board's screen",'button':"use the board's button",'web':'have a page on your phone','storage':'keep its own files on the microSD','wifi-scan':'scan the Wi-Fi networks nearby','bluetooth':'use Bluetooth','pins':"use the board's free pins: buttons, sensors, motors, touch screens",'files':"read and change your files on the microSD from its page (not the system's, nor the Vault)",'lan':'wake the computers of your home network and see which devices are on','nas':'read the place of Weather and the symbols of BTC etc., and ask their prices (no keys or passwords)'};
 let INST=null;
 function instStart(){const dir='webkitdirectory' in document.createElement('input')&&!/iPhone|iPad/.test(navigator.userAgent);
  openSheet(`<h2>App Installer</h2><p class="note">Apps made by others usually come as one <b>.zip</b> file: choose it and the board does the rest. (Inside there are <b>app.json</b>, <b>main.lua</b> and maybe a page and pictures: you can also choose that folder, or those files.)</p>
@@ -980,7 +1018,7 @@ async function unzip(f){const b=new Uint8Array(await f.arrayBuffer()),v=new Data
   const flags=u16(o+8),meth=u16(o+10),csz=u32(o+20),usz=u32(o+24),nl=u16(o+28),xl=u16(o+30),cl=u16(o+32),lo=u32(o+42);
   const name=new TextDecoder().decode(b.subarray(o+46,o+46+nl));o+=46+nl+xl+cl;
   if(name.endsWith('/')||/(^|\/)(__MACOSX|\.)/.test(name))continue;
-  if(flags&1)throw'the .zip is password-protected';if(usz>1048576)throw name+' is too big (max 1 MB)';if((total+=usz)>4194304)throw'the app is bigger than 4 MB';
+  if(flags&1)throw'the .zip is password-protected';if(usz>16777216)throw name+' is too big (max 16 MB)';if((total+=usz)>33554432)throw'the app is bigger than 32 MB';
   if(u32(lo)!=0x04034b50)throw'the .zip is damaged';const d=b.subarray(lo+30+u16(lo+26)+u16(lo+28),lo+30+u16(lo+26)+u16(lo+28)+csz);
   let data;if(meth==0)data=d;else if(meth==8){if(!window.DecompressionStream)throw"this browser can't open .zip files: update it, or choose the app's files";
    data=new Uint8Array(await new Response(new Blob([d]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer())}else throw'unsupported compression in the .zip';
@@ -996,7 +1034,7 @@ async function instGot(list){
  if(!fl.some(f=>f.name=='main.lua'))return toast('There is no main.lua among these files',1);
  let m;try{m=JSON.parse(await mf.text())}catch(e){return toast('app.json is not valid JSON: '+e.message,1)}
  if(typeof m.id!='string'||!/^[a-z0-9][a-z0-9-]{1,23}$/.test(m.id))return toast('The id in app.json must be 2-24 lowercase letters, digits and -',1);
- const size=fl.reduce((a,f)=>a+f.size,0);if(fl.length>32||size>4194304||fl.some(f=>f.size>1048576))return toast('An app can have at most 32 files, 1 MB each, 4 MB in all',1);
+ const size=fl.reduce((a,f)=>a+f.size,0);if(fl.length>64||size>33554432||fl.some(f=>f.size>16777216))return toast('An app can have at most 64 files, 16 MB each, 32 MB in all',1);
  const old=APPL.find(x=>x.id=='@'+m.id),perms=(Array.isArray(m.permissions)?m.permissions:[]).map(p=>PERMW[p]||('unknown: '+p));
  INST={m,fl};
  // its picture, if app.json names one: shown now, checked the same way as the board does

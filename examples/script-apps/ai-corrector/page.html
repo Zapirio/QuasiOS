@@ -1,0 +1,205 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="/os/app.css">
+<!-- AI Corrector: the page. The phone or computer cleans the text and the files (f/ac.js);
+     the board only keeps the settings and the totals, and shows the result on its screen.
+     Copyright 2026 Zapirio. Licensed under the Apache License, Version 2.0. -->
+<style>
+body{--acc:#a78bfa;margin:0}
+.card{background:var(--card);border-radius:14px;padding:14px 16px;margin:10px 0}
+.tabs{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:8px 0}
+.tabs button{border:1px solid var(--line);background:var(--card);color:inherit;border-radius:12px;padding:10px 4px;font:inherit;cursor:pointer}
+.tabs button.on{border-color:var(--acc);box-shadow:0 0 0 1px var(--acc) inset;font-weight:600}
+textarea{width:100%;box-sizing:border-box;min-height:38vh;resize:vertical;font:inherit;font-size:.95em;line-height:1.45}
+.btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}.btns .btn{flex:1;min-width:8em}
+.hint{font-size:.82em;color:var(--mut);margin:6px 0 0}
+.big{font-size:1.6em;font-weight:700;color:var(--acc)}
+.sum div{display:flex;gap:10px;padding:4px 0;font-size:.92em}.sum b{min-width:2.5em;text-align:right;color:var(--acc)}
+.prev{white-space:pre-wrap;word-break:break-word;max-height:45vh;overflow:auto;font-size:.9em;line-height:1.5;background:var(--bg);border-radius:10px;padding:10px;margin-top:8px}
+.prev mark{background:#fbbf2455;color:inherit;border-radius:3px;outline:1px solid #fbbf24}
+.prev mark.rm{background:#ef444455;outline-color:#ef4444;font-size:.75em;padding:0 2px}
+details summary{cursor:pointer;color:var(--acc);font-weight:600}
+.opt{display:flex;gap:8px;align-items:flex-start;margin:8px 0;font-size:.92em}.opt small{display:block;color:var(--mut)}
+.field{margin:9px 0}.field select,.field input{width:100%;box-sizing:border-box;font:inherit}
+.res div{display:flex;gap:8px;padding:7px 0;border-bottom:1px solid var(--line);font-size:.9em}.res div:last-child{border-bottom:0}
+.res .n{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.res .g{color:var(--acc);white-space:nowrap}
+.res .e{color:var(--red)}.res .k{color:var(--mut);white-space:nowrap}
+</style>
+</head><body><div class="wrap">
+
+<div class="tabs" id="tabs"><button data-v="text" class="on">✍️ Paste a text</button><button data-v="file">📄 Open a file</button></div>
+
+<div id="pText">
+ <textarea id="in" placeholder="Paste here a text written with ChatGPT, Claude, Gemini, Copilot..."></textarea>
+ <div class="btns"><button class="btn pri" id="go">🧹 Clean</button><button class="btn" id="clear">✕ Clear</button></div>
+ <div class="card hide" id="out">
+  <div class="big" id="outT"></div>
+  <div class="sum" id="outS"></div>
+  <div class="btns"><button class="btn pri" id="copy">📋 Copy</button><button class="btn" id="dl">⬇️ Save as .txt</button><button class="btn" id="undo">↺ Undo</button></div>
+  <details id="where"><summary>Show where (in the text as it was)</summary><div class="prev" id="prev"></div><p class="hint" id="prevN"></p></details>
+ </div>
+</div>
+
+<div id="pFile" class="hide">
+ <div class="card">
+  <input type="file" id="pick" multiple>
+  <p class="hint">Text (.txt .md .csv .srt .json .html...), Word (.docx) and OpenDocument (.odt): the formatting stays as it is. The cleaned copy is saved as <i>name</i>-cleaned, <span id="whereTo">in Downloads</span>.</p>
+  <div class="btns"><button class="btn pri" id="goF" disabled>Choose some files</button></div>
+ </div>
+ <div class="card hide res" id="resF"></div>
+</div>
+
+<details class="card" id="how">
+ <summary>⚙️ What to fix</summary>
+ <label class="opt"><input type="checkbox" id="spaces"><div>Unusual spaces<small>non-breaking, thin, wide spaces: a normal space</small></div></label>
+ <label class="opt"><input type="checkbox" id="quotes"><div>Typographic quotes<small>“ ” ‘ ’ become " and '</small></div></label>
+ <label class="opt"><input type="checkbox" id="dashes"><div>Long dashes<small>— – − become -</small></div></label>
+ <label class="opt"><input type="checkbox" id="dots"><div>Ellipses and odd slashes<small>… becomes ...</small></div></label>
+ <div class="field">Look-alike letters (Cyrillic and Greek letters that pass for Latin ones)
+  <select id="look"><option value="smart">Fix them inside Latin words (safe for Greek, Russian...)</option><option value="all">Fix them all (as the Word add-in)</option><option value="off">Leave them</option></select></div>
+ <label class="opt"><input type="checkbox" id="emoji"><div>Keep emoji whole<small>the hidden joiners and selectors inside an emoji (👨‍👩‍👧 ❤️) stay</small></div></label>
+ <label class="opt"><input type="checkbox" id="md"><div>Remove Markdown marks<small>**bold**, *italic*, `code`, # titles, --- lines (text only, not .md files)</small></div></label>
+ <p class="hint">Invisible characters (zero-width spaces, direction marks, soft hyphens, hidden tags) are always removed.</p>
+ <label class="opt"><input type="checkbox" id="toB"><div>Save the files on the QuasiPC instead of this device</div></label>
+ <div class="field hide" id="folderF">Folder on the QuasiPC<input id="folder" maxlength="200"></div>
+</details>
+
+<p class="hint">🔒 The text never leaves this device: the QuasiPC only learns how many characters were fixed. <span id="tot"></span></p>
+</div>
+<script src="/app/qa.js"></script>
+<script src="f/ac.js"></script>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+let S = { tab: 'text', spaces: true, quotes: true, dashes: true, dots: true, look: 'smart', emoji: true, md: false, toB: false, folder: '/AI Corrector' };
+let orig = null;                         // the text before the last cleaning (Undo, Show where)
+const plural = (n, w) => n + ' ' + w + (n === 1 ? '' : 's');
+
+// ---------------------------------------------------------------- settings
+const BOX = ['spaces', 'quotes', 'dashes', 'dots', 'emoji', 'md', 'toB'];
+function show() {
+  document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.v === S.tab));
+  $('pText').classList.toggle('hide', S.tab !== 'text'); $('pFile').classList.toggle('hide', S.tab !== 'file');
+  for (const k of BOX) $(k).checked = !!S[k];
+  $('look').value = S.look; $('folder').value = S.folder;
+  $('folderF').classList.toggle('hide', !S.toB);
+  $('whereTo').textContent = S.toB ? 'on the QuasiPC in ' + S.folder : 'in Downloads';
+}
+let saveT;
+function changed() { show(); clearTimeout(saveT); saveT = setTimeout(() => qa.post('/set', S).catch(() => {}), 600); }
+for (const k of BOX) $(k).onchange = () => { S[k] = $(k).checked; changed(); };
+$('look').onchange = () => { S.look = $('look').value; changed(); };
+$('folder').onchange = () => { S.folder = '/' + ($('folder').value.trim().replace(/^\/+|\/+$/g, '') || 'AI Corrector'); changed(); };
+document.querySelectorAll('#tabs button').forEach(b => b.onclick = () => { S.tab = b.dataset.v; changed(); });
+const opts = () => ({ spaces: S.spaces, quotes: S.quotes, dashes: S.dashes, dots: S.dots, look: S.look, emoji: S.emoji, md: S.md });
+
+function summary(st) {
+  const rows = Object.entries(st).sort((a, b) => b[1] - a[1]);
+  return rows.map(([k, n]) => '<div><b>' + n + '</b><span>' + (AC.KINDS[k] || k) + '</span></div>').join('');
+}
+function totals(s) { if (s && s.texts) $('tot').textContent = `So far: ${plural(s.texts, 'text')}, ${s.fixed} characters fixed.`; }
+const told = (n, file) => qa.post('/done', '', { n, f: file ? 1 : 0 }).then(r => totals(r.stats)).catch(() => {});
+
+// ---------------------------------------------------------------- a pasted text
+$('go').onclick = () => {
+  const s = $('in').value;
+  if (!s.trim()) { qa.toast('Paste a text first', true); return; }
+  const r = AC.text(s, opts(), true), n = AC.total(r.st);
+  orig = s;
+  $('in').value = r.text;
+  $('out').classList.remove('hide');
+  $('outT').textContent = n ? '🧹 ' + plural(n, 'character') + ' fixed' : '✨ Already clean: nothing to fix';
+  $('outS').innerHTML = summary(r.st);
+  $('undo').disabled = !n; $('where').classList.toggle('hide', !r.marks.length);
+  $('where').open = false; marks = r.marks; $('prev').textContent = '';
+  told(n, false);
+  qa.toast(n ? plural(n, 'character') + ' fixed' : 'Nothing to fix');
+};
+let marks = [];
+$('where').ontoggle = () => { if ($('where').open && !$('prev').firstChild) preview(); };
+function preview() {                     // the text as it was, the changed characters marked
+  const box = $('prev'), MAX = 60000, s = orig || '';
+  const f = document.createDocumentFragment();
+  let at = 0;
+  for (const [i, len, kind, rep] of marks) {
+    if (i >= MAX) break;
+    if (i > at) f.appendChild(document.createTextNode(s.slice(at, i)));
+    const m = document.createElement('mark'), ch = s.slice(i, i + len);
+    m.title = (AC.KINDS[kind] || kind) + (rep ? ': becomes ' + JSON.stringify(rep) : ': removed') + ' (U+' + ch.codePointAt(0).toString(16).toUpperCase().padStart(4, '0') + ')';
+    if (!rep) { m.className = 'rm'; m.textContent = '·'; } else m.textContent = kind === 'space' ? '␣' : kind === 'line' ? '↵' : ch;
+    f.appendChild(m);
+    at = i + len;
+  }
+  f.appendChild(document.createTextNode(s.slice(at, MAX)));
+  box.appendChild(f);
+  $('prevN').textContent = (s.length > MAX ? 'Only the first ' + MAX.toLocaleString() + ' characters. ' : '') + 'Tap a mark to see what it was. Red: removed (invisible).';
+}
+$('prev').onclick = e => { if (e.target.tagName === 'MARK') qa.toast(e.target.title); };
+$('undo').onclick = () => { if (orig == null) return; $('in').value = orig; orig = null; $('out').classList.add('hide'); };
+$('clear').onclick = () => { $('in').value = ''; orig = null; $('out').classList.add('hide'); $('in').focus(); };
+$('copy').onclick = async () => {
+  const t = $('in').value;
+  try { await navigator.clipboard.writeText(t); qa.toast('Copied'); return; } catch (e) {}
+  $('in').focus(); $('in').select();
+  try { if (document.execCommand('copy')) { qa.toast('Copied'); return; } } catch (e) {}
+  qa.toast('Select the text and copy it by hand', true);
+};
+$('dl').onclick = () => saveFile('text-cleaned.txt', new Blob([$('in').value], { type: 'text/plain;charset=utf-8' })).then(w => qa.toast('Saved ' + w)).catch(e => qa.toast(e.message, true));
+
+// ---------------------------------------------------------------- files
+$('pick').accept = AC.EXTS.map(x => '.' + x).join(',');
+$('pick').onchange = () => { const n = $('pick').files.length; $('goF').disabled = !n; $('goF').textContent = n ? '🧹 Clean ' + plural(n, 'file') : 'Choose some files'; };
+const cleanedName = n => { const d = n.lastIndexOf('.'); return d > 0 ? n.slice(0, d) + '-cleaned' + n.slice(d) : n + '-cleaned'; };
+async function saveFile(name, blob) {    // -> where it went (for the messages)
+  if (S.toB) {
+    const dir = S.folder === '/' ? '' : S.folder, data = new Uint8Array(await blob.arrayBuffer());
+    for (let i = 1; i < 50; i++) {
+      const p = dir + '/' + (i === 1 ? name : name.replace(/(\.[^.]+)?$/, ` (${i})$1`));
+      try { await qa.fs.put(p, data, false); return 'on the QuasiPC: ' + p; } catch (e) { if (!/exists/i.test(e.message)) throw e; }
+    }
+    throw new Error('too many files with this name');
+  }
+  if (!qa.download) throw new Error('This QuasiOS can\'t save on this device yet: update it (Firmware Update), or turn on "Save the files on the QuasiPC" in What to fix');
+  const r = await qa.download(name, blob);
+  return r.where ? 'in ' + r.where + ': ' + r.name : 'in Downloads: ' + r.name;
+}
+function row(name, cls, txt) {
+  const d = document.createElement('div');
+  d.innerHTML = '<span class="n"></span><span></span>';
+  d.firstChild.textContent = name; d.lastChild.className = cls; d.lastChild.textContent = txt;
+  $('resF').appendChild(d);
+}
+$('goF').onclick = async () => {
+  const fs = [...$('pick').files];
+  if (!fs.length) return;
+  $('goF').disabled = true; $('resF').textContent = ''; $('resF').classList.remove('hide');
+  let all = 0, opened = '';
+  for (const f of fs) {
+    try {
+      const b = new Uint8Array(await f.arrayBuffer());
+      const r = await AC.file(f.name, b, opts()), n = AC.total(r.st);
+      if (!r.blob) { row(f.name, 'k', 'already clean'); told(0, true); continue; }
+      const w = await saveFile(cleanedName(f.name), r.blob);
+      all += n;
+      row(f.name, 'g', (n === 1 ? '1 fix' : n + ' fixes') + (r.note ? ' · ' + r.note : ''));
+      row('', 'k', 'saved ' + w);
+      if (S.toB) opened = S.folder;
+      told(n, true);
+    } catch (e) { row(f.name, 'e', e.message || String(e)); }
+  }
+  $('goF').disabled = false;
+  if (opened) {
+    const d = document.createElement('div'); d.innerHTML = '<button class="btn" style="flex:1">📂 Open the folder</button>';
+    d.firstChild.onclick = () => qa.openFolder(opened); $('resF').appendChild(d);
+  }
+  qa.toast(all ? plural(all, 'character') + ' fixed' : 'Nothing to fix');
+};
+
+// ---------------------------------------------------------------- start
+(async () => {
+  try { const g = await qa.get('/get'); if (g.cfg && typeof g.cfg == 'object') Object.assign(S, g.cfg); totals(g.stats); } catch (e) {}
+  if (!['smart', 'all', 'off'].includes(S.look)) S.look = 'smart';
+  show();
+})();
+</script>
+</body></html>

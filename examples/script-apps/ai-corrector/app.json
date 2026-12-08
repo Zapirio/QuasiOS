@@ -1,0 +1,13 @@
+{
+  "api": 1,
+  "id": "ai-corrector",
+  "name": "AI Corrector",
+  "version": "1.0",
+  "author": "Zapirio",
+  "icon": "🧹",
+  "color": "#a78bfa",
+  "category": "Office",
+  "description": "Cleans the characters AI tools (ChatGPT, Claude, Gemini...) leave in a text: invisible ones, odd spaces, typographic quotes and dashes, look-alike letters. Paste a text, or open .txt, .csv, .json, .html, Word (.docx) and .odt files: the formatting stays. The phone or PC does the work: the text never reaches the board.",
+  "hardware": [],
+  "permissions": ["screen", "web", "storage", "files"]
+}

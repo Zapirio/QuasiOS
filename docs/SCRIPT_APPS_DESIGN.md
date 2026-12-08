@@ -78,9 +78,12 @@ functions are native and fast. Not for heavy maths or decoding audio/video.
 - The folder is hidden inside `/.sys`, like the other system files.
 - A script app's `id` can't be the same as a built-in app's: the system refuses
   to install it.
-- Version 1: no subfolders other than `data/`; at most 32 files, 1 MB each,
-  4 MB in all (`.wasm` and `.mjs` allowed: WebAssembly that the page runs on the
-  phone or PC).
+- Version 1: no subfolders other than `data/`; at most 64 files, 16 MB each,
+  32 MB in all (`.wasm` and `.mjs` allowed: WebAssembly that the page runs on the
+  phone or PC; since 1.0.4 also fonts, `.ttf` `.otf` `.woff2`, and `.bin` data such as a model). Until QuasiOS 1.0.3 the limit was 32 files, 1 MB each, 4 MB in all:
+  raised in 1.0.4 for apps that carry big libraries or models (PDF Tools: pdf.js,
+  OCR). The board writes and serves the files in pieces, so their size costs
+  microSD space, not RAM.
 
 ### app.json
 

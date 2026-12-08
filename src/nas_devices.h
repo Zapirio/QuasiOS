@@ -10,6 +10,7 @@
 //   POST /dev/log[?f=<log>][&stamp=1]  body = text, appended to the log of the day
 //   POST /dev/put?f=<file>             body = a whole file (replaced)
 //   GET  /dev/ping                     -> {"name":..,"time":<unix time, 0 if unknown>}
+//   POST /dev/notify?app=..&title=..&text=..   a notification on the screen (notify.h)
 //   POST /dev/status?s=<state>[&t=<text>]   the device's state (e.g. guarding): shown by
 //                                      QuasiPets for the DogC pet, and logged in logs/status
 //   GET  /dev/list?d=<folder>          -> {"d":..,"files":[{"n":..,"s":..,"dir":..}]}
@@ -35,6 +36,7 @@
 // Included by proc_nas.h.
 #pragma once
 #include "nas_link_proto.h"
+namespace ntf { static bool push(const String &from, const String &app, const String &title, const String &text); }   // notify.h
 
 namespace devs {
 
@@ -479,6 +481,16 @@ class Handler : public RequestHandler {
       if (!(d->perm & PERM_SEND)) { srv.send(403, "text/plain", "this device may not send"); return true; }
       if (!setStats(*d, srv.arg("t"))) { srv.send(400, "text/plain", "stats: name=value pairs, e.g. cpu=12 ram=40"); return true; }
       srv.send(200, "text/plain", "ok");
+      return true;
+    }
+    if (uri == "/dev/notify" && m == HTTP_POST) {   // Notifications (notify.h): ?app=..&title=..&text=..
+      Dev *d = fromRequest();
+      if (!d) { srv.send(401, "text/plain", "key not valid: pair again"); return true; }
+      if (!(d->perm & PERM_SEND)) { srv.send(403, "text/plain", "this device may not send"); return true; }
+      String b = srv.arg("plain");
+      int nl = b.indexOf('\n');
+      String ti = srv.hasArg("title") ? srv.arg("title") : nl < 0 ? b : b.substring(0, nl), tx = srv.hasArg("text") ? srv.arg("text") : nl < 0 ? String("") : b.substring(nl + 1);
+      srv.send(ntf::push(d->name, srv.arg("app"), ti.substring(0, 300), tx.substring(0, 600)) ? 200 : 409, "text/plain", "ok");
       return true;
     }
     if (uri == "/dev/status" && m == HTTP_POST) {

@@ -31,9 +31,11 @@ static String drawnA, drawnB;       // last values drawn, to repaint only what c
 static int drawnLit = -1;
 static int dashPage = 0;
 // pages: 0 wifi, 1 cpu, 2 ram, 3 internal flash, 4 sd, 5 phone, 6 animation, 7 time, 8 date
-static const uint8_t DASH_ORDER[] = {0, 1, 9, 7, 2, 3, 4, 8, 10, 5};   // the round of pages (time and date among the statistics)
+static const uint8_t DASH_ORDER[] = {0, 1, 9, 7, 2, 3, 4, 8, 11, 12, 10, 5};   // the round of pages (time and date among the statistics)
 // 9: another device's figures (Remote Stats, rstat.h), one after the other, instead of 1-4
 // 10: prices and candles (BTC etc., market.h), one symbol after the other; with its "Always", the only page
+// 11: the weather (Weather, weather.h); with its "Always", the only page (or with BTC etc.'s, one after the other)
+// 12: the trip times (Traffic, traffic.h), one route after the other, only in the hours chosen; "Always" like 10 and 11
 static const int DASH_N = sizeof DASH_ORDER;
 
 // What the phone is viewing (reported by the web page while its viewer is open)
@@ -183,6 +185,8 @@ static void drawClockPage(bool force) {
 
 namespace rst { static bool active(); static bool metric(String &lab, int &pct); static void first(); static bool next(); }   // rstat.h
 namespace mkt { static bool pageOn(); static bool fixedOn(); static void first(); static bool next(); static bool nextWrap(); static void draw(bool force); }   // market.h
+namespace wth { static bool pageOn(); static bool fixedOn(); static void draw(bool force); }   // weather.h
+namespace trf { static bool pageOn(); static bool fixedOn(); static void first(); static bool next(); static bool nextWrap(); static void draw(bool force); }   // traffic.h
 
 // Another device's figure (Remote Stats): the QuasiPC layout upside down, the bar
 // on top and "CPU 42%" at the bottom, so it can't be taken for QuasiPC's own.
@@ -215,6 +219,8 @@ static void drawDash(bool force) {
   if (dashPage == 6) return;   // animation: drawn by animStep()
   if (dashPage == 9) { drawRemotePage(force); return; }
   if (dashPage == 10) { mkt::draw(force); return; }
+  if (dashPage == 11) { wth::draw(force); return; }
+  if (dashPage == 12) { trf::draw(force); return; }
   if (dashPage >= 7) { drawClockPage(force); return; }
 
   int pct = 0;
@@ -236,19 +242,12 @@ static void drawDash(bool force) {
   const int TS = 4 * k, TY = 6 * k;
   int bottom = 2 * k + 7 * TY;          // text from the top edge down to here
   int labW = strlen(lab[dashPage]) * 6 * TS;
-  bool card = dashPage == 4;                // "SD" big, then a small "card" on its baseline
-  if (card) labW += 2 * k + 4 * 6 * 2 * k;   // a space, then "card" twice as wide (the value gets a little narrower)
   if (force) {
     gfx->fillScreen(RGB565_BLACK);
     gfx->setTextSize(TS, TY);
     gfx->setTextColor(C_FG);
     gfx->setCursor(1, bottom - 7 * TY);
     gfx->print(lab[dashPage]);
-    if (card) {
-      gfx->setTextSize(2 * k, 3 * k);
-      gfx->setCursor(1 + 2 * 6 * TS + 2 * k, bottom - 7 * 3 * k);
-      gfx->print("card");
-    }
   }
   String v = !ok ? String("--") : pct >= 100 ? String("MAX") : String(pct) + "%";
   printValue(v, labW + 4 * k, bottom, TS, TY, ok ? C_FG : C_DIM, force);
@@ -273,6 +272,8 @@ static void showDashPage(bool wipe) {
 // internal memory stays empty, and two storage bars in a row looked like "SD" twice.
 static bool dashPageAvailable(int p) {
   if (p == 10) return mkt::pageOn();   // BTC etc.: prices and candles (market.h)
+  if (p == 11) return wth::pageOn();    // Weather (weather.h)
+  if (p == 12) return trf::pageOn();    // Traffic (traffic.h)
   if (p == 9 || (p >= 1 && p <= 4)) { bool r = rst::active(); if (p == 9) return r; if (r) return false; }   // another device instead of QuasiPC's CPU / RAM / storage
   return p >= 7 ? dashClock && clockValid() : p == 6 ? false : p == 5 ? phoneActive() : p == 4 ? sdOk : p == 3 ? (intOk && !sdOk) : true; }
 
@@ -285,6 +286,16 @@ static void setDashPage(int p, bool wipe) {
   dashSwitchAt = millis();
   showDashPage(wipe);
 }
+// A page that shows its items one after the other starts from the first.
+static void enterPage(int p) {
+  if (p == 9) rst::first();
+  if (p == 10) mkt::first();
+  if (p == 12) trf::first();
+  setDashPage(p, true);
+}
+// The apps set to "Always" on the screen: BTC etc. (10), Weather (11), Traffic (12, in its hours).
+static bool fixedPage(int p) { return p == 10 ? mkt::fixedOn() : p == 11 ? wth::fixedOn() : p == 12 ? trf::fixedOn() : false; }
+static bool anyFixed() { return fixedPage(10) || fixedPage(11) || fixedPage(12); }
 
 static void stopVideo();
 static void startAnim(int kind) {
@@ -1461,6 +1472,9 @@ namespace autom {   // autom.h (Q Automate, included by os.h): what happens on t
 #include "fwupdate.h" // Firmware Update: a new QuasiOS from the browser (master), through the loader
 #include "rstat.h"   // Remote Stats: another device's CPU / RAM / GPU / disks on the screen
 #include "market.h"  // BTC etc.: prices and candles from the internet, on the screen, alerts on Telegram
+#include "weather.h" // Weather: the weather now and the next days, on the screen (Open-Meteo)
+#include "traffic.h" // Traffic: how long a trip takes now, on the screen (TomTom), in the hours chosen
+#include "notify.h"  // Notifications: of the phones, computers and boards, on the screen and on /notify
 #include "music.h"   // songs, albums, artists, playlists, the player; the board's audio outputs (audio.h)
 namespace qs { static void adminRoutes(); }   // proc_script.h: installing script apps
 namespace pets { static void routes(); static void begin(); static void tick(); static void stop(); static bool lcdWanted(); static bool dinoWantsToRun(); }   // pets.h: QuasiPets live inside the NAS
@@ -1627,6 +1641,9 @@ static void start() {
   mus::routes();        // Music: /music, /api/mus/* (and the board's audio outputs)
   rst::routes();        // Remote Stats: /rstat, /api/rstat/*
   mkt::routes();        // BTC etc.: /btc, /api/btc/*
+  wth::routes();         // Weather: /weather, /api/wx/*
+  trf::routes();         // Traffic: /traffic, /api/trf/*
+  ntf::routes();         // Notifications: /notify, /api/ntf/*, /n/<key>
   autom::routes();      // Q Automate: /auto, /api/auto/*
   if (feat::on(feat::PETS)) pets::begin();
   clientsRoute();       // Settings > Clients
@@ -1666,6 +1683,23 @@ static void autoNoteTick() {
   autoNoteUntil = millis() + 15000;
 }
 
+// Notifications (notify.h): the card on the screen for some seconds, while the NAS shows its own
+// pages (not over a video or someone streaming); a new one replaces it.
+static uint32_t ntfUntil = 0;
+static void ntfTick() {
+  if (ntfUntil && mode == M_INFO && (int32_t)(millis() - ntfUntil) > 0) { ntfUntil = 0; goHome(); }
+  if (ntfUntil && mode != M_INFO) ntfUntil = 0;
+  const ntf::Note *n = ntf::takePop();
+  if (!n || !hasScreen || (mode != M_HOME && mode != M_INFO) || streamingNow() || autoNoteUntil) return;
+  stopVideo();
+  if (animCv) { animEnd(); dashPage = 0; }
+  mode = M_INFO;
+  curPath = "";
+  setScreen(true);
+  ntf::draw(*n);
+  ntfUntil = millis() + ntf::popMs();
+}
+
 static void tick() {
   pets::tick();
   shr::tick();
@@ -1674,11 +1708,14 @@ static void tick() {
   fwu::tick();          // restarts into the loader once "Install" was answered
   mus::tick();          // the walk of Music; the board's audio output, fed by the phone
   mkt::tick();          // BTC etc.: one call to the internet at a time, the alerts
+  wth::tick();           // Weather: a call every 15-60 minutes (its turn at netgate.h)
+  trf::tick();           // Traffic: in its hours, a route every 5-15 minutes (its turn at netgate.h)
   autoNoteTick();       // a notification of Q Automate on the screen
+  ntfTick();            // a notification of a phone, computer, board (Notifications)
   if (mode != M_HOME && animCv) { animEnd(); dashPage = 0; }   // left home during an animation
   if (wifiEvt) {                                    // a device joined / left
     wifiEvt = 0;
-    if (hasScreen && mode == M_HOME && screenOn && !mkt::fixedOn()) setDashPage(0, true);
+    if (hasScreen && mode == M_HOME && screenOn && !anyFixed()) setDashPage(0, true);
   }
   // the animations (logos, cat, dino) every ~28 s of pages, the same with few pages (hotspot) or many (home
   // Wi-Fi: clock, date, BTC etc.); after one the round goes on from the page that was next
@@ -1687,20 +1724,27 @@ static void tick() {
   static uint8_t nextAnim = 0, afterAnim = 0;
   if (!hasScreen) {
     // headless: nothing to draw
-  } else if (mode == M_HOME && screenOn && mkt::fixedOn()) {   // BTC etc. "always": only the prices, one symbol every 5 s
-    if (dashPage != 10) { if (dashPage == 6) animEnd(); mkt::first(); setDashPage(10, true); }
-    else if (millis() - dashSwitchAt >= 5000u && mkt::nextWrap()) setDashPage(10, true);
-    else if (millis() - dashSwitchAt >= 5000u) dashSwitchAt = millis();
-    else if (millis() - dashRefreshAt >= 250) { dashRefreshAt = millis(); drawDash(false); }
+  } else if (mode == M_HOME && screenOn && anyFixed()) {
+    // "always": BTC etc. (one symbol every 5 s), Weather, Traffic (one route every 5 s): only them on
+    // the screen, one after the other
+    static const uint8_t FX[] = {10, 11, 12};
+    int at = dashPage - 10;
+    auto after = [](int from) { for (int s = 1; s <= 3; s++) { int p = FX[(from + s) % 3]; if (fixedPage(p)) return p; } return 10; };
+    if (at < 0 || at > 2 || !fixedPage(dashPage)) { if (dashPage == 6) animEnd(); enterPage(after(at >= 0 && at <= 2 ? at : 2)); }
+    else if (millis() - dashSwitchAt >= 5000u) {
+      bool alone = after(at) == dashPage;
+      if (dashPage == 10 && (alone ? mkt::nextWrap() : mkt::next())) setDashPage(10, true);        // the next symbol
+      else if (dashPage == 12 && (alone ? trf::nextWrap() : trf::next())) setDashPage(12, true);   // the next route
+      else if (!alone) enterPage(after(at));                                                     // the next app
+      else dashSwitchAt = millis();
+    } else if (millis() - dashRefreshAt >= 250) { dashRefreshAt = millis(); drawDash(false); }
   } else if (mode == M_HOME && screenOn && dashPage == 6) {
     if (animKind == 3 && pets::dinoWantsToRun()) startAnim(1);   // the dinosaur pet plays its game by itself
     else if (streamingNow() || !animStep()) {                    // over (or someone is streaming: save CPU)
       if (pets::lcdWanted() && !streamingNow()) startAnim(3);   // back to the pet
       else {
         int p = dashPageAvailable(afterAnim) ? afterAnim : 0;
-        if (p == 9) rst::first();
-        if (p == 10) mkt::first();
-        setDashPage(p, true);
+        enterPage(p);
         afterAnim = 0;
         pagesSince = millis();
       }
@@ -1714,7 +1758,10 @@ static void tick() {
     } else if (dashPage == 10 && millis() - dashSwitchAt >= 4000u && mkt::pageOn() && mkt::next()) {   // the next symbol
       setDashPage(10, true);
       dashRefreshAt = millis();
-    } else if (millis() - dashSwitchAt >= (dashPage == 5 ? 7000u : 3500u)) {   // next page
+    } else if (dashPage == 12 && millis() - dashSwitchAt >= 5000u && trf::pageOn() && trf::next()) {   // the next route
+      setDashPage(12, true);
+      dashRefreshAt = millis();
+    } else if (millis() - dashSwitchAt >= (dashPage == 5 ? 7000u : dashPage == 10 ? 4000u : dashPage >= 11 ? 5000u : 3500u)) {   // next page (BTC etc.: after its last symbol, 4 s each; the weather, a route 5 s)
       int at = 0, i;
       while (at < DASH_N - 1 && DASH_ORDER[at] != dashPage) at++;
       i = at;
@@ -1728,9 +1775,7 @@ static void tick() {
         startAnim(ORDER[nextAnim]);
         nextAnim = (nextAnim + 1) % 4;
       } else {
-        if (p == 9) rst::first();
-        if (p == 10) mkt::first();
-        setDashPage(p, true);
+        enterPage(p);
       }
       dashRefreshAt = millis();
     } else if (millis() - dashRefreshAt >= 250) {   // repaint only what changed
@@ -1750,6 +1795,8 @@ static void tick() {
 static void stop() {
   pets::stop();
   mkt::stop();              // BTC etc. pauses while another app has the board
+  wth::stop();               // Weather too
+  trf::stop();               // and Traffic
   aud::stop();              // the board's audio output (its memory, its pins)
   stopVideo();
   if (animCv) animEnd();

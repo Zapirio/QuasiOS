@@ -1,0 +1,13 @@
+{
+  "api": 1,
+  "id": "pdf-tools",
+  "name": "PDF Tools",
+  "version": "1.0",
+  "author": "Zapirio",
+  "icon": "📑",
+  "color": "#ef4444",
+  "category": "Office",
+  "description": "Compress PDFs, merge them, keep or remove pages, turn pictures or a text into a PDF, turn a PDF into Word or Excel (scans too: OCR in Italian and English). The phone or PC that opens it does all the work (pdf-lib, PDF.js, MozJPEG, Tesseract): the PDFs never reach the board. Saved in Downloads on the device.",
+  "hardware": [],
+  "permissions": ["screen", "web", "storage", "files"]
+}

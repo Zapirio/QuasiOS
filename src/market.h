@@ -7,7 +7,8 @@
 // account, no key), asked over HTTPS by the board itself, so only when the board is on a
 // Wi-Fi with internet (not on its own hotspot). One call at a time, in a task of its own
 // (TLS takes a second or two: the NAS keeps answering): every symbol every few minutes,
-// the searches of the page, the messages to Telegram.
+// the searches of the page, the messages to Telegram. Each call waits its turn at netgate.h
+// (Weather, Q Automate and the update call the internet too) and for memory to spare.
 //
 // On the screen (proc_nas.h, dashboard page 10): the symbol, its price, the change over
 // the 24 candles drawn, and the candles. "Among the pages": one more page in the round
@@ -21,6 +22,7 @@
 #include <HTTPClient.h>
 #include <NetworkClientSecure.h>
 #include <atomic>
+#include "netgate.h"  // one HTTPS call at a time in all of QuasiOS, and only with memory to spare
 
 namespace mkt {
 
@@ -159,18 +161,19 @@ static void jobTask(void *p) {
     delete h;
     delete sc;
   }
+  netgate::give(netgate::MKT);             // its memory is back: the next call may start
   uint8_t run = 1;
   if (!j->st.compare_exchange_strong(run, 2)) delete j;   // abandoned meanwhile
   vTaskDelete(nullptr);
 }
 static bool start(uint8_t kind, const String &url, const String &key) {
-  if (job || !online() || ESP.getMaxAllocHeap() < 50000) return false;
+  if (job || !online() || !netgate::take(netgate::MKT)) return false;   // not now: asked again at the next tick
   Job *j = new (std::nothrow) Job();
-  if (!j) return false;
+  if (!j) { netgate::give(netgate::MKT); return false; }
   j->kind = kind; j->url = url; j->key = key;
   job = j;
   lastJob = millis();
-  if (xTaskCreate(jobTask, "mkt", 10240, j, 1, nullptr) != pdPASS) { delete j; job = nullptr; return false; }
+  if (xTaskCreate(jobTask, "mkt", 10240, j, 1, nullptr) != pdPASS) { delete j; job = nullptr; netgate::give(netgate::MKT); return false; }
   return true;
 }
 static void abandon() {                     // the NAS stops: the task finishes alone
@@ -363,6 +366,7 @@ static void alertsOf(Sym &x) {
 // ---------------------------------------------------------------- the loop (from the NAS)
 static String searchQ;                      // a search the page asked for, not started yet
 static bool tgFindAsked = false, tgTestAsked = false;
+static uint32_t askedAt = 0;                // when the page asked (a search, a test): given up after 30 s
 static void tick() {
   if (!feat::on(feat::MKT)) return;
   load();
@@ -378,25 +382,33 @@ static void tick() {
   if (job || millis() - lastJob < 1500) return;
   if (!online()) return;
   const String api = "https://api.telegram.org/bot" + tgTok;
-  if (tgTestAsked) { tgTestAsked = false; if (start(J_TGSEND, api + "/sendMessage?chat_id=" + qEnc(tgChat) + "&text=" + qEnc("\xE2\x82\xBF QuasiPC: the alerts of BTC etc. arrive here."), "test")) return; }
-  if (tgFindAsked) { tgFindAsked = false; if (start(J_TGFIND, api + "/getUpdates?offset=-10&limit=10", "")) return; }
+  bool late = millis() - askedAt > 30000;   // the page's request couldn't start for 30 s
+  if (tgTestAsked) {
+    if (start(J_TGSEND, api + "/sendMessage?chat_id=" + qEnc(tgChat) + "&text=" + qEnc("\xE2\x82\xBF QuasiPC: the alerts of BTC etc. arrive here."), "test")) { tgTestAsked = false; return; }
+    if (late) { tgTestAsked = false; tgMsg = "Not sent: " + netgate::why() + ". Try again in a moment"; }
+    return;
+  }
+  if (tgFindAsked) {
+    if (start(J_TGFIND, api + "/getUpdates?offset=-10&limit=10", "")) { tgFindAsked = false; return; }
+    if (late) { tgFindAsked = false; tgMsg = "Not done: " + netgate::why() + ". Try again in a moment"; }
+    return;
+  }
   if (tgQueue.size()) {
     String t = tgQueue.front();
     if (start(J_TGSEND, api + "/sendMessage?chat_id=" + qEnc(tgChat) + "&text=" + qEnc(t), "alert")) tgQueue.erase(tgQueue.begin());
     return;
   }
   if (searchQ.length()) {
-    String q = searchQ;
-    searchQ = "";
-    if (start(J_SEARCH, "https://query1.finance.yahoo.com/v1/finance/search?q=" + qEnc(q) + "&quotesCount=20&newsCount=0&listsCount=0", q)) return;
-    foundSt = 3; found = "can't search now";
+    if (start(J_SEARCH, "https://query1.finance.yahoo.com/v1/finance/search?q=" + qEnc(searchQ) + "&quotesCount=20&newsCount=0&listsCount=0", searchQ)) { searchQ = ""; return; }
+    if (late) { searchQ = ""; foundSt = 3; found = "can't search now (" + netgate::why() + "): try again"; }
+    return;
   }
   uint32_t every = EVERY[ev] * 60000UL;
   Sym *due = nullptr;
   for (auto &x : list) if (!x.tried || millis() - x.tried >= (x.err.length() ? max(every, 120000UL) : every)) { due = &x; break; }
   if (!due || millis() - lastJob < 4000) return;   // and at least 4 s between two symbols
-  due->tried = millis() | 1;
-  start(J_CHART, String("https://query1.finance.yahoo.com/v8/finance/chart/") + qEnc(due->sym) + "?interval=" + IVS[iv] + "&range=" + RANGES[iv], due->sym);
+  if (start(J_CHART, String("https://query1.finance.yahoo.com/v8/finance/chart/") + qEnc(due->sym) + "?interval=" + IVS[iv] + "&range=" + RANGES[iv], due->sym))
+    due->tried = millis() | 1;              // (not started: its turn, or memory, at the next tick)
 }
 
 // ---------------------------------------------------------------- on the screen (dashboard page 10)
@@ -622,7 +634,7 @@ static void routes() {
     q.trim();
     if (q.length() < 1 || q.length() > 40) { server.send(400, "text/plain", "Type what to look for"); return; }
     if (!online()) { server.send(409, "text/plain", "The board needs the home Wi-Fi to search"); return; }
-    searchQ = q; foundQ = q; foundSt = 1; found = "";
+    searchQ = q; foundQ = q; foundSt = 1; found = ""; askedAt = millis();
     server.send(200, "text/plain", "");
   });
   server.on("/api/btc/tg", HTTP_POST, [] {   // t (token, "" = keep), on, forget=1
@@ -647,7 +659,7 @@ static void routes() {
     load();
     if (!tgTok.length()) { server.send(409, "text/plain", "Paste the bot's token first"); return; }
     if (!online()) { server.send(409, "text/plain", "The board needs the home Wi-Fi"); return; }
-    tgFindAsked = true; tgMsg = "Looking...";
+    tgFindAsked = true; tgMsg = "Looking..."; askedAt = millis();
     server.send(200, "text/plain", "");
   });
   server.on("/api/btc/tgtest", HTTP_POST, [] {
@@ -655,7 +667,7 @@ static void routes() {
     load();
     if (!tgTok.length() || !tgChat.length()) { server.send(409, "text/plain", "The token and the chat first"); return; }
     if (!online()) { server.send(409, "text/plain", "The board needs the home Wi-Fi"); return; }
-    tgTestAsked = true; tgMsg = "Sending...";
+    tgTestAsked = true; tgMsg = "Sending..."; askedAt = millis();
     server.send(200, "text/plain", "");
   });
 }

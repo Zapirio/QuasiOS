@@ -13,6 +13,25 @@
 //   qa.fs.list(dir) .get(path) .rm(path) .put(path, data, overwrite)   the user's files
 //   qa.openFolder(path)   closes the app and opens that folder in the NAS (e.g. the results)
 //                              (only with the "files" permission: proc_script.h)
+//   qa.download(name, data)    saves a file on this phone / PC (Downloads, or the folder of
+//                              qa.pickFolder): -> {name, where}. The isolated page can't download
+//                              by itself: this page does it.
+//   qa.pickFolder()            the user picks a folder of this device for qa.download (Chrome
+//                              and Edge on a computer: qa.canPickFolder) -> its name; qa.pickFolder(null): Downloads again
+//   qa.openPage(path)          closes the app and opens a page of the NAS: /music, /weather, /btc,
+//                              /traffic, /notify, /gallery, / (no other)
+//   qa.yt(op, args)            YouTube's own player, shown by this page above the app (in the
+//                              isolated page it can't start: no cookies there). op "load" with
+//                              {v: video id} or {list: playlist id} (and {v, list}: that video of the
+//                              list), "play", "pause", "next", "prev", "stop", "vol" {v: 0-100};
+//                              qa.onyt = function(s): {st: -1 not started, 0 ended, 1 playing,
+//                              2 paused, 3 buffering, 5 cued; title, author, v, t, d (seconds), idx}.
+//                              No YouTube script runs in this page: only YouTube's iframe, driven
+//                              by messages (its documented embed API), and only video / list ids.
+//   qa.record(op)              the microphone of this phone / PC, through this page: "start", then
+//                              "stop" -> the audio (a Blob, at most a minute), "cancel". Only where
+//                              qa.canRecord: browsers give the mic only to https pages (or with
+//                              Chrome's flag "Insecure origins treated as secure" for the QuasiPC).
 // The page can use the same look as QuasiOS: <link rel="stylesheet" href="/os/app.css">.
 #pragma once
 
@@ -25,10 +44,13 @@ static const char FRAME[] PROGMEM = R"HTML(<!doctype html><html lang="en"><head>
 details{background:var(--card);border-radius:14px;padding:10px 14px;margin:14px 0}summary{cursor:pointer;color:var(--mut)}
 #log{font:.8em ui-monospace,Menlo,monospace;white-space:pre-wrap;word-break:break-word;max-height:40vh;overflow:auto;margin-top:8px}
 .by{font-size:.8em;color:var(--mut);margin:8px 2px}
+#ytp{position:sticky;top:0;z-index:5;background:#000;border-radius:14px;overflow:hidden;margin:0 0 10px}#ytp iframe{display:block;width:100%;aspect-ratio:16/9;max-height:42vh;border:0}
+#ytp .yb{display:flex;justify-content:space-between;align-items:center;padding:4px 10px;font-size:.8em;color:#aaa}#ytp button{background:none;border:0;color:#ddd;font-size:1.1em;cursor:pointer}
 </style></head>
 <body><div class="wrap">
 <div id="err" class="ebox hide"><b>The app stopped</b><pre id="emsg"></pre><div class="btns" id="rl"><button class="btn" onclick="reload()">&#8635; Reload the app</button></div></div>
-<iframe id="fr" class="hide" sandbox="allow-scripts allow-forms" allow="fullscreen" allowfullscreen title="App"></iframe>
+<div id="ytp" class="hide"><div class="yb"><span>&#9654;&#65039; YouTube</span><button onclick="ytStop()" title="Close the player">&#10005;</button></div><div id="ytw"></div></div>
+<iframe id="fr" class="hide" sandbox="allow-scripts allow-forms" allow="fullscreen; clipboard-write" allowfullscreen title="App"></iframe>
 <div id="nopage" class="card hide"><p>This app has no page for the phone: it works on the board's screen.</p></div>
 <div class="by" id="by"></div>
 <details id="dbg"><summary>Log and memory</summary><div class="mut" id="mem" style="font-size:.85em;margin-top:6px"></div><div id="log"></div>
@@ -37,7 +59,19 @@ details{background:var(--card);border-radius:14px;padding:10px 14px;margin:14px 
 <script src="/os/app.js?1"></script><script>
 let INFO={},TOK='';
 const fr=$('fr');
-function send(){try{fr.contentWindow.postMessage({qa:TOK},'*')}catch(e){}}
+function send(){try{fr.contentWindow.postMessage({qa:TOK,dir:!!window.showDirectoryPicker,rec:!!(window.isSecureContext&&navigator.mediaDevices&&window.MediaRecorder)},'*')}catch(e){}}
+// qa.download / qa.pickFolder: files saved on this device, one at a time
+let DIR=null,dlQ=Promise.resolve();
+const reply=m=>{try{fr.contentWindow.postMessage(m,'*')}catch(e){}};
+const MIME={jpg:'image/jpeg',jpeg:'image/jpeg',png:'image/png',webp:'image/webp',gif:'image/gif',txt:'text/plain',csv:'text/csv',json:'application/json',pdf:'application/pdf',zip:'application/zip',svg:'image/svg+xml'};
+function fname(n){n=String(n||'file').replace(/[\\/:*?"<>|\x00-\x1f]/g,'_').replace(/^[.\s]+|[.\s]+$/g,'').slice(0,150);return n||'file'}
+async function dlOne(d){const name=fname(d.name),ext=(name.match(/\.([^.]+)$/)||[,''])[1].toLowerCase();
+ const b=d.data instanceof Blob?d.data:new Blob([d.data],{type:MIME[ext]||'application/octet-stream'});
+ if(DIR){let n=name;for(let i=2;;i++){try{await DIR.getFileHandle(n);n=name.replace(/(\.[^.]+)?$/,' ('+i+')$1');if(i>99)throw Error('too many files with this name')}catch(e){if(e.name!='NotFoundError')throw e;break}}
+  const h=await DIR.getFileHandle(n,{create:true}),w=await h.createWritable();await w.write(b);await w.close();return{name:n,where:DIR.name}}
+ const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=name;document.body.appendChild(a);a.click();
+ setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},60000);await new Promise(r=>setTimeout(r,400));   // the browser drops downloads too close together
+ return{name,where:''}}
 async function token(){try{TOK=(await getj('/app/token')).t}catch(e){TOK=''}send()}
 async function info(){try{INFO=await(await fetch('/app/info',{cache:'no-store'})).json()}catch(e){return}
  $('err').classList.toggle('hide',!INFO.err);$('emsg').textContent=INFO.err||'';$('rl').classList.toggle('hide',!INFO.admin);$('rl2').classList.toggle('hide',!INFO.admin);
@@ -45,13 +79,57 @@ async function info(){try{INFO=await(await fetch('/app/info',{cache:'no-store'})
   $('mem').textContent='RAM used by the app: '+Math.round(INFO.mem/1024)+' KB of '+Math.round(INFO.limit/1024)+' KB (peak '+Math.round(INFO.peak/1024)+' KB)'}}
 async function reload(){if(await post('/app/reload')!=null){await info();if(INFO.page){fr.src='/app/page?'+Date.now()}}}
 addEventListener('message',e=>{if(e.source!==fr.contentWindow||!e.data||typeof e.data!='object')return;
+ const id=e.data.id;
+ if(e.data.dl&&typeof e.data.dl=='object'){const d=e.data.dl;dlQ=dlQ.then(()=>dlOne(d)).then(r=>reply({dlR:id,r}),x=>reply({dlR:id,err:String(x&&x.message||x)}))}
+ if('pick' in e.data){if(!e.data.pick){DIR=null;reply({pickR:id,r:''})}
+  else if(!window.showDirectoryPicker)reply({pickR:id,err:'This browser can\'t choose a folder: it saves in Downloads'});
+  else showDirectoryPicker({id:'qa',mode:'readwrite',startIn:'downloads'}).then(h=>{DIR=h;reply({pickR:id,r:h.name})},x=>reply({pickR:id,err:x.name=='AbortError'?'':String(x.message||x)}))}
  if(typeof e.data.toast=='string')toast(e.data.toast.slice(0,200),!!e.data.err);
  if(typeof e.data.height=='number')fr.style.height=Math.min(5000,Math.max(160,e.data.height|0))+'px';
  if(typeof e.data.open=='string'&&e.data.open[0]=='/')openFolder(e.data.open.slice(0,300));
+ if(typeof e.data.page=='string'&&PAGES.includes(e.data.page))leave(e.data.page);
+ if(e.data.yt&&typeof e.data.yt=='object')yt(e.data.yt);
+ if(typeof e.data.rec=='string')rec(e.data.rec).then(r=>reply({recR:id,r}),x=>reply({recR:id,err:String(x&&x.message||x)}));
  if(e.data.tap&&typeof tap=='function')tap()});   // a tap inside the app's page: the board's screen stays on (tap.js)
-// qa.openFolder(path): the app closes and the NAS opens that folder
-async function openFolder(p){if(await post('/os/exit',1)==null)return;$('bye').classList.remove('hide');
- setTimeout(function poll(){fetch('/os/ping',{cache:'no-store'}).then(r=>r.json()).then(j=>j.proc=='nas'?location.replace('/?open='+encodeURIComponent(p)+'#files'):setTimeout(poll,700)).catch(()=>setTimeout(poll,1200))},1500)}
+// qa.openFolder(path) / qa.openPage(path): the app closes and the NAS opens that folder, or that page
+const PAGES=['/','/music','/weather','/btc','/traffic','/notify','/gallery'];
+async function leave(url){if(await post('/os/exit',1)==null)return;ytStop();recOff();$('bye').classList.remove('hide');
+ setTimeout(function poll(){fetch('/os/ping',{cache:'no-store'}).then(r=>r.json()).then(j=>j.proc=='nas'?location.replace(url):setTimeout(poll,700)).catch(()=>setTimeout(poll,1200))},1500)}
+function openFolder(p){leave('/?open='+encodeURIComponent(p)+'#files')}
+// qa.record: the microphone of this phone / PC. Browsers give it only to a secure page (https, or
+// http with Chrome's flag "Insecure origins treated as secure"): never to the app's isolated page.
+let MR=null,MC=[];
+function recOff(){try{MR&&MR.stream.getTracks().forEach(t=>t.stop())}catch(e){}MR=null}
+async function rec(op){
+ if(op=='start'){if(!(window.isSecureContext&&navigator.mediaDevices))throw Error('This browser gives the microphone only to https pages');
+  recOff();const st=await navigator.mediaDevices.getUserMedia({audio:{channelCount:1,echoCancellation:true,noiseSuppression:true}});
+  MC=[];MR=new MediaRecorder(st);MR.ondataavailable=e=>{if(e.data.size)MC.push(e.data)};MR.start();
+  setTimeout(()=>{if(MR&&MR.state=='recording')MR.stop()},60000);return true}   // at most a minute
+ if(op=='stop'){if(!MR)throw Error('Not recording');const m=MR;
+  const b=await new Promise(y=>{m.onstop=()=>y(new Blob(MC,{type:m.mimeType||'audio/webm'}));m.state=='inactive'?m.onstop():m.stop()});recOff();return b}
+ if(op=='cancel'){recOff();return true}
+ throw Error('?')}
+// qa.yt: YouTube's player here (the app's isolated page can't host it). Only its iframe, no script of
+// YouTube in this page; commands and news by postMessage (the embed API's own protocol).
+let YF=null,YS={},ytAt=0;
+const ytOk=(x,re)=>typeof x=='string'&&re.test(x);
+function ytCmd(func,args){try{YF&&YF.contentWindow.postMessage(JSON.stringify({event:'command',func,args:args||[]}),'https://www.youtube.com')}catch(e){}}
+function ytStop(){if(YF){YF.remove();YF=null}$('ytp').classList.add('hide');YS={st:-1};reply({yt:YS})}
+function yt(m){const V=/^[\w-]{11}$/,L=/^[\w-]{10,64}$/;
+ if(m.op=='load'){const v=ytOk(m.v,V)?m.v:'',l=ytOk(m.list,L)?m.list:'';if(!v&&!l)return;
+  const q='enablejsapi=1&playsinline=1&autoplay=1&rel=0&origin='+encodeURIComponent(location.origin)+(l?'&list='+l:'')+(l&&!v&&m.idx>0?'&index='+(m.idx|0):'');
+  if(YF)YF.remove();YF=document.createElement('iframe');YF.allow='autoplay; encrypted-media; picture-in-picture; fullscreen';YF.allowFullscreen=true;YF.referrerPolicy='strict-origin-when-cross-origin';
+  YF.src='https://www.youtube.com/embed/'+(v||'videoseries')+'?'+q;YF.title='YouTube';YF.onload=()=>{try{YF.contentWindow.postMessage(JSON.stringify({event:'listening',id:1,channel:'widget'}),'https://www.youtube.com')}catch(e){}};
+  $('ytw').appendChild(YF);$('ytp').classList.remove('hide');YS={st:-1};return}
+ if(!YF)return;
+ const F={play:'playVideo',pause:'pauseVideo',next:'nextVideo',prev:'previousVideo'};
+ if(F[m.op])ytCmd(F[m.op]);if(m.op=='stop')ytStop();if(m.op=='vol')ytCmd('setVolume',[Math.max(0,Math.min(100,+m.v||0))])}
+addEventListener('message',e=>{if(!YF||e.source!==YF.contentWindow||e.origin!='https://www.youtube.com'||typeof e.data!='string')return;
+ let d;try{d=JSON.parse(e.data)}catch(x){return}
+ const i=d&&d.info;if(!i||typeof i!='object')return;
+ if(typeof i.playerState=='number')YS.st=i.playerState;if(i.videoData){YS.title=String(i.videoData.title||'').slice(0,150);YS.author=String(i.videoData.author||'').slice(0,80);YS.v=String(i.videoData.video_id||'').slice(0,11)}
+ if(typeof i.currentTime=='number')YS.t=Math.round(i.currentTime);if(typeof i.duration=='number')YS.d=Math.round(i.duration);if(typeof i.playlistIndex=='number')YS.idx=i.playlistIndex;
+ if(Date.now()-ytAt>900||'playerState' in i||i.videoData){ytAt=Date.now();reply({yt:YS})}});
 fr.onload=send;
 (async()=>{await info();document.title=INFO.name||'App';document.body.style.setProperty('--acc',INFO.color||'#ccc');
  $('by').textContent=[INFO.version?'version '+INFO.version:'',INFO.author?'by '+INFO.author:''].filter(x=>x).join(' · ')+(INFO.version||INFO.author?' · ':'')+'an app made by others: it runs isolated';
@@ -63,13 +141,24 @@ window.onLogin=async()=>{await info();await token()};
 
 static const char QA_JS[] PROGMEM = R"JS(// QuasiOS helper for the pages of script apps (they run isolated: see the app guide)
 (function(){const q={token:null};let ok;q.ready=new Promise(r=>ok=r);
-addEventListener('message',e=>{if(e.source===parent&&e.data&&typeof e.data.qa=='string'){q.token=e.data.qa;ok()}});
+let rid=0;const wait={};q.canPickFolder=false;
+addEventListener('message',e=>{if(e.source!==parent||!e.data)return;const m=e.data;
+ if(typeof m.qa=='string'){q.token=m.qa;q.canPickFolder=!!m.dir;q.canRecord=!!m.rec;ok()}
+ if(m.yt&&typeof q.onyt=='function')try{q.onyt(m.yt)}catch(x){}
+ const k=m.dlR!==undefined?m.dlR:m.pickR!==undefined?m.pickR:m.recR,w=k!==undefined&&wait[k];if(w){delete wait[k];m.err!==undefined?w[1](new Error(m.err)):w[0](m.r)}});
+const ask=m=>new Promise((y,n)=>{const id=++rid;wait[id]=[y,n];m.id=id;parent.postMessage(m,'*')});
 function url(p,a){let u='/app/api'+p+'?t='+encodeURIComponent(q.token||'');if(a)for(const k in a)u+='&'+encodeURIComponent(k)+'='+encodeURIComponent(a[k]);return u}
 async function res(r){const t=r.headers.get('content-type')||'',b=await r.text();if(!r.ok)throw new Error(b||('error '+r.status));return /json/.test(t)?JSON.parse(b):b}
 q.get=async(p,a)=>{await q.ready;return res(await fetch(url(p,a),{cache:'no-store'}))};
 q.post=async(p,body,a)=>{await q.ready;return res(await fetch(url(p,a),{method:'POST',body:typeof body=='string'?body:JSON.stringify(body===undefined?'':body)}))};
 q.toast=(t,err)=>parent.postMessage({toast:String(t),err:!!err},'*');
 q.openFolder=p=>parent.postMessage({open:String(p)},'*');   // the app closes, the NAS shows that folder
+q.openPage=p=>parent.postMessage({page:String(p)},'*');     // the app closes, the NAS shows that page (/music, /weather...)
+q.yt=(op,a)=>parent.postMessage({yt:Object.assign({},a||{},{op:String(op)})},'*');   // YouTube's player, shown by the page around
+q.onyt=null;
+q.canRecord=false;q.record=op=>ask({rec:String(op)});   // 'start', then 'stop' -> the audio (Blob), or 'cancel'
+q.download=(name,data)=>ask({dl:{name:String(name),data}});   // on this device: Downloads, or the folder picked
+q.pickFolder=(on)=>ask({pick:on===null?0:1});                 // -> the folder's name ('' : Downloads again)
 // taps here don't reach the page around (isolated): tell it, so the board's screen counts them
 let tapT=0;['pointerdown','keydown'].forEach(t=>addEventListener(t,()=>{const n=Date.now();if(n-tapT>3000){tapT=n;parent.postMessage({tap:1},'*')}},true));
 function fu(op,a){let u='/app/fs/'+op+'?t='+encodeURIComponent(q.token||'');for(const k in a)u+='&'+k+'='+encodeURIComponent(a[k]);return u}

@@ -1,16 +1,19 @@
 // The apps that live inside the NAS and that not everybody needs (Gallery, Music, Share,
-// Space, QuasiPets, Q Automate, Remote Stats, BTC etc.): always listed in Apps, but OFF until the master turns them on, so a
+// Space, QuasiPets, Q Automate, Remote Stats, BTC etc., Weather): always listed in Apps, but OFF until the master turns them on, so a
 // board uses no memory and no time for apps nobody opens.
 // While one is off a gate answers for it, ahead of its own handlers: its page says it is
 // off (with "Turn it on" for the master), its API answers 409, the guests' links of Share
 // stop. Turning one on works at once (QuasiPets wakes up: its pets didn't age meanwhile).
-// NVS "feat"/"on": one bit per app. /api/feat (GET: the list) and /api/feat?id=&on= (POST, master).
+// NVS "feat"/"on": one bit per app (the first 8; "on2": the next 8). /api/feat (GET: the list) and /api/feat?id=&on= (POST, master).
 // Included by proc_nas.h before the apps.
 #pragma once
 
 namespace pets { static void begin(); static void stop(); }
 namespace rst { static void stop(); }
 namespace mkt { static void stop(); }
+namespace wth { static void stop(); }
+namespace trf { static void stop(); }
+namespace ntf { static void stop(); }
 
 namespace feat {
 
@@ -24,16 +27,19 @@ static const F LIST[] = {
   {"auto", "Q Automate", {"/auto", "/api/auto", nullptr}},
   {"rstat", "Remote Stats", {"/rstat", "/api/rstat", nullptr}},
   {"btc", "BTC etc.", {"/btc", "/api/btc", nullptr}},
+  {"weather", "Weather", {"/weather", "/api/wx", nullptr}},
+  {"traffic", "Traffic", {"/traffic", "/api/trf", nullptr}},
+  {"notify", "Notifications", {"/notify", "/api/ntf", "/n/", nullptr}},
 };
 static const int N = sizeof LIST / sizeof LIST[0];
-enum { GALLERY, MUSIC, SHARE, SPACE, PETS, AUTO, RSTAT, MKT };   // one bit each in a uint8_t: 8 at most
-static uint8_t mask = 0;
+enum { GALLERY, MUSIC, SHARE, SPACE, PETS, AUTO, RSTAT, MKT, WX, TRF, NTF };   // one bit each: 16 at most
+static uint16_t mask = 0;
 static bool loaded = false;
 
 static void load() {
   if (loaded) return;
   prefs.begin("feat", true);
-  mask = prefs.getUChar("on", 0);
+  mask = prefs.getUChar("on", 0) | (uint16_t)prefs.getUChar("on2", 0) << 8;   // (8 apps fitted "on" until 1.0.3)
   prefs.end();
   loaded = true;
 }
@@ -84,10 +90,13 @@ static void set(int i, bool v) {
   load();
   if (on(i) == v) return;
   mask = v ? mask | (1 << i) : mask & ~(1 << i);
-  prefs.begin("feat", false); prefs.putUChar("on", mask); prefs.end();
+  prefs.begin("feat", false); prefs.putUChar("on", mask & 0xFF); prefs.putUChar("on2", mask >> 8); prefs.end();
   if (i == PETS) { if (v) pets::begin(); else pets::stop(); }
   if (i == RSTAT && !v) rst::stop();
   if (i == MKT && !v) mkt::stop();
+  if (i == WX && !v) wth::stop();
+  if (i == TRF && !v) trf::stop();
+  if (i == NTF && !v) ntf::stop();
 }
 
 static void routes() {

@@ -80,7 +80,8 @@ static Print *con = &Serial;                    // where console commands write 
 static char apSsid[32];
 static WebServer server(80);
 
-static Arduino_DataBus *bus = new Arduino_HWSPI(LCD_DC, LCD_CS, PIN_SCK, PIN_MOSI, PIN_MISO, &SPI);
+#include "screencap.h"   // Screen Recorder: the bus below copies the pixels while someone watches
+static Arduino_DataBus *bus = new scap::MirrorBus(new Arduino_HWSPI(LCD_DC, LCD_CS, PIN_SCK, PIN_MOSI, PIN_MISO, &SPI));
 static Arduino_GFX *gfx = nullptr;
 static bool lcdOk = false;
 // The firmware also runs on boards without a screen: at boot it checks whether a
@@ -163,9 +164,9 @@ static void osSettingsRoutes();                      // shared settings API (os.
 static bool sdOk = false, intOk = false;
 // (its date and time of build is FW_BUILD, runtime.h: it tells two builds apart)
 #ifdef QUASIOS_BT
-static const char *OS_VERSION = "QuasiOS-BT 1.0.3";
+static const char *OS_VERSION = "QuasiOS-BT 1.0.4";
 #else
-static const char *OS_VERSION = "QuasiOS 1.0.3";
+static const char *OS_VERSION = "QuasiOS 1.0.4";
 #endif
 static String sdName;               // volume label of the card ("" if none)
 
@@ -452,6 +453,7 @@ static bool detectPanel() {
 #include "eink.h"
 
 static void initDisplay() {
+  scap::stop(); scap::tft = nullptr;     // a new screen (settings): the recorder starts again with it
   if (hasScreen && lcd.drv == 2) {   // e-ink: drawing goes to a canvas in RAM (eink.h)
     einkMode = eink::begin(lcd.w, lcd.h, lcd.rot);
     lcdOk = einkMode;
@@ -475,6 +477,7 @@ static void initDisplay() {
   else
     gfx = new Arduino_ST7735(bus, LCD_RST, lcd.rot, lcd.ips, lcd.w, lcd.h, lcd.c1, lcd.r1, lcd.c2, lcd.r2, lcd.bgr);
   lcdOk = gfx->begin(lcd.drv == 1 ? 40000000 : 27000000);
+  scap::tft = (Arduino_TFT *)gfx;
   W = gfx->width();
   H = gfx->height();
   HDR = H >= 150 ? 14 : 11;

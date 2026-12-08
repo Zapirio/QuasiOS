@@ -14,6 +14,9 @@ on its little screen, price alerts on Telegram (see [BTC etc.](#-btc-etc-bitcoin
 **[Install or update over USB, from the browser → zapirio.github.io/QuasiOS](https://zapirio.github.io/QuasiOS/)**
 · [Installation guide](docs/INSTALL.md) · [Latest release](../../releases/latest)
 
+🛒 **What you need** (the boards, the parts, the 3D-printed case): [the shop](https://www.zapirio.com/esp32-shop/)
+· ❤️ [Support the project](https://brev.link/donation)
+
 ---
 
 ## What it does
@@ -30,6 +33,33 @@ A desk ticker for the markets you follow, on the board's screen and on your phon
   or a move of N %. Sent once when crossed, again only after the price went back.
 - Refreshed every 1, 2, 5 or 15 minutes; it runs inside the NAS, which keeps
   serving your files meanwhile. Needs the board on a Wi-Fi with internet.
+
+### ⛅ Weather
+The weather of your town on the board's screen, among the other pages or always:
+the temperature, an icon, what the sky does, today's highest and lowest, the
+next 3 days. From [Open-Meteo](https://open-meteo.com/), free, no account or
+key. On your home Wi-Fi the board asks by itself; on its own hotspot, a phone
+with the NAS open and mobile data gives it the weather. Its calls to the
+internet take turns with BTC etc. and the others, one at a time, and only when
+the board has memory to spare.
+
+### 🚦 Traffic
+How long your trip takes now, with the traffic: up to 2 routes (e.g. Home >
+Work), on the board's screen with the minutes big (green, orange, red), the
+minutes lost and the arrival time. Only in the days and hours you choose (e.g.
+Monday-Friday 7:00-9:00): outside them it does nothing. From TomTom, with your
+own free key ([developer.tomtom.com](https://developer.tomtom.com/), 2,500
+calls a day free); the places are searched on OpenStreetMap by your phone.
+Its calls take turns with the others, like Weather.
+
+### 🔔 Notifications
+The notifications of your phones, computers and boards on the board's screen
+(a card for some seconds: who, the app, the title, the text) and the last 12
+on a page only the master sees. Each phone or app gets its own secret link: on
+Android, MacroDroid or Tasker send each notification to it; a computer or a
+script just calls it; paired boards and computers use their key. Privacy
+options (no text, or only "new notification") and quiet hours. Nothing goes to
+the internet; kept in RAM only.
 
 ### The NAS (the home screen)
 - **Your files on the network**: browse, upload, download, rename, move from
@@ -48,7 +78,7 @@ A desk ticker for the markets you follow, on the board's screen and on your phon
   a QR code on the screen), **Space** (what fills the card, duplicates),
   **QuasiPets** (digital pets that live in the board), **Q Automate** (rules
   "when → do"), **BTC etc.** (Bitcoin, crypto and stock prices, see
-  above), **Remote Stats** (a computer's CPU, RAM, GPU on the board's
+  above), **Weather**, **Traffic**, **Notifications** (see above), **Remote Stats** (a computer's CPU, RAM, GPU on the board's
   screen).
 
 ### Built-in apps
@@ -65,7 +95,8 @@ A desk ticker for the markets you follow, on the board's screen and on your phon
 | 🌐 ESP Server | Other ESP32 boards keep their logs, files and state here, over HTTP or ESP-NOW |
 
 **Tools** (master only): App Installer, App Uninstaller, App Developer,
-**Firmware Update**, Terminal (the console in the browser), USB Transfer
+**Firmware Update**, **Screen Recorder** (the board's screen live in the
+browser, screenshots and videos, whatever app is open), Terminal (the console in the browser), USB Transfer
 (files over the USB cable from Chrome/Edge).
 
 ### Apps on the microSD (script apps)
@@ -78,7 +109,26 @@ also in every release as `quasios-script-apps.zip`:
 - **Games**, early-90s style, played on the board's screen with the phone as
   joypad, or on the phone itself: Quasi Racer, Iron Gloves, Viking Fury,
   Ptero Hunt, Dino Dash.
-- **Tools**: QR-gen (QR codes for links, e-mails, Telegram, WhatsApp), Wake PC
+- **Media**: Vocalino (voice and sound, growing: the web radio, tens of thousands of
+  stations by country, genre or name from radio-browser.info, favourites, a default one,
+  a sleep timer; YouTube videos and playlists saved by link, played by YouTube's own
+  player; a jump to Music and back. It plays on the phone or PC and its Bluetooth
+  speakers; the board's screen shows what plays. Voice commands in Italian or English,
+  understood by Whisper on the phone or PC (nothing goes to a server): the phone's
+  recorder, an audio file, the browser's microphone where allowed, or voice notes and
+  texts to your own Telegram bot. Radio, volume, YouTube, weather, Bitcoin and your
+  stocks, time, the board's stats, a briefing of the day, and your own commands
+  ("protocols"); it reuses the place of Weather and the symbols of BTC etc. It looks things
+  up on Wikipedia ("search...", "who is..."), and it can chat: with a tiny AI that runs on
+  the phone or PC (Qwen 0.5B, free, offline after a 500 MB download, slow and a bit silly),
+  or with Claude through your own API key (optional web search). Answers aloud,
+  and on the board's screen with Vocalino's eyes, which are also its home screen: they look
+  around, show the time, and fall asleep when nobody is there).
+- **Tools**: PDF Tools (compress, merge, keep or remove pages, pictures or text
+  to PDF, PDF to Word or Excel, with OCR in Italian and English for scans), AI Corrector (cleans the invisible and odd characters AI tools leave
+  in a text or a .docx), QR-gen (QR codes for links, e-mails, Telegram, WhatsApp), Video
+  Saver (a video or its audio from YouTube and other sites onto the board's SD or the
+  computer; **computer only**: Windows, macOS or Linux run its helper with yt-dlp), Wake PC
   (Wake-on-LAN), Text to screen, Image Compressor, Pin
   Tester, Screen Tester, BLE Scanner, Counter (the smallest example).
 
@@ -113,7 +163,7 @@ See [docs/INSTALL.md](docs/INSTALL.md#6-updating).
 | USB | USB-C, the chip's own USB serial |
 
 Other boards: pins and features live in one profile, [`src/board.h`](src/board.h).
-QuasiPC boards are available at the [shop](https://www.zapirio.com/esp32-shop/).
+QuasiPC boards, the parts and the 3D-printed case are at the [shop](https://www.zapirio.com/esp32-shop/).
 
 ---
 

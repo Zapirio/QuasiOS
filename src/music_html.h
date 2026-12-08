@@ -32,7 +32,7 @@ static const char MUSIC_PAGE[] PROGMEM = R"HTML(<!doctype html><html lang="en"><
 #qv .row{padding:5px 2px}
 </style></head>
 <body style="--acc:#a78bfa"><div class="wrap">
-<div class="top"><a href="/">&#8592; NAS</a><span class="mut" id="st" style="font-size:.8em"></span></div>
+<div class="top"><a href="/">&#8592; NAS</a><span class="mut" id="st" style="font-size:.8em"></span><button class="btn hide" id="voc" onclick="toVocalino()" style="padding:5px 12px;font-size:.85em">&#127897;&#65039; Vocalino</button></div>
 <div class="tabs"><button id="t0" class="on" onclick="tab(0)">Songs</button><button id="t1" onclick="tab(1)">Albums</button><button id="t2" onclick="tab(2)">Artists</button><button id="t3" onclick="tab(3)">Folders</button><button id="t4" onclick="tab(4)">Playlists</button></div>
 <input id="q" type="search" placeholder="Search title, artist, album" oninput="QS=this.value.trim().toLowerCase();draw()">
 <div id="v"></div>
@@ -58,6 +58,12 @@ const fname=p=>p.split('/').pop().replace(/\.[^.]+$/,''),T=x=>x.ti||fname(x.p),A
 const mmss=s=>{s=Math.max(0,Math.floor(s||0));return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};
 const cmp=(a,b)=>a.localeCompare(b,undefined,{sensitivity:'base',numeric:true});
 // ---- the list (kept on the board), refreshed behind
+// Vocalino (a script app, if installed): radio and YouTube; opening it closes the NAS (and this music)
+async function vocCheck(){try{const me=await getj('/os/me');if(!me.admin)return;const l=await getj('/os/procs');$('voc').classList.toggle('hide',!l.some(x=>x.id=='@vocalino'))}catch(e){}}
+async function toVocalino(){if(!confirm('Open Vocalino? The music here stops and the NAS closes while it runs.'))return;
+ const r=await fetch('/os/launch?id=@vocalino',{method:'POST'});if(!r.ok)return toast(await r.text(),1);toast('Opening Vocalino...');
+ setTimeout(function poll(){fetch('/os/ping',{cache:'no-store'}).then(r=>r.json()).then(j=>j.proc=='@vocalino'?location.replace('/'):setTimeout(poll,700)).catch(()=>setTimeout(poll,1200))},1500)}
+vocCheck();
 async function boot(){try{STATE=await getj('/api/mus/state')}catch(e){$('v').innerHTML='<div class="empty">Log in (top right) to hear the music</div>';return}
  if(STATE.has)await loadList();else $('v').innerHTML='<div class="empty">Looking for music on the microSD...</div>';
  loadLists();outputs();await post('/api/mus/scan',1);watch()}

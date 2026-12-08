@@ -3,7 +3,7 @@
 # of the NAS page does (Apps > Tools > App Installer):
 #   - the same checks the page makes on the phone: the files at the top of the
 #     folder only, their names, app.json and main.lua there, the id, at most 32
-#     files, 1 MB each, 4 MB in all;
+#     files, 16 MB each, 32 MB in all;
 #   - "appinst begin <id>" on the board: the upload folder /.sys/apps/.inst-<id>
 #     on the microSD (no microSD: it refuses, nothing goes to the internal memory);
 #   - each file sent there with rx (tools/sd_send.py);
@@ -60,8 +60,8 @@ def check(fl):
         v = m.get(k, '')
         if not isinstance(v, str) or len(v) > n or (k == 'name' and not v):
             sys.exit(f'app.json: "{k}" must be text of at most {n} characters')
-    if len(fl) > 32 or sum(len(d) for _, d in fl) > 4 << 20 or any(len(d) > 1 << 20 for _, d in fl):
-        sys.exit('An app can have at most 32 files, 1 MB each, 4 MB in all')
+    if len(fl) > 64 or sum(len(d) for _, d in fl) > 32 << 20 or any(len(d) > 16 << 20 for _, d in fl):
+        sys.exit('An app can have at most 64 files, 16 MB each, 32 MB in all')
     return m
 
 

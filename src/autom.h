@@ -25,6 +25,7 @@
 #ifndef QUASIOS_BT
 #include <HTTPClient.h>
 #include <NetworkClientSecure.h>
+#include "netgate.h"   // HTTPS calls: one at a time in all of QuasiOS, and only with memory to spare
 
 namespace autom {
 
@@ -240,6 +241,7 @@ static void callTask(void *) {
     delete sc;
     delete pc;
   }
+  if (callNow.url.startsWith("https://")) netgate::give(netgate::AUTO);   // its memory is back
   callRes = res;
   callSt = 2;
   vTaskDelete(nullptr);
@@ -248,13 +250,32 @@ static void callTick() {
   if (callSt == 2) { history(callNow.rule, "call " + callNow.url.substring(0, 60) + ": " + callRes); callNow = Call(); callRes = ""; callSt = 0; }
   if (callSt || calls.empty()) return;
   if (!cx[CX_OUT]) { calls.clear(); calls.shrink_to_fit(); return; }
+  bool tls = calls.front().url.startsWith("https://");
+  if (tls && netState != NET_STA) {
+    history(calls.front().rule, "call: the board is not on a Wi-Fi with internet");
+    calls.erase(calls.begin());
+    return;
+  }
+  // HTTPS: it waits its turn (BTC etc., Weather, the update) and memory to spare, up to a minute
+  static uint32_t waitFrom = 0;
+  if (tls && !netgate::take(netgate::AUTO)) {
+    if (!waitFrom) waitFrom = millis() | 1;
+    if (millis() - waitFrom < 60000) return;
+    waitFrom = 0;
+    history(calls.front().rule, "call: not made, " + netgate::why());
+    calls.erase(calls.begin());
+    return;
+  }
+  waitFrom = 0;
   callNow = calls.front();
   calls.erase(calls.begin());
   if (calls.empty()) calls.shrink_to_fit();
-  if (netState != NET_STA && callNow.url.startsWith("https://")) { history(callNow.rule, "call: the board is not on a Wi-Fi with internet"); return; }
-  if (ESP.getMaxAllocHeap() < 50000 && callNow.url.startsWith("https://")) { history(callNow.rule, "call: not enough memory now"); return; }
   callSt = 1;
-  if (xTaskCreate(callTask, "autocall", 10240, nullptr, 1, nullptr) != pdPASS) { callSt = 0; history(callNow.rule, "call: no memory for it"); }
+  if (xTaskCreate(callTask, "autocall", 10240, nullptr, 1, nullptr) != pdPASS) {
+    callSt = 0;
+    if (tls) netgate::give(netgate::AUTO);
+    history(callNow.rule, "call: no memory for it");
+  }
 }
 
 static String runAct(const Rule &r, const Act &a, const String &src, const String &text) {

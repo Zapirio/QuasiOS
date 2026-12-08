@@ -1,0 +1,363 @@
+#!/usr/bin/env python3
+# quasi_saver.py - the computer's helper of the QuasiOS app "Video Saver".
+# Copyright 2026 Zapirio. Licensed under the Apache License, Version 2.0.
+#
+# It works on a COMPUTER only: Windows, macOS or Linux (not on phones or tablets).
+# The QuasiPC keeps the list of the links (the app's page, opened from any device); this
+# program, on the computer, takes them one at a time, downloads them with yt-dlp and puts the
+# file on the QuasiPC's microSD, or keeps it on this computer.
+#
+# What it needs on the computer:
+#   - Python 3.9 or newer          python.org (Windows: tick "Add python.exe to PATH")
+#   - yt-dlp                       python -m pip install -U yt-dlp
+#   - ffmpeg (recommended)         for the best video quality (picture and sound joined) and
+#                                  for MP3; without it: MP4 up to 360p, audio as M4A only.
+#                                  Windows: winget install ffmpeg   macOS: brew install ffmpeg
+#                                  Linux: sudo apt install ffmpeg (or your distribution's)
+# Start it (the QuasiPC's address: quasipc.local, or its IP, e.g. 192.168.1.20):
+#   python quasi_saver.py quasipc.local            (Windows: py quasi_saver.py quasipc.local)
+# It remembers the address (~/.quasi_saver.json) and the account's name, NOT the password: if
+# the QuasiPC has accounts it asks it at each start and keeps it in memory only.
+# Then leave it running while you use Video Saver (Ctrl+C to stop it).
+# Files kept on this computer go to Downloads/QuasiSaver (--out to choose another folder).
+#
+# Keep yt-dlp up to date (python -m pip install -U yt-dlp): the sites change often, and an
+# old yt-dlp stops working with them.
+# Save only what you have the right to save (your videos, Creative Commons, ...): YouTube's
+# terms of service don't allow downloading in general.
+
+import argparse
+import getpass
+import http.client
+import json
+import os
+import platform
+import re
+import shutil
+import socket
+import sys
+import tempfile
+import time
+import urllib.parse
+
+VERSION = "1.0"
+APP = "video-saver"
+CONF = os.path.join(os.path.expanduser("~"), ".quasi_saver.json")
+
+try:
+    import yt_dlp
+except ImportError:
+    print("yt-dlp is missing. Install it with:\n    python -m pip install -U yt-dlp\n(on Windows: py -m pip install -U yt-dlp), then start this again.")
+    sys.exit(1)
+
+
+def say(*a):
+    print(time.strftime("%H:%M:%S"), *a, flush=True)
+
+
+class Board:
+    """The QuasiPC: one HTTP connection at a time (its web server answers one request at a time)."""
+
+    def __init__(self, addr):
+        a = addr.strip()
+        a = re.sub(r"^https?://", "", a).strip("/")
+        self.host, _, port = a.partition(":")
+        self.port = int(port or 80)
+        self.sid = ""          # the login's cookie
+        self.token = ""        # the app's key
+        self.user = ""
+        self.pw = None
+
+    def req(self, method, path, body=None, headers=None, timeout=20):
+        h = dict(headers or {})
+        if self.sid:
+            h["Cookie"] = "sid=" + self.sid
+        c = http.client.HTTPConnection(self.host, self.port, timeout=timeout)
+        try:
+            c.request(method, path, body=body, headers=h)
+            r = c.getresponse()
+            data = r.read()
+            ck = r.getheader("Set-Cookie") or ""
+            m = re.search(r"sid=([^;]*)", ck)
+            if m:
+                self.sid = m.group(1)
+            return r.status, data
+        finally:
+            c.close()
+
+    def json(self, method, path, body=None):
+        st, data = self.req(method, path, body)
+        try:
+            return st, json.loads(data.decode("utf-8") or "{}")
+        except ValueError:
+            return st, {"_text": data.decode("utf-8", "replace")}
+
+    def login(self, conf):
+        """Logged in (when the QuasiPC has accounts). True when the app's key can be asked."""
+        st, me = self.json("GET", "/os/me")
+        if st != 200:
+            return False
+        if me.get("logged") or not me.get("master"):
+            return True                       # already, or a QuasiPC without accounts
+        if not self.user:
+            self.user = conf.get("user") or input("The QuasiPC's account (a name that can edit files): ").strip()
+        if self.pw is None:
+            self.pw = getpass.getpass("Password of %s (kept in memory only): " % self.user)
+        body = urllib.parse.urlencode({"n": self.user, "pw": self.pw})
+        st, data = self.req("POST", "/os/login", body, {"Content-Type": "application/x-www-form-urlencoded"})
+        if st != 200:
+            say("Login refused:", data.decode("utf-8", "replace"))
+            self.pw = None
+            self.user = ""
+            return False
+        conf["user"] = self.user
+        save_conf(conf)
+        return True
+
+    def app_open(self):
+        """The key of Video Saver, if it is the app open on the QuasiPC ("" if not)."""
+        st, info = self.json("GET", "/app/info")
+        if st != 200 or info.get("id") != APP:
+            return ""
+        st, t = self.json("GET", "/app/token")
+        if st != 200:
+            raise PermissionError(t.get("_text") or "the QuasiPC refused the key (%d)" % st)
+        return t.get("t", "")
+
+    def api(self, path, args=None, body=None):
+        q = "?t=" + urllib.parse.quote(self.token)
+        for k, v in (args or {}).items():
+            q += "&" + urllib.parse.quote(k) + "=" + urllib.parse.quote(str(v))
+        if body is None:
+            return self.json("GET", "/app/api" + path + q)
+        st, data = self.req("POST", "/app/api" + path + q, json.dumps(body).encode("utf-8"), {"Content-Type": "text/plain; charset=utf-8"})
+        try:
+            return st, json.loads(data.decode("utf-8") or "{}")
+        except ValueError:
+            return st, {"_text": data.decode("utf-8", "replace")}
+
+    def exists(self, path):
+        d, _, n = path.rpartition("/")
+        st, data = self.req("GET", "/app/fs/list?t=%s&d=%s" % (urllib.parse.quote(self.token), urllib.parse.quote(d or "/")))
+        if st != 200:
+            return False
+        try:
+            return any(x.get("n") == n for x in json.loads(data.decode("utf-8")))
+        except ValueError:
+            return False
+
+    def put(self, path, file, size, progress):
+        """The file onto the microSD, straight (the app's /app/fs/put)."""
+        url = "/app/fs/put/%s/%d/0/%s" % (urllib.parse.quote(self.token, safe=""), size, urllib.parse.quote(path, safe=""))
+        c = http.client.HTTPConnection(self.host, self.port, timeout=60)
+        try:
+            c.putrequest("POST", url)
+            c.putheader("Content-Length", str(size))
+            c.endheaders()
+            sent, last = 0, 0
+            with open(file, "rb") as f:
+                while True:
+                    b = f.read(16384)
+                    if not b:
+                        break
+                    c.send(b)
+                    sent += len(b)
+                    if time.time() - last > 1:
+                        last = time.time()
+                        progress(sent)
+            r = c.getresponse()
+            data = r.read().decode("utf-8", "replace")
+            if r.status != 200:
+                raise IOError(data or "the QuasiPC answered %d" % r.status)
+        finally:
+            c.close()
+
+
+def load_conf():
+    try:
+        with open(CONF, encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {}
+
+
+def save_conf(c):
+    try:
+        with open(CONF, "w", encoding="utf-8") as f:
+            json.dump(c, f)
+    except OSError:
+        pass
+
+
+def has_ffmpeg():
+    return bool(shutil.which("ffmpeg"))
+
+
+def clean_name(s):
+    s = re.sub(r'[\\/:*?"<>|\x00-\x1f]', "_", s).strip(" .")
+    return s[:100] or "video"
+
+
+class Stop(Exception):
+    pass
+
+
+def run_job(b, j, out_dir):
+    jid = j["id"]
+    last = [0.0]
+
+    def up(**kw):
+        kw["id"] = jid
+        st, r = b.api("/h/up", body=kw)
+        if st == 200 and isinstance(r, dict) and r.get("cancel"):
+            raise Stop()
+
+    ff = has_ffmpeg()
+    tmp = tempfile.mkdtemp(prefix="quasi_saver_")
+    try:
+        h = j.get("q", "720")
+        lim = "" if h == "best" else "[height<=%s]" % h
+        opts = {"outtmpl": os.path.join(tmp, "%(title).90B.%(ext)s"), "noplaylist": True, "quiet": True,
+                "no_warnings": True, "noprogress": True, "restrictfilenames": False, "windowsfilenames": True}
+        if j.get("kind") == "audio":
+            if ff:                      # the sound alone, or taken out of the video (ffmpeg)
+                mp3 = j.get("fmt") == "mp3"
+                opts["format"] = "bestaudio/best" if mp3 else "bestaudio[ext=m4a]/bestaudio/best"
+                opts["postprocessors"] = [{"key": "FFmpegExtractAudio", "preferredcodec": "mp3" if mp3 else "m4a", "preferredquality": "192"}]
+            else:                       # no ffmpeg: the sound as the site has it (M4A on YouTube)
+                opts["format"] = "bestaudio[ext=m4a]/bestaudio/best"
+        elif ff:
+            opts["format"] = "bv*%s[ext=mp4]+ba[ext=m4a]/b%s[ext=mp4]/bv*%s+ba/b%s/b" % (lim, lim, lim, lim)
+            opts["merge_output_format"] = "mp4"
+        else:
+            opts["format"] = "b%s[ext=mp4]/b[ext=mp4]/b" % lim
+
+        def hook(d):
+            if time.time() - last[0] < 1 and d.get("status") != "finished":
+                return
+            last[0] = time.time()
+            if d.get("status") == "downloading":
+                tot = d.get("total_bytes") or d.get("total_bytes_estimate") or 0
+                p = 100 * d.get("downloaded_bytes", 0) / tot if tot else 0
+                up(step="dl", p=p)
+            elif d.get("status") == "finished":
+                up(step="conv", p=100)
+
+        opts["progress_hooks"] = [hook]
+        say("Downloading", j["url"])
+        with yt_dlp.YoutubeDL(opts) as y:
+            info = y.extract_info(j["url"], download=False, process=False)   # what it is (quick)
+            if info.get("_type") == "playlist":
+                raise ValueError("that is a playlist: paste the link of one video")
+            up(title=info.get("title") or "", step="dl", p=0)
+            y.process_ie_result(info, download=True)
+        files = [os.path.join(tmp, f) for f in os.listdir(tmp) if not f.endswith((".part", ".ytdl"))]
+        if not files:
+            raise ValueError("yt-dlp made no file")
+        f = max(files, key=os.path.getsize)
+        size = os.path.getsize(f)
+        name = clean_name(os.path.splitext(os.path.basename(f))[0]) + os.path.splitext(f)[1].lower()
+        if j.get("dest") == "pc":
+            os.makedirs(out_dir, exist_ok=True)
+            dst = os.path.join(out_dir, name)
+            base, ext = os.path.splitext(dst)
+            n = 2
+            while os.path.exists(dst):
+                dst = "%s (%d)%s" % (base, n, ext)
+                n += 1
+            shutil.move(f, dst)
+            say("Saved on this computer:", dst)
+            up(done=True, out="pc:" + dst, size=size)
+            return
+        d = (j.get("dir") or "/Videos").rstrip("/") or ""
+        path = d + "/" + name
+        base, ext = os.path.splitext(path)
+        n = 2
+        while b.exists(path):
+            path = "%s (%d)%s" % (base, n, ext)
+            n += 1
+        up(step="up", p=0, size=size)
+        say("To the QuasiPC's SD: %s (%.1f MB)" % (path, size / 1e6))
+        # the board answers one request at a time: no news during the upload, only at its end
+        b.put(path, f, size, lambda s: None)
+        say("Saved on the SD:", path)
+        up(done=True, out="sd:" + path, size=size)
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+def main():
+    ap = argparse.ArgumentParser(description="The computer's helper of the QuasiOS app Video Saver (Windows, macOS, Linux).")
+    ap.add_argument("board", nargs="?", help="the QuasiPC's address: quasipc.local or its IP")
+    ap.add_argument("--out", help="the folder for the files kept on this computer (default: Downloads/QuasiSaver)")
+    a = ap.parse_args()
+    conf = load_conf()
+    addr = a.board or conf.get("board")
+    if not addr:
+        addr = input("The QuasiPC's address (quasipc.local, or its IP like 192.168.1.20): ").strip()
+    conf["board"] = addr
+    save_conf(conf)
+    out_dir = a.out or os.path.join(os.path.expanduser("~"), "Downloads", "QuasiSaver")
+    b = Board(addr)
+    yd = getattr(getattr(yt_dlp, "version", None), "__version__", "?")
+    ff = has_ffmpeg()
+    say("Video Saver helper %s, yt-dlp %s, ffmpeg %s, on %s" % (VERSION, yd, "yes" if ff else "NO (only up to 360p, audio as M4A)", platform.system()))
+    say("QuasiPC:", addr, "- open Video Saver on it (Apps). Ctrl+C to stop.")
+    pc = socket.gethostname()[:32]
+    waiting_said = ""
+    while True:
+        try:
+            if not b.token:
+                if not b.login(conf):
+                    time.sleep(5)
+                    continue
+                b.token = b.app_open()
+                if not b.token:
+                    if waiting_said != "app":
+                        say("Waiting: Video Saver is not open on the QuasiPC.")
+                        waiting_said = "app"
+                    time.sleep(5)
+                    continue
+                say("Connected to Video Saver.")
+                waiting_said = ""
+            st, j = b.api("/h/next", {"name": pc, "v": VERSION, "yd": yd, "ff": "1" if ff else "0"})
+            if st == 401 or st == 403 or st == 503:
+                b.token = ""          # the app was closed (or opened again): a new key
+                if st == 401:
+                    b.sid = ""        # (or the QuasiPC restarted: log in again)
+                continue
+            if st != 200 or not isinstance(j, dict) or not j.get("id"):
+                time.sleep(2)
+                continue
+            try:
+                run_job(b, j, out_dir)
+            except Stop:
+                say("Stopped from the page.")
+            except Exception as e:      # the job fails, the helper goes on
+                msg = str(e).replace("ERROR: ", "")
+                msg = re.sub(r"\x1b\[[0-9;]*m", "", msg)[:190]
+                say("Failed:", msg)
+                try:
+                    b.api("/h/up", body={"id": j["id"], "err": msg})
+                except OSError:
+                    pass
+        except KeyboardInterrupt:
+            print()
+            say("Bye.")
+            return
+        except PermissionError as e:
+            say("The QuasiPC says:", e, "- does this account may use the app and edit files?")
+            time.sleep(10)
+        except OSError as e:
+            if waiting_said != "net":
+                say("Can't reach the QuasiPC (%s): trying again..." % e)
+                waiting_said = "net"
+            b.token = ""
+            time.sleep(5)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except KeyboardInterrupt:
+        print()

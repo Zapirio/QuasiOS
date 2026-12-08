@@ -171,6 +171,7 @@ static void osSwitch(const Proc *p, uint32_t delayMs) { switchTo = p; switchAt =
 static const uint8_t SD_FILES = 5;   // the same for every process, so a live switch needs no remount
 static bool mdnsOn = false, ntpOn = false;
 #include "term_html.h"
+#include "screen_html.h"
 #ifndef QUASIOS_BT
 #include "usb_html.h"
 #endif
@@ -331,18 +332,33 @@ static String runningAppId() {
 // (Settings > Accounts). The system (/os/: logging in, the style, closing the app), the network
 // drive, the downloads and the paired boards stay as they are (they have their own rules), and
 // so do the keys of script apps' pages (/app/api, /app/fs: checked with the key's account).
+// It also notices a device that comes to an app left open on another one (a phone put in a
+// pocket): if nobody used the app for a minute, "/" asks that device what it wants, the NAS
+// or the app (?stay=1). Nothing is closed by itself: some apps work with nobody watching.
 class AppGate : public RequestHandler {
+  uint32_t appIp = 0, appAt = 0;               // the device that used the app last, and when
+  const Proc *appOf = nullptr;                 // ... of this app
+  bool pick = false;                           // this request gets the question
   static bool open(const String &uri) {
     return uri.startsWith("/os/") || uri.startsWith("/dev/") || uri == "/dav" || uri.startsWith("/dav/") || uri == "/dl" || uri == "/raw" ||
            uri.startsWith("/app/api/") || uri.startsWith("/app/fs/") || uri == "/usb.html";
   }
   bool shut(const String &uri) {
-    if (osProc == DEFAULT_PROC || open(uri)) return false;
+    pick = false;
+    if (osProc != appOf) { appOf = osProc; appIp = 0; }   // another app: whoever comes first is its user
+    if (osProc == DEFAULT_PROC) return false;
     String host = server.hostHeader();          // a phone's "is there internet?" probe: the captive portal answers it
     if (dnsOn && host != WiFi.softAPIP().toString() && !host.startsWith(hostName)) return false;
+    bool used = !uri.startsWith("/os/") && !uri.startsWith("/dev/") && uri != "/dav" && !uri.startsWith("/dav/");
+    uint32_t ip = (uint32_t)server.client().remoteIP();
+    bool other = uri == "/" && appIp && ip != appIp && millis() - appAt > 60000 && !server.hasArg("stay");
+    if (used && !other) { appIp = ip; appAt = millis(); }
+    if (open(uri)) return false;
     checkAuth();
     if (isolatedReq && uri.startsWith("/app/")) return false;   // a script app's own page files (its data needs its key)
-    return !isMasterReq() && !appAllowed(authAcc ? authAcc : &guest, runningAppId());
+    if (!isMasterReq() && !appAllowed(authAcc ? authAcc : &guest, runningAppId())) return true;
+    pick = other;
+    return pick;
   }
  public:
   bool canHandle(WebServer &, HTTPMethod, const String &uri) override { return shut(uri); }
@@ -353,10 +369,25 @@ class AppGate : public RequestHandler {
   bool handle(WebServer &s, HTTPMethod, const String &uri) override {
     s.sendHeader("X-Content-Type-Options", "nosniff");
     s.sendHeader("Cache-Control", "no-store");
-    bool page = uri == "/" || uri == "/app/page";
-    if (!page) { s.send(403, "text/plain", "You may not use this app: ask the master"); return true; }
     String n = jsonEsc(osProc->name);
     n.replace("<", "\\u003c");                 // never "</script>" inside the script
+    if (pick) {                                 // an app left open on another device: the NAS, or the app?
+      uint32_t idle = (millis() - appAt) / 60000;
+      s.send(200, "text/html", String("<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
+        "<title>QuasiPC</title><link rel=\"stylesheet\" href=\"/os/app.css?1\"></head><body><div class=\"wrap\"><div class=\"card\" style=\"text-align:center\">"
+        "<div style=\"font-size:3em\">&#128241;</div><h2 id=\"t\"></h2><p class=\"mut\" id=\"m\"></p>"
+        "<div class=\"btns\" style=\"flex-direction:column\"><button class=\"btn pri\" id=\"nas\">&#127968; Close it and open the NAS</button>"
+        "<button class=\"btn\" id=\"keep\"></button></div></div></div>"
+        "<script src=\"/os/app.js?1\"></script><script>const N=\"") + n + "\",I=" + String(idle) + ";"
+        "$('t').textContent=N+' is open';$('m').textContent='It was opened on another device'+(I?', not used for '+(I<60?I+' min':Math.floor(I/60)+' h'):'')+'.';"
+        "$('keep').textContent='Use '+N+' here';$('keep').onclick=()=>location.replace('/?stay=1');"
+        "$('nas').onclick=async()=>{if(await post('/os/exit',1)==null)return;$('bye').classList.remove('hide');"
+        "setTimeout(function poll(){fetch('/os/ping',{cache:'no-store'}).then(r=>r.json()).then(j=>j.proc=='nas'?location.replace('/'):setTimeout(poll,700)).catch(()=>setTimeout(poll,1200))},1500)};"
+        "shell(N)</script></body></html>");
+      return true;
+    }
+    bool page = uri == "/" || uri == "/app/page";
+    if (!page) { s.send(403, "text/plain", "You may not use this app: ask the master"); return true; }
     s.send(403, "text/html", String("<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
       "<title>QuasiPC</title><link rel=\"stylesheet\" href=\"/os/app.css?1\"></head><body><div class=\"wrap\"><div class=\"card\" style=\"text-align:center\">"
       "<div style=\"font-size:3em\">&#128274;</div><h2 id=\"t\"></h2><p class=\"mut\">The QuasiPC is running this app, and your account may not use it. "
@@ -368,6 +399,18 @@ class AppGate : public RequestHandler {
 };
 
 // ---------- system web API (every process has it) ----------
+// Screen sharing (the Screen Recorder's "Share screen" switch, NVS "scap"/"share"): while on,
+// /os/screen.bmp answers anyone on the network, no login (for a headless recorder).
+static int8_t scapShareCache = -1;
+static bool scapShared() {
+  if (scapShareCache < 0) { prefs.begin("scap", true); scapShareCache = prefs.getBool("share", false); prefs.end(); }
+  return scapShareCache == 1;
+}
+static void scapShare(bool on) {
+  prefs.begin("scap", false); prefs.putBool("share", on); prefs.end();
+  scapShareCache = on;
+}
+
 static void osRoutes() {
   server.addHandler(new AppGate());   // first: checked before the app's own routes
 #ifndef QUASIOS_BT
@@ -397,6 +440,49 @@ static void osRoutes() {
   });
 #endif
   server.on("/term", [] { trackClient(); sendGz("text/html", TERM_HTML_GZ, TERM_HTML_GZ_LEN); });
+  // the Screen Recorder (screencap.h): its page, and the screen as a BMP picture (16-bit,
+  // 5-6-5, top-down). ?v=<X-Frame of the last one>: 204 if nothing changed. Master only,
+  // or anyone while the screen is shared.
+  server.on("/os/screen", [] { trackClient(); sendGz("text/html", SCREEN_HTML_GZ, SCREEN_HTML_GZ_LEN); });
+  server.on("/os/screen.bmp", HTTP_GET, [] {
+    if (!scapShared() && !need(P_ADMIN)) return;   // shared: other devices need no login
+    server.sendHeader("Cache-Control", "no-store");
+    if (!hasScreen || einkMode || !scap::tft) { server.send(404, "text/plain", "This board has no screen to record (e-ink screens: not yet)"); return; }
+    bool fresh = !scap::fb;
+    if (!scap::start(W, H)) { server.send(503, "text/plain", "Not enough free memory for a copy of the screen right now: try again in a moment"); return; }
+    if (fresh) redrawScreen();                 // the copy starts empty: the app paints it all again
+    server.sendHeader("X-App", osProc ? osProc->name : "");
+    server.sendHeader("X-Screen", screenOn ? "1" : "0");
+    server.sendHeader("X-Frame", String(scap::ver));
+    if (!fresh && server.arg("v") == String(scap::ver)) { server.send(204); return; }
+    const uint32_t row = (W * 2 + 3) & ~3u, data = row * H, size = 66 + data;
+    uint8_t h[66] = {0};
+    auto put = [&](int at, uint32_t v) { for (int i = 0; i < 4; i++) h[at + i] = v >> (8 * i); };
+    h[0] = 'B'; h[1] = 'M'; put(2, size); put(10, 66);
+    put(14, 40); put(18, W); put(22, (uint32_t)(-(int32_t)H));   // negative height: top-down
+    h[26] = 1; h[28] = 16; put(30, 3); put(34, data);              // 16 bits, BI_BITFIELDS
+    put(38, 2835); put(42, 2835);
+    put(54, 0xF800); put(58, 0x07E0); put(62, 0x001F);            // the 5-6-5 masks
+    server.setContentLength(size);
+    server.send(200, "image/bmp", "");
+    server.sendContent((const char *)h, sizeof h);
+    static uint8_t buf[2048];
+    uint32_t n = 0;
+    for (int y = 0; y < H; y++) {
+      if (n + row > sizeof buf) { server.sendContent((const char *)buf, n); n = 0; }
+      memcpy(buf + n, scap::fb + y * W, W * 2);                  // RISC-V is little-endian, as BMP
+      memset(buf + n + W * 2, 0, row - W * 2);
+      n += row;
+    }
+    if (n) server.sendContent((const char *)buf, n);
+  });
+  // the "Share screen" switch: ?on=1 / ?on=0 (master); without it, only reads it
+  server.on("/os/screen/share", [] {
+    if (!need(P_ADMIN)) return;
+    if (server.hasArg("on")) scapShare(server.arg("on") == "1");
+    server.sendHeader("Cache-Control", "no-store");
+    server.send(200, "application/json", scapShared() ? "{\"on\":1}" : "{\"on\":0}");
+  });
   server.on("/os/term", HTTP_POST, [] {
     if (!need(P_ADMIN)) return;
     struct Cap : Print {
@@ -1079,6 +1165,21 @@ static void runCommand(const String &raw, String &cwd, bool web) {
       rt::handOff(rt::QUASIOS, true);
     } else con->println("update check | apply | back");
 #endif
+  } else if (c == "screen" && !web) {          // USB only: the screen's copy (screencap.h), "screen W H frame" then H rows of hex RGB565
+    bool fresh = !scap::fb;
+    if (!hasScreen || einkMode || !scap::tft) con->println("screen: no screen to copy");
+    else if (!scap::start(W, H)) con->println("screen: not enough memory");
+    else {
+      if (fresh) redrawScreen();
+      con->printf("screen %d %d %lu\n", W, H, (unsigned long)scap::ver);
+      char line[4 * 320 + 2];
+      for (int y = 0; y < H; y++) {
+        int n = 0;
+        for (int x = 0; x < W && x < 320; x++) n += snprintf(line + n, 5, "%04x", scap::fb[y * W + x]);
+        line[n++] = '\n'; line[n] = 0;
+        con->print(line);
+      }
+    }
   } else if (c == "date" && a.size() > 1 && !web) {   // USB only: date <unix time> (e.g. date +%s on the PC)
     uint32_t u = strtoul(a[1].c_str(), nullptr, 10);
     if (a[1] == "clear") {                     // as after a power cut: to try the apps without a clock
@@ -1302,6 +1403,7 @@ static void osTick() {
   rt::updTick();
 #endif
   if (einkMode) eink::tick();
+  scap::tick();
   if (rebootAt && (int32_t)(millis() - rebootAt) >= 0) ESP.restart();
   if (dnsOn) dns.processNextRequest();
   netTick();

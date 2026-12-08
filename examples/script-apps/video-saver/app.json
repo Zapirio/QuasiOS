@@ -1,0 +1,18 @@
+{
+  "api": 1,
+  "id": "video-saver",
+  "name": "Video Saver",
+  "version": "1.0",
+  "author": "Zapirio",
+  "icon": "📥",
+  "color": "#ef4444",
+  "category": "Tools",
+  "description": "Saves a video or its audio (MP3, M4A) from YouTube and other sites on the QuasiPC's SD or on the computer. Works only with a computer (Windows, macOS, Linux) running the helper quasi_saver.py (yt-dlp): it does the work. Only for what you may save.",
+  "hardware": [],
+  "permissions": [
+    "screen",
+    "web",
+    "storage",
+    "files"
+  ]
+}
