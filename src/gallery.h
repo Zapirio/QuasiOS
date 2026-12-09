@@ -231,7 +231,7 @@ static void saveAlbums() {
 
 static void routes() {
   server.addHandler(new ThumbPut());
-  server.on("/gallery", [] { trackClient(); sendGz("text/html", GALLERY_PAGE_GZ, GALLERY_PAGE_GZ_LEN); });
+  server.on("/gallery", [] { sdp::send("gallery"); });   // the page is on the microSD (sdpages.h)
   server.on("/api/gal/scan", HTTP_POST, [] {
     if (!need(P_READ)) return;
     if (!sdOk) { server.send(409, "text/plain", "No microSD in the board"); return; }

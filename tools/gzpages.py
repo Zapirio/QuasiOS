@@ -9,8 +9,6 @@
 # browser unpacks it: about 60 % less flash and 2-3 times less to send on the
 # Wi-Fi. The readable string is not used any more, so the compiler drops it.
 # A file is rewritten only when its pages change (no needless rebuilds).
-# DOC_APPS (the developer guide) too: the board unpacks it with the inflate of its
-# ROM when it writes the plain text to the microSD.
 # Zopfli (pip install zopfli, in PlatformIO's Python) makes the same gzip format
 # 4-8 % smaller than gzip -9, but slowly: a page is packed again only when it
 # changes (its hash is in the first line of the output). Without zopfli: gzip -9.
@@ -59,13 +57,22 @@ if os.path.exists(_agent):
     _o = os.path.join(SRC, "rstat_agent.h")
     if not os.path.exists(_o) or open(_o, "rb").read() != _h:
         open(_o, "wb").write(_h)
+# the pages of the apps that work only with the microSD go to the card instead (tools/sdpages.py)
+sys.path.insert(0, os.path.join(ROOT, "tools"))
+import sdpages
 total = packed = 0
 for fn in sorted(os.listdir(SRC)):
     if not fn.endswith(".h"):
         continue
     src = open(os.path.join(SRC, fn), "rb").read()
-    pages = [(m.group(1).decode(), m.group(3)) for m in RX.finditer(src) if m.group(1).decode() not in SKIP and not m.group(1).startswith(b"SP_")]
+    found = [(m.group(1).decode(), m.group(3)) for m in RX.finditer(src) if m.group(1).decode() not in SKIP and not m.group(1).startswith(b"SP_")]
+    pages = [(n, d) for n, d in found if not sdpages.is_sd(fn, n)]
     if not pages:
+        if found:                       # all on the microSD: an empty header (the old arrays go away)
+            t = "// Made by tools/gzpages.py: the page of src/%s is on the microSD (tools/sdpages.py).\n#pragma once\n" % fn
+            p = os.path.join(OUT, fn)
+            if not os.path.exists(p) or open(p).read() != t:
+                open(p, "w").write(t)
         continue
     h = hashlib.sha1(PACKER.encode() + b"".join(n.encode() + d for n, d in pages)).hexdigest()[:16]
     path = os.path.join(OUT, fn)
@@ -88,14 +95,25 @@ for fn in sorted(os.listdir(SRC)):
     open(path, "w").write(text)
 print("gzpages (%s): web pages %.1f KB -> %.1f KB" % (PACKER, total / 1024, packed / 1024))
 
-# The developer guide also as a file of the project (docs/APP_DEVELOPMENT.txt):
-# written from DOC_APPS, so the two copies can't drift apart. Edit src/docs_apps.h.
-_m = RX.search(open(os.path.join(SRC, "docs_apps.h"), "rb").read())
-if _m and _m.group(1) == b"DOC_APPS":
-    _out = os.path.join(ROOT, "docs", "APP_DEVELOPMENT.txt")
-    if not os.path.exists(_out) or open(_out, "rb").read() != _m.group(3):
-        open(_out, "wb").write(_m.group(3))
-        print("gzpages: docs/APP_DEVELOPMENT.txt updated from src/docs_apps.h")
+# The browser's icons (assets/icons/, already small PNGs: not packed again), served by
+# appShellRoutes() at /favicon.ico (the 32 px PNG inside an .ico, which every browser
+# asks by itself) and /apple-touch-icon.png (iPhone and iPad home screen, 180 px).
+_ic = os.path.join(ROOT, "assets", "icons")
+if os.path.exists(os.path.join(_ic, "favicon-32.png")):
+    import struct
+    _fav = open(os.path.join(_ic, "favicon-32.png"), "rb").read()
+    _ico = struct.pack("<HHHBBBBHHII", 0, 1, 1, 32, 32, 0, 0, 1, 32, len(_fav), 22) + _fav
+    _apl = open(os.path.join(_ic, "apple-touch-icon.png"), "rb").read()
+
+    def _arr(name, d):
+        rows = [", ".join("0x%02x" % b for b in d[i:i + 24]) for i in range(0, len(d), 24)]
+        return "static const uint8_t %s[] PROGMEM = {\n%s};\nstatic const size_t %s_LEN = %d;\n" % (name, ",\n".join(rows), name, len(d))
+    _t = ("// Made by tools/gzpages.py from assets/icons/: do not edit (replace the PNGs there).\n#pragma once\n"
+          + _arr("FAVICON_ICO", _ico) + _arr("APPLE_ICON_PNG", _apl))
+    _o = os.path.join(OUT, "icons.h")
+    if not os.path.exists(_o) or open(_o).read() != _t:
+        open(_o, "w").write(_t)
+    print("gzpages: icons %d + %d bytes" % (len(_ico), len(_apl)))
 
 # the JavaScript of the pages must at least parse (tools/jscheck.py)
 import importlib.util

@@ -23,7 +23,7 @@
 
   UPDATING: quasios-bt.bin changes only when a file of the bt build changes:
   main.cpp board.h kernel.h eink.h os.h accounts.h runtime.h netinfo.h
-  app_common.h docs_apps.h proc_blueradar.h proc_script.h script_html.h
+  app_common.h proc_blueradar.h proc_script.h script_html.h
   term_html.h, lib/lua, the [common]/[env:bt] options of platformio.ini, the
   framework (a line added to one of them, even inside #ifndef QUASIOS_BT,
   moves the line numbers built into it, so the file changes too; and each
@@ -127,6 +127,9 @@
     loader/loader.cpp  the loader (factory slot)
     runtime.h          QuasiOS <-> QuasiOS-BT through the loader; bt_stub.h,
                        bt_hash.cpp (generated) go with it
+    sdpages.h          the pages of Music, Gallery, Phone to SD and Vault: not in the
+                       flash but at the end of quasios-bt.bin on the microSD (packed by
+                       tools/sdpages.py, which btcopy.py and btruntime.py call)
     usbxfer.h          USB Transfer protocol (+ usb_html.h page)
     board.h            the board profile: pins and what the board can do (one
                        block per board; the loader uses it too)
@@ -188,6 +191,9 @@
     netgate.h          one HTTPS call at a time in all of QuasiOS (BTC etc., Weather,
                        Traffic, Q Automate, the update), only with memory to spare; the
                        small GETs in a task (Job) for Weather and Traffic
+    certs.h            whom those calls trust: ~17 common roots built in (gz/certs.h, from
+                       tools/certs.py), the whole list on the microSD (/.sys/certs/roots.bin,
+                       one root read when a site needs it); in place of the framework's list
     fwupdate.h         Firmware Update, inside the NAS (master): a new QuasiOS from the
                        browser, checked, installed through the loader (+ update_html.h;
                        the how is in runtime.h)
@@ -195,18 +201,19 @@
                        PCM; an I2S speaker / jack today, the places for Bluetooth A2DP
                        (ESP32 classic) and USB audio (S2/S3/P4); pins in board.h or set
                        in the page
+    sys_html.h         System: the board's statistics, like a task manager (/system,
+                       /api/sys in os.h; the time of each job: sysmon in kernel.h)
     space.h            Space, inside the NAS: what fills the card; the board lists the
                        files, the phone sums them up and finds duplicates (+ space_html.h)
     pets.h             QuasiPets: digital pets living inside the NAS (+ pets_html.h,
                        pets_data.h made by tools/pets/make_pets.py)
-    docs_apps.h        developer guide: how to make an app
     gz/                the web pages, gzip-compressed (made by tools/gzpages.py)
 
   MAKING AN APP
   -------------
-  Read docs_apps.h (or docs/APP_DEVELOPMENT.txt in the project): the same
-  guide is on the board at /os/docs/apps and on the microSD as
-  /docs/app-development.txt. The internal memory is left free for the user.
+  Read docs/APP_DEVELOPMENT.txt in the project (on GitHub too). It is not in
+  the firmware: the NAS page (Settings > System) opens it from the microSD
+  (/docs/app-development.txt) or from GitHub, and saves it on the card.
   Apps can also be Lua scripts on the microSD, shared as a .zip and installed
   from the NAS page (Apps > Tools > App Installer) without compiling:
   docs/SCRIPT_APPS_DESIGN.md, examples/script-apps/ (counter; ble-scanner:

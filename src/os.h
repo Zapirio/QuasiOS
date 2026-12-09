@@ -43,11 +43,11 @@ static const Proc PROCS[] = {
 #ifndef QUASIOS_BT
   {"extender", "Wi-Fi Extender", "&#127753;", "The board repeats your home Wi-Fi with its hotspot: devices far from the router get internet.",
    3, "#ff50aa", SVC_MDNS | SVC_NTP | SVC_OWNNET, 0, wx::start, wx::tick, wx::stop, wx::redraw, nullptr, nullptr, "Connections", 0},
-  // ---- File management
+  // ---- File and Media
   {"transfer", "Phone to SD", "&#128242;", "Copy files from the phone to the microSD, checked one by one. Two ways: photos and videos sorted by month and year (you pick the months), or any files you choose yourself.",
-   9, "#00e6aa", SVC_SD | SVC_MDNS, 4, xf::start, xf::tick, xf::stop, xf::redraw, nullptr, nullptr, "File management", HW_SDCARD},
+   9, "#00e6aa", SVC_SD | SVC_MDNS, 4, xf::start, xf::tick, xf::stop, xf::redraw, nullptr, nullptr, "File and Media", HW_SDCARD},
   {"vault", "Vault", "&#128272;", "An encrypted folder on the microSD (AES-256): without the password nobody reads the files, not even their names.",
-   5, "#ff2020", SVC_SD | SVC_MDNS, 3, vlt::start, vlt::tick, vlt::stop, vlt::redraw, nullptr, nullptr, "File management", HW_SDCARD},
+   5, "#ff2020", SVC_SD | SVC_MDNS, 3, vlt::start, vlt::tick, vlt::stop, vlt::redraw, nullptr, nullptr, "File and Media", HW_SDCARD},
 #endif
 };
 static const int NPROCS = sizeof PROCS / sizeof PROCS[0];
@@ -341,7 +341,8 @@ class AppGate : public RequestHandler {
   bool pick = false;                           // this request gets the question
   static bool open(const String &uri) {
     return uri.startsWith("/os/") || uri.startsWith("/dev/") || uri == "/dav" || uri.startsWith("/dav/") || uri == "/dl" || uri == "/raw" ||
-           uri.startsWith("/app/api/") || uri.startsWith("/app/fs/") || uri == "/usb.html";
+           uri.startsWith("/app/api/") || uri.startsWith("/app/fs/") || uri == "/usb.html" ||
+           uri == "/favicon.ico" || uri.startsWith("/apple-touch-icon");   // the browser's icons, whatever runs
   }
   bool shut(const String &uri) {
     pick = false;
@@ -608,9 +609,152 @@ static void osRoutes() {
   });
 }
 
+// ---------- System: the board's statistics (the System app, sys_html.h) ----------
+// /api/sys: the chip and QuasiOS, RAM, CPU, storage, network, people, the apps that run by
+// themselves and the time each job of the loop and each FreeRTOS task took (counters from the
+// boot: the page shows the difference between two answers). Master only: it names users and devices.
+#ifndef QUASIOS_BT
+#include "sys_html.h"
+static const char *phyName() {
+  if (!WiFi.isConnected()) return "";
+  wifi_phy_mode_t m;
+  if (esp_wifi_sta_get_negotiated_phymode(&m) != ESP_OK) return "";
+  switch (m) {
+    case WIFI_PHY_MODE_11B: return "802.11b";
+    case WIFI_PHY_MODE_11G: return "802.11g";
+    case WIFI_PHY_MODE_HT20: case WIFI_PHY_MODE_HT40: return "Wi-Fi 4 (802.11n)";
+    case WIFI_PHY_MODE_HE20: return "Wi-Fi 6 (802.11ax)";
+    case WIFI_PHY_MODE_LR: return "Long Range";
+    default: return "";
+  }
+}
+static void sysRoutes() {
+  server.on("/system", [] { trackClient(); sendGz("text/html", SYS_PAGE_GZ, SYS_PAGE_GZ_LEN); });
+  server.on("/api/sys", HTTP_GET, [] {
+    if (!need(P_ADMIN)) return;
+    String j;
+    j.reserve(3072);
+    auto q = [](const String &v) { return "\"" + jsonEsc(v) + "\""; };
+    float tc = temperatureRead();
+    j = "{\"os\":" + q(OS_VERSION) + ",\"build\":" + q(FW_BUILD) + ",\"board\":" + q(BOARD_NAME) +
+        ",\"chip\":" + q(ESP.getChipModel()) + ",\"rev\":" + String(ESP.getChipRevision()) + ",\"cores\":" + String(ESP.getChipCores()) +
+        ",\"mhz\":" + String(ESP.getCpuFreqMHz()) + ",\"flash\":" + String(ESP.getFlashChipSize()) + ",\"fmhz\":" + String(ESP.getFlashChipSpeed() / 1000000) +
+        ",\"psram\":" + String(ESP.getPsramSize()) + ",\"sketch\":" + String(ESP.getSketchSize()) + ",\"slot\":" + String(ESP.getFreeSketchSpace()) +
+        ",\"idf\":" + q(esp_get_idf_version()) + ",\"mac\":" + q(WiFi.macAddress()) +
+        ",\"temp\":" + (isnan(tc) ? String("null") : String(tc, 1)) +
+        ",\"uptime\":" + String((uint32_t)(esp_timer_get_time() / 1000000)) + ",\"crash\":" + q(crashNote) +
+        ",\"cpu\":" + String(cpuPct) + ",\"heap\":" + String(ESP.getFreeHeap()) + ",\"hmin\":" + String(ESP.getMinFreeHeap()) +
+        ",\"block\":" + String(ESP.getMaxAllocHeap()) + ",\"htot\":" + String(ESP.getHeapSize()) + ",\"atboot\":" + String(heapAtBoot) + ",\"marks\":[";
+    for (int i = 0; i < nMarks; i++) j += String(i ? "," : "") + "[" + q(memMarks[i].what) + "," + String(memMarks[i].bytes) + "]";
+    j += "],\"st\":[";
+    for (int s = 0; s < 2; s++) {
+      uint64_t t, u;
+      storeUsage(s, t, u);
+      j += String(s ? "," : "") + "[" + String((double)t, 0) + "," + String((double)u, 0) + "]";
+    }
+    bool ap = WiFi.getMode() & WIFI_MODE_AP, sta = WiFi.isConnected();
+    j += "],\"net\":{\"host\":" + q(hostName + ".local") + ",\"state\":" + String((int)netState) +
+         ",\"ssid\":" + q(sta ? WiFi.SSID() : String("")) + ",\"ip\":" + q(sta ? WiFi.localIP().toString() : String("")) +
+         ",\"rssi\":" + String(sta ? WiFi.RSSI() : 0) + ",\"ch\":" + String(WiFi.channel()) + ",\"phy\":" + q(phyName()) +
+         ",\"ap\":" + q(ap ? String(apSsid) : String("")) + ",\"apip\":" + q(ap ? WiFi.softAPIP().toString() : String("")) +
+         ",\"apn\":" + String(ap ? WiFi.softAPgetStationNum() : 0) + ",\"tx\":" + String(WiFi.getTxPower() / 4.0f, 1) + "}";
+    std::vector<NetClient> cl;
+    listClients(cl);
+    int sess = 0, devOn = 0;
+    for (auto &x : sessions) if (x.tok.length()) sess++;
+    for (auto &d : devs::list) if (d.seen && millis() - d.seen < 600000) devOn++;
+    j += ",\"people\":{\"accounts\":" + String(accounts.size()) + ",\"sessions\":" + String(sess) + ",\"clients\":" + String(cl.size()) +
+         ",\"devices\":" + String(devs::list.size()) + ",\"devon\":" + String(devOn) + ",\"esps\":" + (devs::on ? "true" : "false") + "}";
+    // what runs: the app in front, what starts at the boot, the NAS apps that are on
+    prefs.begin("os", true);
+    String boot = prefs.isKey("run") ? prefs.getString("run", "") : String("");
+    String bootName = prefs.isKey("runname") ? prefs.getString("runname", "") : String("");
+    prefs.end();
+    const Proc *bp = findProc(boot);
+    j += ",\"proc\":{\"id\":" + q(runningAppId()) + ",\"name\":" + q(osProc->name) + "},\"boot\":" +
+         q(bp ? String(bp->name) : bootName.length() ? bootName : String(DEFAULT_PROC->name)) +
+         ",\"bgfiles\":" + (bgFilesNow() ? "true" : "false") + ",\"feats\":[";
+    for (int i = 0; i < feat::N; i++) j += String(i ? "," : "") + "[" + q(feat::LIST[i].id) + "," + q(feat::LIST[i].name) + "," + (feat::on(i) ? "1" : "0") + "]";
+    int ar = 0;
+    for (auto &r : autom::rules) if (r.on) ar++;
+    j += "],\"auto\":" + String(ar);   // Q Automate's rules that are on (0 until it has read them)
+    j += ",\"jobs\":[";
+    for (int i = 0; i < sysmon::nJobs; i++)
+      j += String(i ? "," : "") + "[" + q(sysmon::jobs[i].id) + "," + String((double)sysmon::jobs[i].us, 0) + "," + String(sysmon::jobs[i].runs) + "]";
+    j += "],\"now\":" + String((double)esp_timer_get_time(), 0) + ",\"tasks\":[";
+    UBaseType_t n = uxTaskGetNumberOfTasks() + 2;
+    TaskStatus_t *ts = (TaskStatus_t *)malloc(n * sizeof(TaskStatus_t));
+    if (ts) {
+      configRUN_TIME_COUNTER_TYPE total = 0;
+      n = uxTaskGetSystemState(ts, n, &total);
+      for (UBaseType_t i = 0; i < n; i++)
+        j += String(i ? "," : "") + "[" + q(ts[i].pcTaskName) + "," + String((uint32_t)ts[i].ulRunTimeCounter) + "," +
+             String((uint32_t)ts[i].usStackHighWaterMark) + "," + String((int)ts[i].uxCurrentPriority) + "]";
+      free(ts);
+    }
+    server.sendHeader("Cache-Control", "no-store");
+    server.send(200, "application/json", j + "]}");
+  });
+  // the certificates' list on the microSD (certs.h): how it is, and a new one from the NAS page (master)
+  server.on("/api/certs", HTTP_GET, [] {
+    if (!need(P_READ)) return;
+    File f = sdOk ? SD.open(certs::PATH, "r") : File();
+    uint32_t n = 0;
+    if (f) { uint8_t h[4]; if (f.read(h, 4) == 4) n = certs::rd32(h) / 4; f.close(); }
+    server.send(200, "application/json", String("{\"sd\":") + (sdOk ? "true" : "false") + ",\"card\":" + String(n) +
+                ",\"builtin\":" + String(certs::rd32(CERTS_BUILTIN) / 4) + ",\"found\":" + String(certs::nFound.load()) +
+                ",\"miss\":\"" + jsonEsc(certs::lastMiss) + "\"}");
+  });
+  static File crUp;
+  static String crErr;
+  server.on("/api/certs", HTTP_POST, [] {
+    String tmp = String(certs::PATH) + ".part";
+    if (!crErr.length()) {
+      File f = SD.open(tmp, "r");
+      bool ok = f && certs::validFile(f);
+      if (f) f.close();
+      if (!ok) crErr = "this is not a list of certificates (roots.bin)";
+      else { SD.remove(certs::PATH); if (!SD.rename(tmp, certs::PATH)) crErr = "can't write on the microSD"; }
+    }
+    if (crErr.length()) SD.remove(tmp);
+    if (crErr.length()) server.send(crErr.startsWith("only") ? 403 : 400, "text/plain", crErr);
+    else server.send(200, "text/plain", "The certificates are on the microSD");
+  }, [] {
+    HTTPUpload &up = server.upload();
+    if (up.status == UPLOAD_FILE_START) {
+      crErr = "";
+      checkAuth();
+      if (!isMasterReq()) { crErr = "only the master saves them"; return; }
+      if (!sdOk) { crErr = "no microSD"; return; }
+      mkdirs(SD, certs::DIR);
+      crUp = SD.open(String(certs::PATH) + ".part", "w");
+      if (!crUp) crErr = "can't write on the microSD";
+    } else if (up.status == UPLOAD_FILE_WRITE) {
+      if (crUp && (crUp.size() + up.currentSize > 262144 || crUp.write(up.buf, up.currentSize) != up.currentSize)) { crErr = "too big, or the microSD is full"; crUp.close(); }
+    } else {
+      if (crUp) crUp.close();
+      if (up.status == UPLOAD_FILE_ABORTED && !crErr.length()) crErr = "upload interrupted";
+    }
+  });
+  // the speed between this device and the board: n KB (at most 2 MB) of nothing, timed by the page
+  server.on("/api/sys/speed", HTTP_GET, [] {
+    if (!need(P_ADMIN)) return;
+    uint32_t kb = constrain(server.arg("kb").toInt(), 16, 2048);
+    static uint8_t blk[1024];
+    server.sendHeader("Cache-Control", "no-store");
+    server.setContentLength(kb * 1024);
+    server.send(200, "application/octet-stream", "");
+    for (uint32_t i = 0; i < kb && server.client().connected(); i++) server.sendContent((const char *)blk, sizeof blk);
+  });
+}
+#endif
+
 // ---------- shared settings API (screen, accounts, network) ----------
 // Registered by the process that shows the settings page (the NAS).
 static void osSettingsRoutes() {
+#ifndef QUASIOS_BT
+  sysRoutes();
+#endif
   server.on("/api/bgfiles", HTTP_GET, [] {
     String a;
     for (auto &p : PROCS) if (p.flags & PF_BGFILES) a += String(a.length() ? ", " : "") + p.name;
@@ -1145,6 +1289,24 @@ static void runCommand(const String &raw, String &cwd, bool web) {
     uint32_t s = millis() / 1000;
     con->printf("up %lud %luh %lum %lus\n", (unsigned long)(s / 86400), (unsigned long)(s / 3600 % 24), (unsigned long)(s / 60 % 60), (unsigned long)(s % 60));
 #ifndef QUASIOS_BT
+#ifndef QUASIOS_BT
+  } else if (c == "https" && !web && a.size() > 1) {   // USB only: https <url> - a GET, to check the certificates (certs.h)
+    if (!WiFi.isConnected()) { con->println("https: not on a Wi-Fi with internet"); return; }
+    uint32_t before = certs::lookedAt;
+    for (int t = 0; t < 2; t++) {
+      NetworkClientSecure sc;
+      sc.useBuiltinCACertBundle();
+      HTTPClient h;
+      h.setConnectTimeout(6000);
+      h.setTimeout(8000);
+      int code = h.begin(sc, a[1]) ? h.GET() : -1;
+      h.end();
+      con->printf("https: %s -> %d %s\n", a[1].c_str(), code, code > 0 ? "" : HTTPClient::errorToString(code).c_str());
+      if (code > 0 || !certs::lookup()) break;                    // not a missing root, or not on the card
+      con->println("https: the root was on the microSD, again");
+    }
+    if (certs::lookedAt != before && certs::lastMiss.length()) con->println("https: " + certs::why());
+#endif
   } else if (c == "update" && !web) {   // USB only: update check | apply | back (the files: tools/sd_send.py)
     String op = a.size() > 1 ? a[1] : "check";
     if (!sdOk) { con->println("update: no microSD"); return; }
@@ -1396,17 +1558,17 @@ static void osBoot() {
 static void osTick() {
   osConsole();
   if (switchTo && (int32_t)(millis() - switchAt) >= 0) doSwitch();
-  server.handleClient();
-  osBgTick();
+  SYS_TIME("web", server.handleClient());
+  SYS_TIME("devices", osBgTick());
   fakeClockTick();
 #ifndef QUASIOS_BT
   rt::updTick();
 #endif
   if (einkMode) eink::tick();
-  scap::tick();
+  SYS_TIME("screencap", scap::tick());
   if (rebootAt && (int32_t)(millis() - rebootAt) >= 0) ESP.restart();
-  if (dnsOn) dns.processNextRequest();
-  netTick();
+  if (dnsOn) SYS_TIME("dns", dns.processNextRequest());
+  SYS_TIME("net", netTick());
   osButton();
 
   static uint32_t lastSec = 0;
@@ -1417,7 +1579,7 @@ static void osTick() {
     if (hasScreen && !einkMode && screenOn && aoff && !(osProc->hw & HW_SCREEN) && (int32_t)(millis() - screenActAt) > (int32_t)(aoff * 1000UL) && !spotHolds()) setScreen(false);   // never during a spot   // e-ink: nothing to save
     sampleCpu();
 #ifndef QUASIOS_BT
-    autom::tick();   // Q Automate (nothing when it's off)
+    SYS_TIME("auto", autom::tick());   // Q Automate (nothing when it's off)
 #endif
     static int n = 0;
     if (++n % 10 == 0  && !usbActive()) Serial.printf("cpu %d%%  heap free %lu B (lowest %lu)\n", cpuPct, (unsigned long)ESP.getFreeHeap(),
@@ -1429,6 +1591,7 @@ static void osTick() {
     }
   }
 
-  osProc->tick();
+  certs::tick();   // a root an HTTPS call missed: looked for on the microSD (here: the card shares the bus with the screen)
+  SYS_TIME("app", osProc->tick());
   delay(1);   // let the idle task run (also what makes the CPU % meaningful)
 }

@@ -114,7 +114,9 @@ code{color:var(--acc);word-break:break-all;font-size:.9em}
 #vbody .vph{width:100%;height:100%;object-fit:contain;filter:blur(3px);opacity:.7}
 #vbody .vload{position:absolute;bottom:18px;left:50%;transform:translateX(-50%);background:#000b;border-radius:10px;padding:6px 12px;font-size:.85em;color:var(--mut)}
 .drop{outline:2px dashed var(--acc);outline-offset:-6px}
-.acat{font-size:.78em;text-transform:uppercase;letter-spacing:1px;color:var(--mut);margin:16px 2px 8px}
+.acat{font-size:.78em;text-transform:uppercase;letter-spacing:1px;color:var(--mut);margin:16px 2px 8px;display:flex;align-items:center;gap:6px}
+.agb{margin-left:auto;display:flex;gap:4px}.agb button{background:var(--bg);border:1px solid var(--line);color:var(--fg);border-radius:8px;padding:2px 8px;cursor:pointer}.agb button:disabled{opacity:.35}
+.asrch{width:100%;margin-top:6px}.atile.aed{border-style:dashed}.atile .astar{position:absolute;top:5px;left:8px;color:#ffc83d;font-size:1.05em}#aorgb.on{color:var(--acc,#3d8bff)}
 .agrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:10px}
 .atile{background:var(--bg);border:1px solid var(--line);border-bottom:3px solid var(--c);border-radius:16px;padding:14px 6px 12px;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center}
 .atile:hover{border-color:var(--c)}.atile .aic{font-size:2.3em;line-height:1}.atile b{font-weight:600;font-size:.92em;line-height:1.2}
@@ -124,6 +126,7 @@ code{color:var(--acc);word-break:break-all;font-size:.9em}
 #appbtn{position:relative}#appbtn.alert::after{content:'';position:absolute;top:5px;right:5px;width:10px;height:10px;border-radius:5px;background:#ff5a5a;box-shadow:0 0 0 2px var(--bg)}.atile .sdt{position:absolute;top:6px;right:7px;font-size:.62em;font-weight:700;color:var(--mut);border:1px solid var(--line);border-radius:6px;padding:0 4px}
 .perms{text-align:left;background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:10px 14px;margin:10px 0;font-size:.92em}.perms li{margin:3px 0}.perms ul{margin:6px 0 0;padding-left:20px}
 .inst{display:flex;flex-direction:column;gap:10px;margin:12px 0}
+.sdl{display:flex;flex-direction:column;gap:6px;margin:8px 0;max-height:55vh;overflow:auto}.sdr{padding:11px 12px;border:1px solid var(--line);border-radius:10px;cursor:pointer;background:var(--bg)}.sdr:hover{border-color:var(--acc)}
 #launch{position:fixed;inset:0;background:#000;z-index:50;overflow:hidden}
 #launch .mq{position:absolute;left:0;top:42%;white-space:nowrap;font:700 3.2em ui-monospace,Menlo,monospace;color:var(--acc);animation:mq 2.2s linear infinite}
 #launch p{position:absolute;width:100%;text-align:center;top:60%;color:var(--mut)}
@@ -289,7 +292,8 @@ also while an app is open on the board (not the Wi-Fi Extender: then they wait a
 Another board or screen: try the free pins one by one (<b>Use this pin</b>, then <b>Turn off</b> at the top): the right one turns the light off for real.
 If none does, the light is wired to the power and can't be switched off.</p></div></div>
 <h3>System</h3><div class="help" id="sysinfo">...</div>
-<p class="help">Developers: <a href="/os/docs/apps" target="_blank" style="color:var(--acc)">how to make an app for QuasiOS</a> (the same guide is on the microSD, <code>/docs/app-development.txt</code>).</p>
+<p class="help">Developers: <a href="#" onclick="guide();return false" style="color:var(--acc)">how to make an app for QuasiOS</a> (from the microSD, <code>/docs/app-development.txt</code>, or from GitHub). <a href="#" onclick="guideSave();return false" style="color:var(--acc)">Save the latest on the microSD</a>.</p>
+<p class="help" id="crtl"></p>
 <h3>Board</h3><div class="btns"><button class="btn dan" onclick="if(confirm('Reboot the board?'))post('/api/reboot')">Reboot</button></div></div>
 </div>
 
@@ -826,7 +830,17 @@ async function sysInfo(){const r=await fetch('/os/info');if(!r.ok)return;const i
  $('sysinfo').innerHTML=`${esc(i.os)} on ${esc(i.board||'')} &middot; running <b>${esc(i.name)}</b> &middot; up ${Math.floor(i.uptime/3600)}h ${Math.floor(i.uptime/60)%60}m<br>`+
   `RAM free <b>${kb(i.heap)}</b> of ${kb(i.total)} (lowest ${kb(i.min)}, largest block ${kb(i.block)}) &middot; CPU ${i.cpu}%<br>`+
   'Used at start: '+i.boot.map(x=>`${esc(x.w)} ${kb(x.b)}`).join(', ')+
-  (i.crash?`<br><span style="color:var(--red)">Last crash: ${esc(i.crash)}</span> <a style="color:var(--acc);cursor:pointer" onclick="post('/api/crash').then(sysInfo)">clear</a>`:'')}
+  (i.crash?`<br><span style="color:var(--red)">Last crash: ${esc(i.crash)}</span> <a style="color:var(--acc);cursor:pointer" onclick="post('/api/crash').then(sysInfo)">clear</a>`:'');certInfo()}
+// The certificates of the board's HTTPS calls (certs.h): a few in the firmware, the whole list on the microSD
+// (the phone downloads it from GitHub: tools/certs.py made it from the framework's list)
+const CERTS_RAW='https://raw.githubusercontent.com/Zapirio/QuasiOS/main/assets/certs/roots.bin';
+async function certInfo(){const j=await fetch('/api/certs').then(r=>r.ok&&r.json()).catch(()=>null);if(!j||!$('crtl'))return;
+ $('crtl').innerHTML=`Certificates of the sites (HTTPS): ${j.builtin} common ones in the firmware, ${j.card?`<b>${j.card}</b> in the list on the microSD`:'<b>no list on the microSD</b> (a site with a rarer one can\'t be called)'}${j.found?`, ${j.found} taken from it`:''}.`+
+  (j.miss?` <span style="color:var(--red)">Last one missing: ${esc(j.miss)}.</span>`:'')+(j.sd&&ME.admin?` <a href="#" onclick="certSave();return false" style="color:var(--acc)">${j.card?'Update':'Save'} the list on the microSD</a>.`:'')}
+async function certSave(){toast('Downloading the certificates from GitHub...',0,1);
+ try{const r=await fetch(CERTS_RAW,{cache:'no-store'});if(!r.ok)throw 'GitHub answered '+r.status;
+  const fd=new FormData();fd.append('f',await r.blob(),'roots.bin');const u=await fetch('/api/certs',{method:'POST',body:fd});const t=await u.text();if(!u.ok)throw t;toast(t);certInfo()}
+ catch(e){toast(typeof e=='string'?e:'No internet on this device?',1)}}
 async function clients(nm){if(nm)$('clisub').textContent='Asking the devices their names...';
  const r=await fetch('/api/clients'+(nm?'?names=1':''),{cache:'no-store'});if(!r.ok)return;const d=await r.json();
  const bars=v=>v>=-55?'&#9602;&#9604;&#9606;&#9608;':v>=-67?'&#9602;&#9604;&#9606;':v>=-78?'&#9602;&#9604;':'&#9602;',ago=s=>s<60?'just now':Math.floor(s/60)+' min ago';
@@ -931,33 +945,80 @@ function saveNet(){const c=document.querySelector('input[name=nm]:checked'),m=c?
 function backHint(m){return m.sta?'Not back yet? Check that this phone is on the same Wi-Fi as the board, then reload this page.':
  'Not back yet? The phone may have joined another Wi-Fi. Open its Wi-Fi settings, connect to \u201c'+(m.ap||'QuasiPC')+'\u201d, then open http://'+location.host+' again.'}
 let APPL=[];
-const CATS=['Basic','Office','Connections','File management','Tools','Games'];   // the games last: the useful things first
+const CATS=['Basic','Office','Connections','File and Media','Tools','Games'];
+const FIRST=['@vocalino'];   // first in their group (File and Media), when installed   // the games last: the useful things first
 // QuasiPets lives inside the NAS: a tile that opens its page (no app switch)
 const PETS={id:'pets',feat:'pets',name:'QuasiPets',icon:'&#129370;',desc:'Up to three digital pets that live inside QuasiPC, also while the NAS runs: feed them, play with them, keep them healthy. One can be shown on the board\'s screen. DogC is the first one.',color:'#ff9f1c',cat:'Games',link:'/pets'};
-const SHARE={id:'share',feat:'share',name:'Share',icon:'&#128203;',desc:'A board shared by your devices: pin a text, a link or a file on the phone, take it on the computer. Links for guests to a file or a folder (read only, they expire), with their QR code on the board\'s screen. And the Wi-Fi QR, to let guests join without typing the password.',color:'#22d3ee',cat:'File management',link:'/share'};
-const MUSIC={id:'music',feat:'music',name:'Music',icon:'&#127925;',desc:'The songs of the microSD by title, album, artist and folder, your playlists, and a player with shuffle and repeat. It plays on the phone, or on the board\'s speaker or headphone jack when it has one. The BOOT button pauses (short) or skips (long).',color:'#a78bfa',cat:'File management',link:'/music'};
-const GALLERY={id:'gallery',feat:'gallery',name:'Gallery',icon:'&#128444;',desc:'The photos and videos of the microSD by month, with thumbnails, a viewer to swipe through them, and your own albums. The thumbnails are made by the phone the first time, then they are there for everyone.',color:'#f472b6',cat:'File management',link:'/gallery'};
-const SPACE={id:'space',feat:'space',name:'Space',icon:'&#128202;',desc:'What fills the microSD: the folders and the biggest files, photos / videos / music..., big files not touched for a year, and the duplicates. Tick and delete to free space.',color:'#ff9f1c',cat:'File management',link:'/space'};
+const SHARE={id:'share',feat:'share',name:'Share',icon:'&#128203;',desc:'A board shared by your devices: pin a text, a link or a file on the phone, take it on the computer. Links for guests to a file or a folder (read only, they expire), with their QR code on the board\'s screen. And the Wi-Fi QR, to let guests join without typing the password.',color:'#22d3ee',cat:'File and Media',link:'/share'};
+const MUSIC={id:'music',feat:'music',name:'Music',icon:'&#127925;',desc:'The songs of the microSD by title, album, artist and folder, your playlists, and a player with shuffle and repeat. It plays on the phone, or on the board\'s speaker or headphone jack when it has one. The BOOT button pauses (short) or skips (long).',color:'#a78bfa',cat:'File and Media',link:'/music'};
+const GALLERY={id:'gallery',feat:'gallery',name:'Gallery',icon:'&#128444;',desc:'The photos and videos of the microSD by month, with thumbnails, a viewer to swipe through them, and your own albums. The thumbnails are made by the phone the first time, then they are there for everyone.',color:'#f472b6',cat:'File and Media',link:'/gallery'};
+const SYS={id:'system',name:'System',icon:'&#128200;',desc:'The board at a glance, like a task manager: CPU, RAM, temperature, microSD and internal memory, network and its speed, who is connected, what runs now and what starts at the boot, the chip and the QuasiOS version.',color:'#2ec4b6',cat:'Tools',link:'/system'};
+const SPACE={id:'space',feat:'space',name:'Space',icon:'&#128202;',desc:'What fills the microSD: the folders and the biggest files, photos / videos / music..., big files not touched for a year, and the duplicates. Tick and delete to free space.',color:'#ff9f1c',cat:'File and Media',link:'/space'};
 const DEVSRV={id:'devsrv',name:'ESP Server',icon:'&#127760;',desc:'Other ESP32 boards (sensors, gadgets, DogC) keep their logs, files and state here, over Wi-Fi or wirelessly with ESP-NOW. Off until you turn it on.',color:'#33d6ff',cat:'Connections',server:1};
 const RSTAT={id:'rstat',feat:'rstat',name:'Remote Stats',icon:'&#128223;',desc:'The board\'s screen shows the CPU, RAM, GPU, battery and disks of another device instead of its own: a computer (a small script), an ESP32 board paired with the ESP Server, DogC, or a phone with the page open. Drawn upside down so it isn\'t taken for QuasiPC; when the device stops sending, the screen goes back to QuasiPC by itself.',color:'#4ade80',cat:'Connections',link:'/rstat'};
 const MKT={id:'btc',feat:'btc',name:'BTC etc.',icon:'&#8383;',desc:'The price and the candles of Bitcoin on the board\'s screen, and of what else you want to follow (up to 8): crypto, stocks, ETFs, indices, currencies, gold and oil. Among the screen\'s pages, or always on it. Alerts on Telegram when a price goes above or below a limit, or moves too much. Needs the board on a Wi-Fi with internet.',color:'#f7931a',cat:'Office',link:'/btc'};
-const WX={id:'weather',feat:'weather',name:'Weather',icon:'&#9925;',desc:'The weather now and the next 3 days for your town on the board\'s screen: among the screen\'s pages, or always on it. From Open-Meteo, free, no account. On the home Wi-Fi the board asks by itself; on its own hotspot a phone with the NAS open (and mobile data) gives it.',color:'#38bdf8',cat:'Office',link:'/weather'};
-const TRF={id:'traffic',feat:'traffic',name:'Traffic',icon:'&#128678;',desc:'How long your trip takes now with the traffic (e.g. Home > Work, up to 2 routes) on the board\'s screen, only in the days and hours you choose. From TomTom, with your free key.',color:'#f59e0b',cat:'Office',link:'/traffic'};
-const NTF={id:'notify',feat:'notify',name:'Notifications',icon:'&#128276;',desc:'The notifications of your phones, computers and boards on the board\'s screen, and the last ones here. Android: with MacroDroid or Tasker; computers and scripts: a link; paired boards: their key. Only the master sees them.',color:'#a855f7',cat:'Office',link:'/notify'};
+const WX={id:'weather',feat:'weather',name:'Weather',icon:'&#9925;',desc:'The weather now and the next 3 days for your town on the board\'s screen: among the screen\'s pages, or always on it. From Open-Meteo, free, no account. On the home Wi-Fi the board asks by itself; on its own hotspot a phone with the NAS open (and mobile data) gives it.',color:'#38bdf8',cat:'Basic',link:'/weather'};
+const TRF={id:'traffic',feat:'traffic',name:'Traffic',icon:'&#128678;',desc:'How long your trip takes now with the traffic (e.g. Home > Work, up to 2 routes) on the board\'s screen, only in the days and hours you choose. From TomTom, with your free key.',color:'#f59e0b',cat:'Basic',link:'/traffic'};
+const NTF={id:'notify',feat:'notify',name:'Notifications',icon:'&#128276;',desc:'The notifications of your phones, computers and boards on the board\'s screen, and the last ones here. Android: with MacroDroid or Tasker; computers and scripts: a link; paired boards: their key. Only the master sees them.',color:'#a855f7',cat:'Connections',link:'/notify'};
 const TERM={id:'term',name:'Terminal',icon:'&gt;_',desc:'The command line of QuasiOS: files on the microSD and the internal memory (ls, cd, cat, cp, mv, rm...), memory, Wi-Fi, apps, devices. Only for the master.',color:'#00ff41',cat:'Tools',link:'/term'};
 const SCAP={id:'scap',name:'Screen Recorder',icon:'&#127909;',desc:'The board\'s screen, live and big on a phone, tablet or computer, whatever app is open: take a screenshot or record a video (made by the browser). Only for the master.',color:'#ef4444',cat:'Tools',link:'/os/screen'};
-const USBX={id:'usbx',name:'USB Transfer',icon:'&#128268;',desc:'Move files between a computer and QuasiPC over the USB cable, with no Wi-Fi: about 250 KB/s to the board and 430 KB/s from it. Works in Chrome or Edge on Windows, macOS and Linux.',color:'#ffb000',cat:'File management',usb:1};
+const USBX={id:'usbx',name:'USB Transfer',icon:'&#128268;',desc:'Move files between a computer and QuasiPC over the USB cable, with no Wi-Fi: about 250 KB/s to the board and 430 KB/s from it. Works in Chrome or Edge on Windows, macOS and Linux.',color:'#ffb000',cat:'File and Media',usb:1};
 const FWUP={id:'fwup',name:'Firmware Update',icon:'&#11014;&#65039;',desc:'Installs a new version of QuasiOS from this page, without the USB cable: choose the update made by the build, the board checks it and restarts with it. The previous version is kept to go back to. Only for the master.',color:'#38bdf8',cat:'Tools',link:'/update'};
 const AUTO={id:'auto',feat:'auto',name:'Q Automate',icon:'&#9881;&#65039;',desc:'Rules made by the master: when something happens (a time of day, the free space getting low, a paired device that changes state, sends a value or goes silent...), the board does up to three things (a notification, empty the trash, delete old files, open an app, wake a PC...). Everything stays inside the board.',color:'#34d399',cat:'Tools',link:'/auto'};
 const APPUN={id:'appun',name:'App Uninstaller',icon:'&#128465;',desc:'Removes apps made by others (script apps) from the microSD, with their data or without. Only for the master.',color:'#ff5a5a',cat:'Tools',un:1};
 const APPDEV={id:'appdev',name:'App Developer',icon:'&#128736;',desc:'For whoever makes apps: opens the folder where each app keeps its data and files on the board. Only for the master.',color:'#40c8ff',cat:'Tools',dev:1};
 const APPINST={id:'appinst',name:'App Installer',icon:'&#128230;',desc:'Installs apps made by others (script apps): choose the app\'s .zip file, or its folder, and confirm what it may do.',color:'#c77dff',cat:'Tools',inst:1};
-async function openApps(){if(ME.admin)fetch('/api/fw/state').then(r=>r.ok&&r.json()).then(j=>{if(j&&j.rel&&j.rel.newer&&!/new/.test(FWUP.name)){FWUP.name+=' \u2022 new';}}).catch(()=>{});const FT=await fetch('/api/feat').then(r=>r.json()).catch(()=>({}));for(const x of [PETS,GALLERY,MUSIC,SHARE,SPACE,AUTO,RSTAT,MKT,WX,TRF,NTF])x.off=!FT[x.id];APPL=[MKT,WX,TRF,PETS,GALLERY,MUSIC,SHARE,SPACE,DEVSRV,RSTAT,USBX,...(ME.admin?[NTF,AUTO,APPINST,APPUN,APPDEV,FWUP,SCAP,TERM]:[]),...(await(await fetch('/os/procs')).json()).filter(x=>!x.default)];
- const cats=[...new Set([...CATS.slice(0,-1),...APPL.map(x=>x.cat),'Games'])];
- openSheet(`<h2>Apps<button class="ib x" onclick="closeSheet()">&#10005;</button></h2>`+
- cats.map(c=>{const l=APPL.map((x,i)=>[x,i]).filter(a=>a[0].cat==c);return l.length?`<div class="acat">${esc(c)}</div><div class="agrid">`+
-  l.map(([x,i])=>`<div class="atile" style="--c:${x.color}" onclick="appInfo(${i})"><span class="aic">${ico(x)}</span><b>${esc(x.name)}</b>${x.off?'<span class="sdt" title="Off: the master turns it on">off</span>':''}${x.script||x.bt?`<span class="sdt" title="${x.script?'Made by others, on the microSD':'Lives on the microSD: opens in about 20 s'}">SD</span>`:''}</div>`).join('')+'</div>':''}).join('')+
- '')}
+async function openApps(){if(ME.admin)fetch('/api/fw/state').then(r=>r.ok&&r.json()).then(j=>{if(j&&j.rel&&j.rel.newer&&!/new/.test(FWUP.name)){FWUP.name+=' \u2022 new';}}).catch(()=>{});const FT=await fetch('/api/feat').then(r=>r.json()).catch(()=>({}));for(const x of [PETS,GALLERY,MUSIC,SHARE,SPACE,AUTO,RSTAT,MKT,WX,TRF,NTF])x.off=!FT[x.id];APPL=[MKT,WX,TRF,PETS,GALLERY,MUSIC,SHARE,DEVSRV,RSTAT,USBX,...(ME.admin?[SYS,NTF,AUTO,APPINST,APPUN,APPDEV,FWUP,SCAP,TERM]:[]),...(await(await fetch('/os/procs')).json()).filter(x=>!x.default)];
+ APPL.forEach(x=>{if(x.cat=='File management'||x.cat=='Media')x.cat='File and Media'});   // the old names (apps made before 1.0.5)
+ AQ='';openSheet(`<h2>Apps<button class="ib" id="aorgb" title="Organize: favourites and groups" onclick="AEDIT=!AEDIT;drawApps()">&#9998;</button><button class="ib x" onclick="AEDIT=0;closeSheet()">&#10005;</button></h2>
+ <input class="asrch" id="aq" type="search" placeholder="&#128269; Search apps" autocomplete="off" oninput="AQ=this.value;drawApps()"><div id="apb"></div>`);drawApps()}
+// ---- the apps page: search, favourites, groups. The layout is this device's (localStorage "apporg"):
+// {fav:[ids], groups:[{n:name, a:[ids]}]}. No groups saved: the categories of the apps (CATS).
+// Apps not placed in a saved group go to the group with their category's name (made if missing).
+let AORG=(()=>{try{return JSON.parse(localStorage.getItem('apporg'))||{}}catch(e){return {}}})(),AEDIT=0,AQ='';
+function orgSave(){localStorage.setItem('apporg',JSON.stringify(AORG))}
+function aGroups(){const byId=new Map(APPL.map((x,i)=>[x.id,i])),used=new Set(),out=[];
+ for(const g of AORG.groups||[]){const l=g.a.filter(id=>byId.has(id)&&!used.has(id));l.forEach(id=>used.add(id));out.push({n:g.n,l:l.map(id=>byId.get(id))})}
+ for(const c of [...new Set([...CATS.slice(0,-1),...APPL.map(x=>x.cat),'Games'])]){   // the games last: the useful things first
+  const l=APPL.map((x,i)=>[x,i]).filter(([x])=>x.cat==c&&!used.has(x.id)).sort((a,b)=>FIRST.includes(b[0].id)-FIRST.includes(a[0].id)).map(a=>a[1]);
+  const g=out.find(g=>g.n==c);if(g)g.l.push(...l);else if(l.length)out.push({n:c,l})}
+ return out}
+function orgFix(){AORG.groups=aGroups().map(g=>({n:g.n,a:g.l.map(i=>APPL[i].id)}))}   // from now on the user's own order
+const isFav=x=>(AORG.fav||[]).includes(x.id);
+function aTile(i){const x=APPL[i];return `<div class="atile${AEDIT?' aed':''}" style="--c:${x.color}" onclick="${AEDIT?'appOrg':'appInfo'}(${i})"><span class="aic">${ico(x)}</span><b>${esc(x.name)}</b>${AEDIT?`<span class="astar">${isFav(x)?'&#9733;':'&#9734;'}</span>`:''}${x.off?'<span class="sdt" title="Off: the master turns it on">off</span>':''}${!AEDIT&&(x.script||x.bt)?`<span class="sdt" title="${x.script?'Made by others, on the microSD':'Lives on the microSD: opens in about 20 s'}">SD</span>`:''}</div>`}
+function drawApps(){const b=$('apb');if(!b)return;$('aorgb').classList.toggle('on',!!AEDIT);let h='';
+ if(AQ.trim()){const q=fold(AQ.trim()).split(/\s+/),l=APPL.map((x,i)=>[x,i]).filter(([x])=>{const t=fold(x.name+' '+x.cat+' '+(x.desc||''));return q.every(w=>t.includes(w))})
+   .sort((a,b)=>fold(b[0].name).includes(q[0])-fold(a[0].name).includes(q[0]));   // the name matching first
+  b.innerHTML=l.length?`<div class="agrid" style="margin-top:12px">${l.map(a=>aTile(a[1])).join('')}</div>`:'<p class="note" style="margin-top:14px">No app matches.</p>';return}
+ if(AEDIT)h+=`<p class="note" style="margin:10px 2px 0">Tap an app to make it a favourite or move it. Saved on this device.</p>`;
+ const fav=(AORG.fav||[]).map(id=>APPL.findIndex(x=>x.id==id)).filter(i=>i>=0);
+ if(fav.length)h+=`<div class="acat">&#9733; Favourites</div><div class="agrid">${fav.map(aTile).join('')}</div>`;
+ aGroups().forEach((g,k,all)=>{if(!g.l.length&&!AEDIT)return;
+  h+=`<div class="acat">${esc(g.n)}${AEDIT?`<span class="agb"><button onclick="gMove(${k},-1)" ${k?'':'disabled'} title="Up">&#9650;</button><button onclick="gMove(${k},1)" ${k<all.length-1?'':'disabled'} title="Down">&#9660;</button><button onclick="gRen(${k})" title="Rename">&#9998;</button><button onclick="gDel(${k})" title="Delete the group (its apps go back to their category)">&#128465;</button></span>`:''}</div>`+
+   (g.l.length?`<div class="agrid">${g.l.map(aTile).join('')}</div>`:'<p class="note">Empty: move an app here.</p>')});
+ if(AEDIT)h+=`<div class="btns"><button class="btn" onclick="gNew()">+ New group</button><button class="btn" onclick="orgReset()">Back to the categories</button><button class="btn pri" onclick="AEDIT=0;drawApps()">Done</button></div>`;
+ b.innerHTML=h}
+// one app: favourite, its group, its place in the group
+function appOrg(i){const x=APPL[i],gs=aGroups(),k=gs.findIndex(g=>g.l.includes(i)),pos=gs[k].l.indexOf(i);
+ openSheet(`<div class="ainfo"><span class="aic">${ico(x)}</span><h2 style="color:${x.color}">${esc(x.name)}</h2></div>
+ <label class="prow"><span>&#9733; Favourite (at the top)</span><input type="checkbox" ${isFav(x)?'checked':''} onchange="favSet(${i},this.checked)"></label>
+ <div class="field"><label>Group</label><select onchange="aMoveTo(${i},this.value)">${gs.map((g,j)=>`<option value="${j}" ${j==k?'selected':''}>${esc(g.n)}</option>`).join('')}</select></div>
+ <div class="btns"><button class="btn" onclick="aShift(${i},-1)" ${pos?'':'disabled'}>&#9664; Earlier</button><button class="btn" onclick="aShift(${i},1)" ${pos<gs[k].l.length-1?'':'disabled'}>Later &#9654;</button></div>
+ <div class="btns"><button class="btn pri" onclick="reApps()">Done</button></div>`)}
+function reApps(){const e=AEDIT;openApps().then(()=>{AEDIT=e;drawApps()})}
+function favSet(i,on){const id=APPL[i].id,f=(AORG.fav||[]).filter(x=>x!=id);if(on)f.push(id);AORG.fav=f;orgSave()}
+function aMoveTo(i,k){orgFix();const id=APPL[i].id;AORG.groups.forEach(g=>g.a=g.a.filter(x=>x!=id));AORG.groups[+k].a.push(id);orgSave();appOrg(i)}
+function aShift(i,d){orgFix();const id=APPL[i].id,g=AORG.groups.find(g=>g.a.includes(id)),p=g.a.indexOf(id),q=p+d;if(q<0||q>=g.a.length)return;
+ [g.a[p],g.a[q]]=[g.a[q],g.a[p]];orgSave();appOrg(i)}
+function gMove(k,d){orgFix();const g=AORG.groups,q=k+d;if(q<0||q>=g.length)return;[g[k],g[q]]=[g[q],g[k]];orgSave();drawApps()}
+async function gRen(k){orgFix();const n=await ask('Rename the group','','Rename',0,AORG.groups[k].n);
+ if(n&&n.trim()&&!AORG.groups.some((g,j)=>j!=k&&g.n==n.trim())){AORG.groups[k].n=n.trim().slice(0,30);orgSave()}reApps()}
+async function gDel(k){orgFix();const g=AORG.groups[k];if(!await ask('Delete the group “'+g.n+'”?','Its apps go back to the group of their category.','Delete',1))return reApps();
+ AORG.groups.splice(k,1);orgSave();orgFix();orgSave();reApps()}
+async function gNew(){orgFix();const n=await ask('New group','A name, e.g. Every day','Create',0,'');
+ if(n&&n.trim()&&!AORG.groups.some(g=>g.n==n.trim())){AORG.groups.unshift({n:n.trim().slice(0,30),a:[]});orgSave()}reApps()}
+async function orgReset(){if(!await ask('Back to the categories?','The groups go back to the categories of the apps. The favourites stay.','Reset',1))return reApps();
+ delete AORG.groups;orgSave();reApps()}
 // an app's icon: its picture (script apps, app.json "icon": "icon.png") or its emoji
 const ico=x=>x.img?`<img src="${esc(x.img)}" alt="">`:x.icon;
 const permList=a=>a.perm&&a.perm.length?`<div class="perms"><b>This app can:</b><ul>${a.perm.map(p=>'<li>'+esc(p)+'</li>').join('')}</ul></div>`:'<div class="perms">This app asks for no special permission.</div>';
@@ -1003,11 +1064,39 @@ async function appRemoveGo(i){const a=APPL[i];const r=await fetch(`/os/apps/remo
 // ---- installing a script app: a folder with app.json and main.lua
 const PERMW={'screen':"draw on the board's screen",'button':"use the board's button",'web':'have a page on your phone','storage':'keep its own files on the microSD','wifi-scan':'scan the Wi-Fi networks nearby','bluetooth':'use Bluetooth','pins':"use the board's free pins: buttons, sensors, motors, touch screens",'files':"read and change your files on the microSD from its page (not the system's, nor the Vault)",'lan':'wake the computers of your home network and see which devices are on','nas':'read the place of Weather and the symbols of BTC etc., and ask their prices (no keys or passwords)'};
 let INST=null;
+// The developer guide is not in the firmware: it is on GitHub, and this page saves a copy on the microSD
+// (the phone downloads it: the board needs no internet for it).
+const GUIDE_GH='https://github.com/Zapirio/QuasiOS/blob/main/docs/APP_DEVELOPMENT.txt',GUIDE_RAW='https://raw.githubusercontent.com/Zapirio/QuasiOS/main/docs/APP_DEVELOPMENT.txt',GUIDE_SD='/docs/app-development.txt';
+async function guide(){const w=window.open('about:blank','_blank');
+ const r=await fetch('/api/list?s=0&d=/docs').then(r=>r.ok&&r.json()).catch(()=>null),on=r&&r.ok&&r.files.some(f=>'/docs/'+f.n==GUIDE_SD);
+ const u=on?'/raw?s=0&p='+enc(GUIDE_SD):GUIDE_GH;if(w)w.location=u;else location.href=u}
+async function guideSave(){toast('Downloading the guide from GitHub...',0,1);
+ try{const r=await fetch(GUIDE_RAW,{cache:'no-store'});if(!r.ok)throw 'GitHub answered '+r.status;const t=await r.blob();
+  await fetch('/api/mkdir?s=0&p=/docs',{method:'POST'}).catch(()=>{});
+  const fd=new FormData();fd.append('f',t,'app-development.txt');const u=await fetch('/api/upload?s=0&d=/docs',{method:'POST',body:fd});if(!u.ok)throw await u.text();
+  toast('The guide is on the microSD: '+GUIDE_SD)}
+ catch(e){toast(typeof e=='string'?e:'No internet on this device? The guide is also on GitHub',1)}}
+const ARCH=/\.(zip|tar|tgz|tar\.gz)$/i;   // what the App Installer opens (on the phone): an app's package
 function instStart(){const dir='webkitdirectory' in document.createElement('input')&&!/iPhone|iPad/.test(navigator.userAgent);
- openSheet(`<h2>App Installer</h2><p class="note">Apps made by others usually come as one <b>.zip</b> file: choose it and the board does the rest. (Inside there are <b>app.json</b>, <b>main.lua</b> and maybe a page and pictures: you can also choose that folder, or those files.)</p>
- <div class="inst"><button class="btn pri" onclick="$('instf').click()">Choose the app's .zip file</button>${dir?`<button class="btn" onclick="$('instd').click()">Choose its folder</button>`:''}<button class="btn" onclick="$('instf').click()">Choose its files</button></div>
- <input type="file" id="instd" webkitdirectory multiple hidden onchange="instGot(this.files)"><input type="file" id="instf" multiple hidden onchange="instGot(this.files)">
+ openSheet(`<h2>App Installer</h2><p class="note">Apps made by others come as one file: <b>.zip</b> (or .tar, .tar.gz). Choose it, from this device or from the microSD, and the board does the rest.</p>
+ <div class="inst"><button class="btn pri" onclick="$('instf').click()">&#128241; From this device</button>${SDOK?`<button class="btn pri" onclick="sdPick('/')">&#128190; From the microSD</button>`:''}
+ ${dir?`<button class="btn" onclick="$('instd').click()">For developers: an app's folder</button>`:''}</div>
+ <input type="file" id="instd" webkitdirectory multiple hidden onchange="instGot(this.files)"><input type="file" id="instf" accept=".zip,.tar,.tgz,.gz,application/zip,application/x-tar,application/gzip" hidden onchange="instGot(this.files)">
  <div class="btns"><button class="btn" onclick="openApps()">Back</button></div>`)}
+let SDOK=true;   // (the microSD button: hidden once the card is found missing)
+// the microSD, folders and app packages only
+async function sdPick(d){const r=await fetch(`/api/list?s=0&d=${enc(d)}`).catch(()=>null);
+ if(!r||!r.ok){toast(r?await r.text():'Board not reachable',1);if(r&&r.status==401)openLogin();return}
+ const j=await r.json();if(!j.ok){SDOK=false;toast('No microSD card found',1);return instStart()}
+ const l=j.files.filter(f=>f.d||ARCH.test(f.n)).sort((a,b)=>b.d-a.d||a.n.localeCompare(b.n)),up=d.replace(/\/[^/]+$/,'')||'/',pj=n=>(d=='/'?'':d)+'/'+n;
+ SDL=l.map(f=>pj(f.n));
+ openSheet(`<h2>From the microSD</h2><p class="note mono" style="word-break:break-all">${esc(d)}</p><div class="sdl">
+ ${d!='/'?`<div class="sdr" onclick="sdPick('${esc(up).replace(/'/g,"\\'")}')"><b>&#8592;</b> Back</div>`:''}
+ ${l.map((f,k)=>`<div class="sdr" onclick="${f.d?`sdPick(SDL[${k}])`:`sdGet(SDL[${k}],${f.s})`}">${f.d?'&#128193;':'&#128230;'} ${esc(f.n)}${f.d?'':`<small class="mut"> ${fmt(f.s)}</small>`}</div>`).join('')||'<p class="note">No folders or app packages (.zip, .tar, .tar.gz) here.</p>'}</div>
+ <div class="btns"><button class="btn" onclick="instStart()">Back</button></div>`)}
+let SDL=[];
+async function sdGet(p,size){if(size>48<<20)return toast('Too big for an app (32 MB at most)',1);toast('Reading '+p.split('/').pop()+'...',0,1);
+ try{const r=await fetch(`/dl?s=0&p=${enc(p)}`);if(!r.ok)throw await r.text();instGot([new File([await r.blob()],p.split('/').pop())])}catch(e){toast(String(e),1)}}
 // A .zip is opened here, on the phone (the board only ever gets the plain files).
 // Only "stored" and "deflate" entries, no encryption, no zip64: what every zip tool makes.
 async function unzip(f){const b=new Uint8Array(await f.arrayBuffer()),v=new DataView(b.buffer),u32=o=>v.getUint32(o,true),u16=o=>v.getUint16(o,true);
@@ -1023,17 +1112,35 @@ async function unzip(f){const b=new Uint8Array(await f.arrayBuffer()),v=new Data
   let data;if(meth==0)data=d;else if(meth==8){if(!window.DecompressionStream)throw"this browser can't open .zip files: update it, or choose the app's files";
    data=new Uint8Array(await new Response(new Blob([d]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer())}else throw'unsupported compression in the .zip';
   out.push({name,data})}
- // a single folder at the top (counter/app.json): take what is inside it
- const tops=new Set(out.map(x=>x.name.includes('/')?x.name.split('/')[0]:''));const strip=tops.size==1&&!tops.has('')?[...tops][0].length+1:0;
+ return topFiles(out)}
+// a single folder at the top (counter/app.json): take what is inside it
+function topFiles(out){const tops=new Set(out.map(x=>x.name.includes('/')?x.name.split('/')[0]:''));const strip=tops.size==1&&!tops.has('')?[...tops][0].length+1:0;
  return out.map(x=>x.name.slice(strip)).map((nm,i)=>[nm,out[i].data]).filter(([nm])=>nm&&!nm.includes('/')).map(([nm,d])=>new File([d],nm))}
+// a .tar, or a .tar.gz / .tgz (the browser unpacks the gzip): ustar, GNU long names, pax paths
+async function untar(f){let b=new Uint8Array(await f.arrayBuffer());
+ if(b[0]==0x1f&&b[1]==0x8b){if(!window.DecompressionStream)throw"this browser can't open .tar.gz files: update it, or use the .zip";
+  b=new Uint8Array(await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer())}
+ const td=new TextDecoder(),str=(o,n)=>td.decode(b.subarray(o,o+n)).replace(/\0.*$/s,''),out=[];let o=0,total=0,longName='';
+ while(o+512<=b.length&&b[o]){const size=parseInt(str(o+124,12).trim()||'0',8),type=String.fromCharCode(b[o+156]||48),body=o+512;
+  if(str(o+257,5)!='ustar'&&!/^[0-7 ]+$/.test(str(o+124,12)))throw'this is not a .tar file';
+  let name=longName||((str(o+345,155)?str(o+345,155)+'/':'')+str(o,100));longName='';
+  if(type=='L')longName=str(body,size);
+  else if(type=='x'){const m=/\d+ path=([^\n]*)\n/.exec(td.decode(b.subarray(body,body+size)));if(m)longName=m[1]}
+  else if((type=='0'||type=='7')&&!/(^|\/)(__MACOSX|\.)/.test(name)){if(size>16777216)throw name+' is too big (max 16 MB)';if((total+=size)>33554432)throw'the app is bigger than 32 MB';
+   out.push({name,data:b.slice(body,body+size)})}
+  o=body+Math.ceil(size/512)*512}
+ return topFiles(out)}
 async function instGot(list){
- if(list.length==1&&/\.zip$/i.test(list[0].name)){try{list=await unzip(list[0])}catch(e){return toast(String(e),1)}}
+ if(list.length==1&&/\.(zip|tar|tgz|gz)$/i.test(list[0].name)){try{list=await(/\.zip$/i.test(list[0].name)?unzip(list[0]):untar(list[0]))}catch(e){return toast(String(e),1)}}
+ else if(list.length==1&&/\.(rar|7z|bz2|xz)$/i.test(list[0].name))return toast('This kind of archive can\'t be opened here: use a .zip (or .tar, .tar.gz)',1);
  // only the files at the top of the folder (its data/ folder, if any, is not part of the app)
  const fl=[...list].filter(f=>{const p=(f.webkitRelativePath||f.name).split('/');return p.length<=2&&/^[A-Za-z0-9._-]{1,48}$/.test(f.name)&&f.name[0]!='.'});
  const mf=fl.find(f=>f.name=='app.json');if(!mf)return toast('There is no app.json among these files',1);
  if(!fl.some(f=>f.name=='main.lua'))return toast('There is no main.lua among these files',1);
  let m;try{m=JSON.parse(await mf.text())}catch(e){return toast('app.json is not valid JSON: '+e.message,1)}
  if(typeof m.id!='string'||!/^[a-z0-9][a-z0-9-]{1,23}$/.test(m.id))return toast('The id in app.json must be 2-24 lowercase letters, digits and -',1);
+ for(const [k,n] of [['name',24],['description',300],['author',40],['version',12],['category',20]]){const v=m[k]==null?'':m[k];   // as the board checks them
+  if(typeof v!='string'||[...v].length>n||/[\x00-\x1f]/.test(v)||(k=='name'&&!v.trim()))return toast(`app.json: "${k}" must be text of at most ${n} characters, on one line`,1)}
  const size=fl.reduce((a,f)=>a+f.size,0);if(fl.length>64||size>33554432||fl.some(f=>f.size>16777216))return toast('An app can have at most 64 files, 16 MB each, 32 MB in all',1);
  const old=APPL.find(x=>x.id=='@'+m.id),perms=(Array.isArray(m.permissions)?m.permissions:[]).map(p=>PERMW[p]||('unknown: '+p));
  INST={m,fl};

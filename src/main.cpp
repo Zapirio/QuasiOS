@@ -13,7 +13,7 @@
 //   os.h              process table, boot, main loop, system web API, console
 // The whole map is in README.h. To add a built-in app: write proc_<name>.h with
 // start/tick/stop, include it here and add a line to PROCS in os.h (or make a
-// script app: docs_apps.h).
+// script app: docs/APP_DEVELOPMENT.txt).
 #include "kernel.h"
 #include "app_common.h"
 #ifdef QUASIOS_BT
@@ -25,6 +25,7 @@
 #include "proc_script.h"   // script apps with the "bluetooth" permission run here (the ble module)
 #else
 #include "runtime.h"
+#include "sdpages.h"   // the pages of Music, Gallery, Phone to SD, Vault: on the microSD
 #include "logo.h"
 #include "netinfo.h"
 #include "proc_nas.h"

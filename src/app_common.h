@@ -363,40 +363,6 @@ function shell(name){APPNAME=name;document.body.insertAdjacentHTML('afterbegin',
  return who()}
 )JS";
 
-#include "docs_apps.h"
-
-// The developer guide also as a file on the microSD (rewritten when the firmware
-// has a new one). The internal memory stays free: an older copy there is removed.
-// The guide is kept compressed: the inflate in the chip's ROM unpacks it (~12 KB of RAM
-// for a moment, only when the copy on the card is out of date).
-#include "miniz.h"
-static void writeDocs() {
-  const char *path = "/docs/app-development.txt";
-  if (intOk && LittleFS.exists(path)) { LittleFS.remove(path); LittleFS.rmdir("/docs"); storeChanged(); }
-  if (!sdOk) return;
-  const uint8_t *z = DOC_APPS_GZ;
-  size_t zn = DOC_APPS_GZ_LEN, n = z[zn - 4] | z[zn - 3] << 8 | z[zn - 2] << 16 | (uint32_t)z[zn - 1] << 24;   // gzip trailer: plain size
-  File f = SD.open(path, "r");
-  bool same = f && f.size() == n;
-  if (f) f.close();
-  if (same) return;
-  // The decompressor's state (~11 KB) on the heap, not on the 8 KB stack of the loop
-  uint8_t *txt = (uint8_t *)malloc(n);
-  tinfl_decompressor *d = (tinfl_decompressor *)malloc(sizeof(tinfl_decompressor));
-  if (!txt || !d) { free(txt); free(d); return; }
-  tinfl_init(d);
-  // gzip = 10-byte header (no name: tools/gzpages.py) + raw deflate + 8-byte trailer
-  size_t in = zn - 18, got = n;
-  tinfl_status st = tinfl_decompress(d, z + 10, &in, txt, txt, &got, TINFL_FLAG_USING_NON_WRAPPING_OUTPUT_BUF);
-  free(d);
-  if (st == TINFL_STATUS_DONE && got == n) {
-    mkdirs(SD, "/docs");
-    f = SD.open(path, "w");
-    if (f) { f.write(txt, n); f.close(); storeChanged(); }
-  }
-  free(txt);
-}
-
 // Loaded by every page (the app pages through app.js). Every tap or key says "someone is
 // here" (the screen saver restarts, a dark screen wakes up) and brings the phone's clock;
 // at most every 4 s, and once when the page opens.
@@ -405,9 +371,17 @@ let tapT=0;function tap(){const n=Date.now();if(n-tapT>4000){tapT=n;fetch('/os/t
 ['pointerdown','keydown'].forEach(e=>addEventListener(e,tap,true));tap();
 )JS";
 #include "gz/app_common.h"
+#include "release.h"    // UPDATE_REPO: where the developer guide is
+#include "gz/icons.h"   // the browser's icons (tools/gzpages.py, from assets/icons/)
 
 static void appShellRoutes() {
-  server.on("/os/docs/apps", [] { sendGz("text/plain; charset=utf-8", DOC_APPS_GZ, DOC_APPS_GZ_LEN); });
+  // the browser's icons (assets/icons/ -> gz/icons.h): asked by every browser by itself, kept a week
+  server.on("/favicon.ico", [] { server.sendHeader("Cache-Control", "max-age=604800"); server.send_P(200, "image/x-icon", (PGM_P)FAVICON_ICO, FAVICON_ICO_LEN); });
+  for (const char *p : {"/apple-touch-icon.png", "/apple-touch-icon-precomposed.png"})   // iPhone and iPad home screen
+    server.on(p, [] { server.sendHeader("Cache-Control", "max-age=604800"); server.send_P(200, "image/png", (PGM_P)APPLE_ICON_PNG, APPLE_ICON_PNG_LEN); });
+  // the developer guide lives on GitHub (docs/APP_DEVELOPMENT.txt) and, saved from the NAS page, on the
+  // microSD (/docs/app-development.txt): not in the firmware. Old links go to GitHub.
+  server.on("/os/docs/apps", [] { server.sendHeader("Location", String("https://github.com/") + UPDATE_REPO + "/blob/main/docs/APP_DEVELOPMENT.txt"); server.send(302); });
   server.on("/os/app.css", [] { server.sendHeader("Cache-Control", "max-age=600"); sendGz("text/css", APP_CSS_GZ, APP_CSS_GZ_LEN); });
   server.on("/os/app.js", [] { server.sendHeader("Cache-Control", "max-age=600"); sendGz("application/javascript", APP_JS_GZ, APP_JS_GZ_LEN); });
   server.on("/os/tap.js", [] { server.sendHeader("Cache-Control", "max-age=600"); sendGz("application/javascript", TAP_JS_GZ, TAP_JS_GZ_LEN); });

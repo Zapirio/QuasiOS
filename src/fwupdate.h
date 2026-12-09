@@ -161,6 +161,7 @@ static int dl = 0;                              // 0 nothing, 1 QuasiOS, 2 Quasi
 static uint32_t dGot = 0, dTot = 0, dLast = 0;
 static String dErr;
 static bool dInstall = false;                   // install when ready (the night's automatic update)
+static bool heal = false;                       // this download is QuasiOS-BT of THIS version (healTick)
 static void dlClose() {
   if (df) df.close();
   if (dh) { dh->end(); delete dh; dh = nullptr; }
@@ -173,8 +174,9 @@ static void dlFail(const String &e) {
   dErr = e;
   dl = -1;
   dInstall = false;
+  if (heal) { heal = false; dl = 0; Serial.printf("update: quasios-bt.bin not downloaded: %s\n", e.c_str()); }   // by itself: no error on the update page
 }
-static bool dlOpen(int k) {                     // the connection for file k (a few seconds: TLS)
+static bool dlOpen(int k, const String &url) {  // the connection for file k (a few seconds: TLS)
   if (!netgate::takeWait(netgate::FW, 15000)) { dlFail("Not now (" + netgate::why() + "): try again in a minute"); return false; }
   dGate = true;
   dc = new (std::nothrow) NetworkClientSecure();
@@ -184,7 +186,7 @@ static bool dlOpen(int k) {                     // the connection for file k (a 
   dh->setFollowRedirects(HTTPC_STRICT_FOLLOW_REDIRECTS);   // GitHub sends the files from another server
   dh->setTimeout(15000);
   dh->setUserAgent("QuasiOS");
-  if (!dh->begin(*dc, k ? rel.urlBt : rel.urlOs)) { dlFail("Can't reach GitHub"); return false; }
+  if (!dh->begin(*dc, url)) { dlFail("Can't reach GitHub"); return false; }
   int code = dh->GET();
   if (code != 200) { dlFail(code < 0 ? "Download failed: " + HTTPClient::errorToString(code) : "GitHub answered " + String(code)); return false; }
   int n = dh->getSize();
@@ -208,7 +210,7 @@ static String dlStart(bool install) {
   dErr = "";
   dInstall = install;
   dl = 1;
-  dlOpen(0);
+  dlOpen(0, rel.urlOs);
   return dl == 1 ? "" : dErr;
 }
 static void dlTick() {
@@ -232,13 +234,29 @@ static void dlTick() {
   int k = dl - 1;
   df.close();
   dlClose();
+  if (heal) {                                   // QuasiOS-BT of this version: checked with its fingerprint, then in its place
+    heal = false;
+    dl = 0;
+    String part = String(pathOf(1)) + ".part";
+    uint8_t h[32];
+    File f = SD.open(part, "r");
+    bool ok = f && f.size() == BT_SIZE;
+    if (f) f.close();
+    if (!ok || !rt::fileSha(part.c_str(), h) || memcmp(h, BT_SHA256, 32)) { SD.remove(part); Serial.println("update: the downloaded quasios-bt.bin is not this version's"); return; }
+    if (SD.exists(rt::BTF) && !SD.exists(rt::BTPREV)) SD.rename(rt::BTF, rt::BTPREV);   // maybe the previous version's: kept for going back
+    else SD.remove(rt::BTF);
+    SD.rename(part, rt::BTF);
+    storeChanged();
+    Serial.println("update: quasios-bt.bin of this version downloaded (Blue Radar, the pages of Music, Gallery, Phone to SD, Vault)");
+    return;
+  }
   SD.remove(pathOf(k));
   if (!SD.rename(String(pathOf(k)) + ".part", pathOf(k))) return dlFail("Can't write on the microSD");
   storeChanged();
   String e = rt::verifyFw(pathOf(k), k ? "bt" : "os", up[k]);
   if (e.length()) { SD.remove(pathOf(k)); return dlFail(String(k ? "quasios-bt.bin: " : "") + e); }
   upOk[k] = true;
-  if (k == 0 && rel.urlBt.length()) { dl = 2; dlOpen(1); return; }
+  if (k == 0 && rel.urlBt.length()) { dl = 2; dlOpen(1, rel.urlBt); return; }
   dl = 3;
   if (dInstall) {                               // the automatic update of the night
     dInstall = false;
@@ -262,6 +280,35 @@ static void autoTick() {
   if (tried) return;
   Serial.printf("update: %s found, installing it by itself\n", rel.tag.c_str());
   dlStart(true);
+}
+
+// QuasiOS-BT (Blue Radar, and the pages of Music, Gallery, Phone to SD, Vault: sdpages.h) missing on the
+// card, or of another version: the board downloads the one of its own version from GitHub by itself,
+// with internet (a card put in later, an install that copied only the firmware). A build that is not
+// published (a developer's) has none: tried once per start.
+static void healTick() {
+  static uint32_t nextAt = 90000;               // 1.5 minutes after the start, then every 6 hours if it failed
+  static bool none = false;                     // this version is not on GitHub
+  if (none || dl != 0 || goAt || !sdOk || !online() || !strlen(UPDATE_REPO) || (int32_t)(millis() - nextAt) < 0) return;
+  nextAt = millis() + 6UL * 3600 * 1000;
+  File f = SD.open(rt::BTF, "r");
+  uint8_t t[20];
+  bool good = f && f.size() == BT_SIZE && f.seek(BT_SIZE - 20) && f.read(t, 20) == 20 && !memcmp(t, "QPAGES1", 8) && sdp::rd32(t + 16) == BT_PAGES_CRC;
+  if (f) f.close();
+  if (good) { none = true; return; }            // in place: nothing to do until the next start
+  String tag = tagOf(FW_BUILD);
+  if (!tag.length()) { none = true; return; }
+  String url = String("https://github.com/") + UPDATE_REPO + "/releases/download/" + tag + "/quasios-bt-" + BOARD_ID + ".bin";
+  Serial.printf("update: quasios-bt.bin of this version is not on the microSD: downloading it (%s)\n", tag.c_str());
+  dErr = "";
+  heal = true;
+  dl = 2;
+  if (!dlOpen(1, url)) {
+    heal = false;
+    if (dErr.indexOf("404") >= 0) none = true;  // not published
+    Serial.printf("update: quasios-bt.bin not downloaded: %s\n", dErr.c_str());
+    dl = 0; dErr = "";
+  }
 }
 
 static String stateJson() {
@@ -334,6 +381,7 @@ static void routes() {
 static void tick() {
   dlTick();
   autoTick();
+  healTick();   // QuasiOS-BT of this version missing on the card: downloaded by itself
   if (goAt && (int32_t)(millis() - goAt) >= 0) {
     goAt = 0;
     if (hasScreen) { gfx->fillScreen(RGB565_BLACK); gfx->setTextColor(C_HI); gfx->setTextSize(K()); gfx->setCursor(4, H / 2 - 4 * K()); gfx->print("UPDATING..."); }

@@ -245,7 +245,7 @@ static void start() {
   }
   if (sdOk) mkdirs(SD, ROOT);
   server.addHandler(new PutHandler());
-  server.on("/", [] { trackClient(); sendGz("text/html", PAGE_GZ, PAGE_GZ_LEN); });
+  server.on("/", [] { sdp::send("transfer"); });   // the page is on the microSD (sdpages.h)
   server.on("/api/xf/info", HTTP_GET, [] {
     if (!need(P_READ)) return;
     uint64_t tot = 0, used = 0;

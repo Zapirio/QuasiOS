@@ -164,9 +164,9 @@ static void osSettingsRoutes();                      // shared settings API (os.
 static bool sdOk = false, intOk = false;
 // (its date and time of build is FW_BUILD, runtime.h: it tells two builds apart)
 #ifdef QUASIOS_BT
-static const char *OS_VERSION = "QuasiOS-BT 1.0.4";
+static const char *OS_VERSION = "QuasiOS-BT 1.0.5";
 #else
-static const char *OS_VERSION = "QuasiOS 1.0.4";
+static const char *OS_VERSION = "QuasiOS 1.0.5";
 #endif
 static String sdName;               // volume label of the card ("" if none)
 
@@ -304,6 +304,39 @@ static void sampleCpu() {
   lastT = t;
   lastIdle = idle;
 }
+
+// System (the System app): how much time each job of the main loop takes, in µs from the boot,
+// its own time only (a job inside another, e.g. Weather inside the NAS, is taken off the outer one).
+// The page asks again every few seconds and shows the difference: the share of CPU of each job.
+// SYS_JOB("weather") at the top of a block, or SYS_TIME("web", server.handleClient()).
+namespace sysmon {
+struct Job { const char *id; uint64_t us; uint32_t runs; };
+static Job jobs[24];
+static int nJobs = 0;
+static int64_t childUs[8];            // the time of the jobs inside the ones still running
+static int depth = 0;
+static int slot(const char *id) {
+  for (int i = 0; i < nJobs; i++) if (!strcmp(jobs[i].id, id)) return i;
+  if (nJobs >= 24) return -1;
+  jobs[nJobs] = {id, 0, 0};
+  return nJobs++;
+}
+struct Scope {
+  int k; int64_t t0;
+  explicit Scope(int k) : k(k), t0(esp_timer_get_time()) { if (depth < 8) childUs[depth] = 0; depth++; }
+  ~Scope() {
+    int64_t el = esp_timer_get_time() - t0;
+    depth--;
+    int64_t own = depth < 8 ? el - childUs[depth] : el;
+    if (depth > 0 && depth - 1 < 8) childUs[depth - 1] += el;
+    if (k >= 0) { jobs[k].us += own > 0 ? own : 0; jobs[k].runs++; }
+  }
+};
+}  // namespace sysmon
+#define SYS_CAT2(a, b) a##b
+#define SYS_CAT(a, b) SYS_CAT2(a, b)
+#define SYS_JOB(id) static const int SYS_CAT(_sjk, __LINE__) = sysmon::slot(id); sysmon::Scope SYS_CAT(_sjs, __LINE__)(SYS_CAT(_sjk, __LINE__))
+#define SYS_TIME(id, stmt) do { SYS_JOB(id); stmt; } while (0)
 
 
 static int K() { return H >= 150 ? 2 : 1; }   // scale factor for bigger panels

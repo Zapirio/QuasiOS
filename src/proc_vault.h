@@ -513,7 +513,7 @@ static void start() {
   lockMin = constrain(prefs.getUChar("lock", 10), 1, 60);
   prefs.end();
   server.addHandler(new PutHandler());
-  server.on("/", [] { trackClient(); sendGz("text/html", PAGE_GZ, PAGE_GZ_LEN); });
+  server.on("/", [] { sdp::send("vault"); });   // the page is on the microSD (sdpages.h)
   server.on("/api/vault/state", HTTP_GET, [] {   // does not count as "use": the page polls it
     if (!need(P_READ)) return;
     uint32_t left = unlocked ? lockMin * 60 - min(lockMin * 60, (millis() - lastUse) / 1000) : 0;

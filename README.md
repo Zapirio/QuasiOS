@@ -72,10 +72,16 @@ the internet; kept in RAM only.
 - **Wi-Fi**: its own hotspot with a captive portal (the page opens by itself),
   or your home Wi-Fi, with the hotspot coming back if the home Wi-Fi is lost.
   Reachable at `http://quasipc.local`.
+- **The apps page**: search, favourites at the top, and your own groups (name them,
+  order them, move the apps between them), kept on each phone.
+- **System**: the board at a glance, like a task manager: CPU and RAM (with
+  their last minutes), temperature, microSD and internal memory, network and
+  a speed test, who is connected, what runs now (the share of CPU of each app
+  and each task) and what starts at the boot, the chip and the QuasiOS version.
 - Inside the NAS, each one on or off (Settings):
   **Gallery** (photos by month, thumbnails, albums), **Music** (songs,
   albums, playlists, a player), **Share** (a clipboard, links for guests with
-  a QR code on the screen), **Space** (what fills the card, duplicates),
+  a QR code on the screen), **Space** (what fills the card, duplicates; opened from System),
   **QuasiPets** (digital pets that live in the board), **Q Automate** (rules
   "when → do"), **BTC etc.** (Bitcoin, crypto and stock prices, see
   above), **Weather**, **Traffic**, **Notifications** (see above), **Remote Stats** (a computer's CPU, RAM, GPU on the board's
@@ -94,7 +100,8 @@ the internet; kept in RAM only.
 | 🔐 Vault | An encrypted folder on the microSD (AES-256): without the password nobody reads the files, not even their names |
 | 🌐 ESP Server | Other ESP32 boards keep their logs, files and state here, over HTTP or ESP-NOW |
 
-**Tools** (master only): App Installer, App Uninstaller, App Developer,
+**Tools** (master only): **System** (see above), App Installer (a `.zip`, `.tar` or
+`.tar.gz` from the phone or straight from the microSD), App Uninstaller, App Developer,
 **Firmware Update**, **Screen Recorder** (the board's screen live in the
 browser, screenshots and videos, whatever app is open), Terminal (the console in the browser), USB Transfer
 (files over the USB cable from Chrome/Edge).
@@ -109,7 +116,7 @@ also in every release as `quasios-script-apps.zip`:
 - **Games**, early-90s style, played on the board's screen with the phone as
   joypad, or on the phone itself: Quasi Racer, Iron Gloves, Viking Fury,
   Ptero Hunt, Dino Dash.
-- **Media**: Vocalino (voice and sound, growing: the web radio, tens of thousands of
+- **File and Media**: Vocalino (voice and sound, growing: the web radio, tens of thousands of
   stations by country, genre or name from radio-browser.info, favourites, a default one,
   a sleep timer; YouTube videos and playlists saved by link, played by YouTube's own
   player; a jump to Music and back. It plays on the phone or PC and its Bluetooth
@@ -124,13 +131,17 @@ also in every release as `quasios-script-apps.zip`:
   or with Claude through your own API key (optional web search). Answers aloud,
   and on the board's screen with Vocalino's eyes, which are also its home screen: they look
   around, show the time, and fall asleep when nobody is there).
-- **Tools**: PDF Tools (compress, merge, keep or remove pages, pictures or text
-  to PDF, PDF to Word or Excel, with OCR in Italian and English for scans), AI Corrector (cleans the invisible and odd characters AI tools leave
-  in a text or a .docx), QR-gen (QR codes for links, e-mails, Telegram, WhatsApp), Video
-  Saver (a video or its audio from YouTube and other sites onto the board's SD or the
-  computer; **computer only**: Windows, macOS or Linux run its helper with yt-dlp), Wake PC
-  (Wake-on-LAN), Text to screen, Image Compressor, Pin
-  Tester, Screen Tester, BLE Scanner, Counter (the smallest example).
+  Also: **Image Compressor** (JPEG, PNG and WebP much smaller without visible loss:
+  MozJPEG, WebP, OxiPNG; the phone or PC does the work, the board keeps the files).
+- **Office**: **PDF Tools** (compress, merge, keep or remove pages, pictures or text to
+  PDF, PDF to Word or Excel, with OCR in Italian and English for scans), **AI Corrector**
+  (cleans the invisible and odd characters AI tools leave in a text or a .docx),
+  **QR-gen** (QR codes for links, e-mails, Telegram, WhatsApp).
+- **Connections**: **Wake PC** (Wake-on-LAN), **BLE Scanner**.
+- **Tools**: **Video Saver** (a video or its audio from YouTube and other sites onto the
+  board's SD or the computer; **computer only**: Windows, macOS or Linux run its helper
+  with yt-dlp), **Pin Tester**, **Screen Tester**.
+- **Basic**: **Text to screen**, **Counter** (the smallest example).
 
 ### No screen needed
 Every app works from its web page alone: the screen is an extra. With a

@@ -44,8 +44,8 @@ function edit(i){EDIT=i;const p=i>=0?S.pcs[i]:{n:'',mac:'',ip:''};
   <div class="field">IP address (optional: to see if it's on)<input id="ip" value="${esc(p.ip)}" placeholder="192.168.1.20" inputmode="decimal"></div>
   <div class="field">MAC address<div style="display:flex;gap:6px"><input id="mac" value="${esc(p.mac)}" placeholder="1A:2B:3C:4D:5E:6F" style="flex:1"><button type="button" class="btn" style="width:auto;padding:8px 10px" onclick="findMac()">Find it</button></div></div>
   <p class="mut" style="font-size:.85em">"Find it": with the PC on, from its IP.</p>
-  <div class="btns">${i>=0?'<button class="btn dan" onclick="save(1)">Remove</button>':''}<button class="btn" onclick="EDIT=null;draw()">Cancel</button><button class="btn pri" onclick="save(0)">Save</button></div></div>`}
-async function save(del){const i=EDIT;if(del&&!confirm('Remove '+S.pcs[i].n+'?'))return;
+  <div class="btns">${i>=0?'<button class="btn dan" onclick="this.dataset.ok?save(1):(this.dataset.ok=1,this.textContent='Sure? Tap again')">Remove</button>':''}<button class="btn" onclick="EDIT=null;draw()">Cancel</button><button class="btn pri" onclick="save(0)">Save</button></div></div>`}
+async function save(del){const i=EDIT;
  const a={i:i+1,n:$('n').value,mac:$('mac').value,ip:$('ip').value.trim()};if(del)a.del='1';
  try{S=await qa.post('/set','',a);if(!Array.isArray(S.pcs))S.pcs=[];EDIT=null;draw()}catch(e){qa.toast(e.message,true)}}
 async function findMac(){const ip=$('ip').value.trim();if(!ip)return qa.toast('Type the IP address first',true);qa.toast('Asking '+ip+'...');

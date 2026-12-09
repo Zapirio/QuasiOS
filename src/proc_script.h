@@ -233,7 +233,10 @@ static bool parseManifest(const String &json, const String &folder, Manifest &m)
   else if (folder.length() && m.id != folder) m.err = "the id in app.json (" + m.id + ") is not the folder's name";
   else if (isBuiltin(m.id)) m.err = "its id is the same as a built-in app's";
   else if (!m.name.length() || !plainText(m.name, 24)) m.err = "the name must be 1-24 characters";
-  else if (!plainText(m.desc, 300) || !plainText(m.author, 40) || !plainText(m.version, 12) || !plainText(m.cat, 20)) m.err = "a text in app.json is too long";
+  else if (!plainText(m.desc, 300)) m.err = "the description must be at most 300 characters, on one line";
+  else if (!plainText(m.author, 40)) m.err = "the author must be at most 40 characters";
+  else if (!plainText(m.version, 12)) m.err = "the version must be at most 12 characters";
+  else if (!plainText(m.cat, 20)) m.err = "the category must be at most 20 characters";
   else if (m.api < 1) m.err = "app.json has no \"api\" number";
   else if (m.api > API) m.err = "it needs a newer QuasiOS (api " + String(m.api) + ")";
   bool hexOk = m.color.length() == 7 && m.color[0] == '#';

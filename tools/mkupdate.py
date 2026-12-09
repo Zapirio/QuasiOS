@@ -93,6 +93,32 @@ def sd_zip(out, b, btb):             # the microSD's contents, with the QuasiOS-
 
 def apps_zip(out):                   # the example script apps and games, each a .zip for the App Installer
     ex = os.path.join(root, "examples", "script-apps")
+    # each one must pass the App Installer's checks (tools/app_install.py), or the
+    # users of the release can't install it (it happened: descriptions over 300 characters)
+    import json as _j
+    bad = []
+    for f in sorted(os.listdir(ex)):
+        if not f.endswith(".zip"):
+            continue
+        try:
+            with zipfile.ZipFile(os.path.join(ex, f)) as az:   # read as the installer does: one top folder = its content
+                items = [i for i in az.infolist() if not i.is_dir() and not re.search(r"(^|/)(__MACOSX|\.)", i.filename)]
+                tops = {i.filename.split("/")[0] if "/" in i.filename else "" for i in items}
+                cut = len(next(iter(tops))) + 1 if len(tops) == 1 and "" not in tops else 0
+                items = [i for i in items if "/" not in i.filename[cut:]]
+                names = [i.filename[cut:] for i in items]
+                m = _j.loads(az.read(items[names.index("app.json")]))
+                sizes = [i.file_size for i in items]
+        except Exception as e:
+            bad.append("%s: %s" % (f, e)); continue
+        for k, n in (("name", 24), ("description", 300), ("author", 40), ("version", 12), ("category", 20)):
+            v = m.get(k, "")
+            if not isinstance(v, str) or len(v) > n or (k == "name" and not v):
+                bad.append('%s: "%s" longer than %d characters' % (f, k, n))
+        if "main.lua" not in names or len(names) > 64 or sum(sizes) > 32 << 20 or max(sizes) > 16 << 20:
+            bad.append("%s: no main.lua, or more than 64 files / 16 MB each / 32 MB in all" % f)
+    if bad:
+        raise SystemExit("mkupdate: these apps would be refused by the App Installer:\n  " + "\n  ".join(bad))
     z = os.path.join(out, "quasios-script-apps.zip")
     with zipfile.ZipFile(z + ".tmp", "w", zipfile.ZIP_STORED) as zf:
         for f in sorted(os.listdir(ex)):
@@ -105,7 +131,7 @@ def apps_zip(out):                   # the example script apps and games, each a
 
 def make(source, target, env):
     osb = os.path.join(root, ".pio", "build", "quasios", "firmware.bin")
-    btb = os.path.join(root, ".pio", "build", "bt", "firmware.bin")
+    btb = os.path.join(root, "sd-card", ".sys", "runtime", "quasios-bt.bin")   # with the apps' pages (tools/sdpages.py)
     if not os.path.exists(osb):
         return
     b = board_id()

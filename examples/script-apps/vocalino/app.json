@@ -2,11 +2,11 @@
   "api": 1,
   "id": "vocalino",
   "name": "Vocalino",
-  "version": "0.4",
+  "version": "0.5",
   "author": "Zapirio",
   "icon": "🎙️",
   "color": "#8b5cf6",
-  "category": "Media",
+  "category": "File and Media",
   "description": "Voice and sound, with eyes on the board's screen. Web radio, YouTube, a jump to Music. Voice commands (Italian, English), also via Telegram: radio, weather, Bitcoin and your stocks, time, stats, a daily briefing, Wikipedia, a chat (tiny local AI or Claude), your own commands.",
   "hardware": [],
   "permissions": [

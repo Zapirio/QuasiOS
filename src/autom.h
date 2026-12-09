@@ -189,11 +189,13 @@ static String cleanFolder(const String &dir, uint32_t days) {   // files older t
 // ---------------------------------------------------------------- calls out (http / https)
 // One at a time, in a task of its own (TLS needs ~45 KB of heap and a big stack: only
 // while the call runs). The result goes to the history when it comes.
-struct Call { String rule, url, method, body; };
+struct Call { String rule, url, method, body; bool again = false; };   // again: already tried a second time
 static std::vector<Call> calls;            // waiting
 static Call callNow;
 static String callRes;
 static volatile uint8_t callSt = 0;        // 0 idle, 1 running, 2 done
+static volatile bool callFail = false;     // no answer (the connection, or the site's certificate)
+static uint32_t callFrom = 0;              // millis() when it started
 static String pctEnc(const String &s) {
   String o;
   for (char c : s) { if (isalnum((unsigned char)c) || strchr("-_.~", c)) o += c; else { char b[4]; snprintf(b, sizeof b, "%%%02X", (uint8_t)c); o += b; } }
@@ -225,12 +227,12 @@ static void callTask(void *) {
     bool ok;
     if (callNow.url.startsWith("https://")) { sc = new (std::nothrow) NetworkClientSecure(); if (sc) sc->useBuiltinCACertBundle(); ok = sc && h.begin(*sc, callNow.url); }
     else { pc = new (std::nothrow) WiFiClient(); ok = pc && h.begin(*pc, callNow.url); }
-    if (!ok) res = "can't start the call";
+    if (!ok) { res = "can't start the call"; callFail = true; }
     else {
       int code;
       if (callNow.method == "POST") { h.addHeader("Content-Type", "text/plain; charset=utf-8"); code = h.POST(callNow.body); }
       else code = h.GET();
-      if (code <= 0) res = HTTPClient::errorToString(code);
+      if (code <= 0) { res = HTTPClient::errorToString(code); callFail = true; }
       else {
         res = "answered " + String(code);
         int sz = h.getSize();
@@ -247,7 +249,14 @@ static void callTask(void *) {
   vTaskDelete(nullptr);
 }
 static void callTick() {
-  if (callSt == 2) { history(callNow.rule, "call " + callNow.url.substring(0, 60) + ": " + callRes); callNow = Call(); callRes = ""; callSt = 0; }
+  if (callSt == 2) {
+    // the site's certificate was not among the board's: looked for on the microSD now (certs.h); found: once more
+    bool looked = callFail && callNow.url.startsWith("https://") && (certs::want.load() || (certs::lookedAt && (int32_t)(certs::lookedAt - callFrom) >= 0));
+    bool got = looked && (certs::want.load() ? certs::lookup() : !certs::lastMiss.length());
+    if (got && !callNow.again) { callNow.again = true; calls.insert(calls.begin(), callNow); }
+    else history(callNow.rule, "call " + callNow.url.substring(0, 60) + ": " + (looked && !got ? certs::why() : callRes));
+    callNow = Call(); callRes = ""; callFail = false; callSt = 0;
+  }
   if (callSt || calls.empty()) return;
   if (!cx[CX_OUT]) { calls.clear(); calls.shrink_to_fit(); return; }
   bool tls = calls.front().url.startsWith("https://");
@@ -271,6 +280,8 @@ static void callTick() {
   calls.erase(calls.begin());
   if (calls.empty()) calls.shrink_to_fit();
   callSt = 1;
+  callFail = false;
+  callFrom = millis();
   if (xTaskCreate(callTask, "autocall", 10240, nullptr, 1, nullptr) != pdPASS) {
     callSt = 0;
     if (tls) netgate::give(netgate::AUTO);

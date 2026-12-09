@@ -21,6 +21,7 @@ excluded here). They belong to Zapirio:
 | What | Files |
 |---|---|
 | The QuasiOS intro logos built into the firmware | the drawings made by `src/logo.h` |
+| The browser icons (the rune Q) | `assets/icons/` and the copy built into the firmware, `src/gz/icons.h` |
 | The intro logos on the microSD | `sd-card/.sys/logos/*.qlg` and their e-ink versions `sd-card/.sys/eink/`, their designs in `tools/logos/scenes.py`, the previews in `tools/logos/preview/` |
 | The QuasiPets characters (and DogC) | the drawings in `tools/pets/sprites.py`, `examples/pets/*/sprite.txt`, and the drawings inside `src/pets_data.h` |
 

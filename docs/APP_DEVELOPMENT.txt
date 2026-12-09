@@ -70,8 +70,9 @@ To add an app:
   button    BOOT button events (BTN_SHORT, BTN_LONG); may be null.
             Holding BOOT for 3 s always goes back to the NAS.
   cat       group on the apps page, shown in this order: Basic, Office,
-            Connections, File management, Tools, then any new name (a new
-            name makes a new group); Games always last
+            Connections, File and Media, Tools, then any new name (a new
+            name makes a new group); Games always last. The old names
+            "File management" and "Media" are shown as File and Media.
   hw        hardware the app can't work without (HW_*, see 4)
   flags     PF_BGFILES: the app is light and draws nothing all the time, so
             the network drive (WebDAV) and the download links can stay on
@@ -255,6 +256,10 @@ A script app is a folder (at most 64 files, 16 MB each, 32 MB in all):
                "description":"...", "hardware":[],
                "permissions":["screen","button","web","storage","wifi-scan",
                               "bluetooth","pins","files","lan","nas"]}
+              Texts (counted in characters, an emoji is one; no line breaks,
+              no tabs): "name" 1-24, "description" at most 300, "author"
+              40, "version" 12, "category" 20; "id" 2-24 of a-z 0-9 -, the
+              same as the folder. Longer: the installer refuses the app.
   main.lua    the script
   page.html   the phone page, plus .css .js .mjs .wasm .png .jpg .webp .svg
               .txt .lua .ttf .otf .woff2 .bin (.wasm: WebAssembly the page runs
@@ -273,13 +278,16 @@ A script app is a folder (at most 64 files, 16 MB each, 32 MB in all):
               without a screen; screen.on() is false when there is none and
               drawing does nothing). The "screen" permission is only the
               right to draw, it doesn't make the screen needed.
+  "category"  its group on the apps page: Basic, Office, Connections, File and
+              Media, Tools, Games, or a new name (see "cat" in 4).
   "icon"      an emoji ("🌦"), or the name of a picture among the app's files
               ("icon.png"): PNG, JPEG or WebP (not SVG), at most 32 KB, square,
               96-256 px. A missing or wrong picture shows 🧩. Example with a
               picture: examples/script-apps/ble-scanner.
-To share it, zip the folder (e.g. counter.zip, like examples/script-apps/).
-The user installs it from the NAS: Apps > Tools > App Installer > choose the
-.zip (master only). The phone or computer opens the zip, shows the
+To share it, zip the folder (e.g. counter.zip, like examples/script-apps/;
+a .tar or .tar.gz works too, .rar and .7z don't). The user installs it from
+the NAS: Apps > Tools > App Installer > From this device, or From the
+microSD (the .zip copied on the card) (master only). The phone or computer opens the zip, shows the
 permissions, and the board puts the app in /.sys/apps/<id>/ (an update keeps
 the app's data). To remove it: Apps > Tools > App Uninstaller (master only;
 the app's own card has only Back and Open).
@@ -444,7 +452,7 @@ With a permission:
                            {price, prev (last close), cur, name, ago (s)};
                            nil, why if it failed. Kept 2 min, 8 symbols.
            No keys or passwords. Example: examples/script-apps/vocalino
-The page runs isolated (no localStorage or cookies, no alert/prompt: keep
+The page runs isolated (no localStorage or cookies, no alert/confirm/prompt: keep
 data with the script and "storage"); its own files are at f/<name> (e.g.
 <script src="f/retro.js">). It loads /app/qa.js and calls its script with
   qa.get(path, args)  qa.post(path, body, args)  qa.toast(text, isError)

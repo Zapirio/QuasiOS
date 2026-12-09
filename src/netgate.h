@@ -15,6 +15,7 @@
 #include <Arduino.h>
 #include <HTTPClient.h>
 #include <NetworkClientSecure.h>
+#include "certs.h"   // whom the HTTPS calls trust: a few roots built in, the rest on the microSD
 #include <atomic>
 
 namespace netgate {

@@ -1482,7 +1482,6 @@ namespace nas {
 
 static void start() {
   if (intOk) removeSampleFiles(LittleFS);
-  writeDocs();   // the developer guide on the microSD, /docs
   server.addHandler(new DavHandler());   // network drive on /dav/
   feat::routes();       // ahead of the apps: answers for those that are off
   server.on("/", [] { trackClient(); server.sendHeader("Cache-Control", "no-cache"); sendGz("text/html", INDEX_HTML_GZ, INDEX_HTML_GZ_LEN); });   // no-cache: after an update the phone gets the new page
@@ -1701,17 +1700,17 @@ static void ntfTick() {
 }
 
 static void tick() {
-  pets::tick();
-  shr::tick();
-  spc::tick();          // the walk of Space, a little at a time
-  gal::tick();          // the walk of Gallery, the same way
+  SYS_TIME("pets", pets::tick());
+  SYS_TIME("share", shr::tick());
+  SYS_TIME("space", spc::tick());          // the walk of Space, a little at a time
+  SYS_TIME("gallery", gal::tick());          // the walk of Gallery, the same way
   fwu::tick();          // restarts into the loader once "Install" was answered
-  mus::tick();          // the walk of Music; the board's audio output, fed by the phone
-  mkt::tick();          // BTC etc.: one call to the internet at a time, the alerts
-  wth::tick();           // Weather: a call every 15-60 minutes (its turn at netgate.h)
-  trf::tick();           // Traffic: in its hours, a route every 5-15 minutes (its turn at netgate.h)
-  autoNoteTick();       // a notification of Q Automate on the screen
-  ntfTick();            // a notification of a phone, computer, board (Notifications)
+  SYS_TIME("music", mus::tick());          // the walk of Music; the board's audio output, fed by the phone
+  SYS_TIME("btc", mkt::tick());          // BTC etc.: one call to the internet at a time, the alerts
+  SYS_TIME("weather", wth::tick());           // Weather: a call every 15-60 minutes (its turn at netgate.h)
+  SYS_TIME("traffic", trf::tick());           // Traffic: in its hours, a route every 5-15 minutes (its turn at netgate.h)
+  SYS_TIME("auto", autoNoteTick());       // a notification of Q Automate on the screen
+  SYS_TIME("notify", ntfTick());            // a notification of a phone, computer, board (Notifications)
   if (mode != M_HOME && animCv) { animEnd(); dashPage = 0; }   // left home during an animation
   if (wifiEvt) {                                    // a device joined / left
     wifiEvt = 0;

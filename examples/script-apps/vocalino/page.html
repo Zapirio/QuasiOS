@@ -28,7 +28,7 @@ details{margin:8px 0}summary{cursor:pointer;font-weight:600}code{background:var(
  <div class="ctl"><span>&#128264;</span><input type="range" id="vol" min="0" max="100" value="80" oninput="setVol(this.value)" onchange="saveVol()">
   <select id="slp" onchange="sleepSet()" style="width:auto"><option value="0">&#9201; No timer</option><option value="15">Stop in 15 min</option><option value="30">Stop in 30 min</option><option value="60">Stop in 1 hour</option><option value="90">Stop in 1 h 30</option></select></div>
 </div>
-<div class="tabs"><button id="tbR" class="on" onclick="tab('R')">&#128251; Radio</button><button id="tbY" onclick="tab('Y')">&#9654;&#65039; YouTube</button><button id="tbV" onclick="tab('V')">&#127897;&#65039; Voice</button><button onclick="toMusic()">&#127925; Music &#8599;</button></div>
+<div class="tabs"><button id="tbR" class="on" onclick="tab('R')">&#128251; Radio</button><button id="tbY" onclick="tab('Y')">&#9654;&#65039; YouTube</button><button id="tbV" onclick="tab('V')">&#127897;&#65039; Voice</button><button id="tbM" onclick="toMusic(this)">&#127925; Music &#8599;</button></div>
 <div id="tY" class="hide">
  <div class="card"><div class="srch"><input id="yu" placeholder="Paste a YouTube link: a video or a playlist" style="flex:3 1 200px"><input id="yn" placeholder="Name (optional)" style="flex:1 1 120px"><button class="btn pri" onclick="ytAdd()">Add</button></div>
   <p class="hint" style="margin:8px 0 0">YouTube's own player opens above, with YouTube's ads (none with YouTube Premium, if this browser is logged in). A video ends: the next one of the list starts. A playlist plays all its videos. With the phone's screen off YouTube usually pauses: the radio doesn't.</p></div>
@@ -187,7 +187,9 @@ function markYt(){document.querySelectorAll('.st.yt').forEach(e=>e.classList.tog
 async function ytDel(id){try{await qa.post('/ytdel',{id});load()}catch(e){qa.toast(e.message,1)}}
 async function ytMv(id,by){try{await qa.post('/ytmove',{id,by});load()}catch(e){qa.toast(e.message,1)}}
 function tab(t){for(const x of 'RYV'){$('t'+x).classList.toggle('hide',t!=x);$('tb'+x).classList.toggle('on',t==x)}}
-function toMusic(){if(confirm('Open Music (the songs of the SD)? Vocalino closes: the radio stops.'))qa.openPage('/music')}
+// (no confirm() in an app: the page is sandboxed and it answers "no" without asking) -> tap twice
+let MUS=0;function toMusic(b){if(MUS){qa.openPage('/music');return}MUS=setTimeout(()=>{MUS=0;b.classList.remove('on')},5000);b.classList.add('on');
+ qa.toast('Tap Music again to open it (the songs of the SD): Vocalino closes and the radio stops.')}
 // ---- favourites
 function drawFav(){const f=S.fav;
  $('fv').innerHTML=f.length?f.map((s,i)=>`<div class="st" data-id="${esc(s.id)}"><div class="ic">${s.icon?`<img class="ic" src="${esc(s.icon)}" onerror="this.parentNode.innerHTML='&#128251;'">`:'&#128251;'}</div>

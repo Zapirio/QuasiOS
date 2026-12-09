@@ -255,7 +255,7 @@ static String takeCmd() {       // given back in the answer to /api/phone
 static void routes() {
   aud::routes();
   server.addHandler(new TagPut());
-  server.on("/music", [] { trackClient(); sendGz("text/html", MUSIC_PAGE_GZ, MUSIC_PAGE_GZ_LEN); });
+  server.on("/music", [] { sdp::send("music"); });   // the page is on the microSD (sdpages.h)
   server.on("/api/mus/scan", HTTP_POST, [] {
     if (!need(P_READ)) return;
     if (!sdOk) { server.send(409, "text/plain", "No microSD in the board"); return; }
