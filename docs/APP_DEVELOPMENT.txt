@@ -486,9 +486,14 @@ left free for the user's wiring (offered in the web settings), and notes on
 what the chip can or can't do. The loader reads the same file.
   QuasiPC (ESP32-C6): 4 MB flash, no PSRAM, USB as a serial port only,
   Bluetooth as a second firmware on the microSD (QuasiOS-BT).
+  Waveshare ESP32-S3-LCD-1.47 (ESP32-S3): 16 MB flash, 8 MB PSRAM (big
+  buffers go there by themselves), 1.47" ST7789 320x172, microSD on a bus of
+  its own; Bluetooth the same way as QuasiPC. Environments quasios_s3, bt_s3,
+  loader_s3 (partitions_quasi_s3.csv).
 To add a board: copy the QuasiPC block in board.h, give it its own
--DBOARD_<NAME>, fill in its pins; add a PlatformIO environment with its
-"board =", the flag, and a partition table that fits its flash. Every chip
+-DBOARD_<NAME>, fill in its pins; add its PlatformIO environments
+(quasios_<x>, bt_<x>, loader_<x>) with its "board =", the flag, and a
+partition table that fits its flash, and its suffix in tools/boards.py. Every chip
 (C3, C6, S3, classic, P4...) needs its own build of the same sources.
 Apps don't change: use W, H, hasScreen, sdOk and the HW_* checks, never pin
 numbers.

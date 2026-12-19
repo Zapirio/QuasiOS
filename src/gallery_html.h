@@ -23,7 +23,7 @@ static const char GALLERY_PAGE[] PROGMEM = R"HTML(<!doctype html><html lang="en"
 .empty{padding:30px;text-align:center;color:var(--mut)}
 </style></head>
 <body style="--acc:#f472b6"><div class="wrap">
-<div class="top"><a href="/">&#8592; NAS</a><span class="mut" id="st" style="font-size:.8em"></span></div>
+<div class="top"><a class="home" href="/"><b>&#8592;</b> Home</a><span class="mut" id="st" style="font-size:.8em"></span></div>
 <div class="tabs"><button id="tP" class="on" onclick="tab(0)">Photos</button><button id="tA" onclick="tab(1)">Albums</button></div>
 <div id="pv">
  <div class="bar2"><select id="fd" onchange="FD=this.value;render()"></select><button class="btn selT" style="width:auto;padding:8px 14px" onclick="selMode(!SM)">Select</button></div>

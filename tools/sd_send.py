@@ -7,6 +7,8 @@
 #   python3 tools/sd_send.py                       QuasiOS-BT: sd-card/.sys/runtime/quasios-bt.bin
 #   python3 tools/sd_send.py <file> <path on SD>   any file, e.g. a backup
 #   --port /dev/ttyACM0                            (default: the first ttyACM/ttyUSB found)
+#   --board s3                                     another board's QuasiOS-BT (tools/boards.py),
+#                                                  e.g. the Waveshare ESP32-S3-LCD-1.47
 #
 # Sending quasios-bt.bin clears the "QuasiOS-BT CHANGED" notice of the build.
 import glob, os, sys, time, zlib
@@ -86,12 +88,21 @@ if __name__ == "__main__":
         i = args.index("--port")
         port = args[i + 1]
         del args[i:i + 2]
-    src, dst = (args + [None, None])[:2] if args else (os.path.join(root, "sd-card", ".sys", "runtime", "quasios-bt.bin"), "/.sys/runtime/quasios-bt.bin")
+    sys.path.insert(0, os.path.join(root, "tools"))
+    import boards
+    sfx = ""
+    if "--board" in args:
+        i = args.index("--board")
+        sfx = "_" + args[i + 1]
+        del args[i:i + 2]
+        if sfx not in boards.FLAGS:
+            sys.exit("unknown board: " + sfx[1:] + " (known: " + ", ".join(s[1:] for s in boards.FLAGS if s) + ")")
+    src, dst = (args + [None, None])[:2] if args else (boards.card_bin(root, sfx), "/.sys/runtime/quasios-bt.bin")
     if not src or not dst:
         sys.exit("usage: sd_send.py [<file> <path on the microSD>] [--port PORT]")
     s = open_port(port)
     send(s, open(src, "rb").read(), dst)
     if dst.endswith("quasios-bt.bin"):
-        p = os.path.join(root, ".pio", "quasios-bt.pending")
+        p = boards.pending(root, sfx)
         if os.path.exists(p):
             os.remove(p)

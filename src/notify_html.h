@@ -15,7 +15,7 @@ static const char NTF_PAGE[] PROGMEM = R"HTML(<!doctype html><html lang="en"><he
 details{margin:6px 0}summary{cursor:pointer;font-weight:600;padding:4px 0}ol{padding-left:20px;margin:6px 0}li{margin:3px 0}
 </style></head>
 <body style="--acc:#a855f7"><div class="wrap">
-<div class="top"><a href="/">&#8592; NAS</a></div>
+<div class="top"><a class="home" href="/"><b>&#8592;</b> Home</a></div>
 <div id="lo" class="hide st">Only the master sees the notifications: log in as the master.</div>
 <div id="all" class="hide">
 <div class="row" style="justify-content:space-between"><h3 style="margin:8px 0">&#128276; Last notifications</h3><button class="btn" style="background:var(--line)" onclick="clr()">Clear</button></div>

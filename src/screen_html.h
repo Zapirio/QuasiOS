@@ -20,7 +20,7 @@ static const char SCREEN_HTML[] PROGMEM = R"HTML(<!doctype html><html lang="en">
 .url{display:block;word-break:break-all;background:var(--bg);padding:6px 8px;border-radius:8px;margin:4px 0;user-select:all}code{font-family:ui-monospace,Menlo,monospace;font-size:.88em}
 </style></head>
 <body style="--acc:#ef4444"><div class="wrap">
-<div class="top"><a href="/">&#8592; NAS</a></div>
+<div class="top"><a class="home" href="/"><b>&#8592;</b> Home</a></div>
 <div class="view"><canvas id="cv" width="160" height="80"></canvas><span class="rec hide" id="rec"><i></i><span id="rt">0:00</span></span></div>
 <div class="st" id="st">Connecting...</div>
 <div class="row">

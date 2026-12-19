@@ -20,7 +20,7 @@ static const char TRF_PAGE[] PROGMEM = R"HTML(<!doctype html><html lang="en"><he
 .ed{border-top:1px solid var(--line);padding-top:10px;margin-top:10px}
 </style></head>
 <body style="--acc:#f59e0b"><div class="wrap">
-<div class="top"><a href="/">&#8592; NAS</a></div>
+<div class="top"><a class="home" href="/"><b>&#8592;</b> Home</a></div>
 <div id="st"></div>
 <div id="rts"></div>
 <div id="adm" class="hide">

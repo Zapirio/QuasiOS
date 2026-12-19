@@ -18,7 +18,7 @@ static const char SPACE_PAGE[] PROGMEM = R"HTML(<!doctype html><html lang="en"><
 .stick{position:sticky;bottom:0;background:var(--bg);padding:8px 0}
 </style></head>
 <body style="--acc:#ff9f1c"><div class="wrap">
-<div class="top"><a href="/">&#8592; NAS</a></div>
+<div class="top"><a class="home" href="/"><b>&#8592;</b> Home</a></div>
 <div class="tabs" id="stT"><button data-s="0" class="on" onclick="setS(0)">microSD</button><button data-s="1" onclick="setS(1)">Internal memory</button></div>
 <div class="card2"><div id="use"></div><div class="meter" id="meter"></div><div id="kinds"></div>
  <div id="tr" class="hide" style="margin-top:10px;font-size:.9em"></div></div>

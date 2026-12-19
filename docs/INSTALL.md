@@ -27,6 +27,9 @@ also update itself from the browser, over Wi-Fi.
 - A **QuasiPC**, or the same hardware: an **ESP32-C6** board with **4 MB of
   flash**, a 0.96" ST7735 SPI LCD (160x80) and a microSD slot on the same SPI
   bus. The screen is optional: every app also works from its web page.
+- Or a **Waveshare ESP32-S3-LCD-1.47** (or 1.47B): ESP32-S3, 16 MB flash, 8 MB
+  PSRAM, 1.47" screen and microSD on the board. Built from the same sources
+  with the `_s3` environments (below); its files are named `ws-s3-lcd147`.
   Other boards can be added with a profile in `src/board.h`.
 - A **microSD** card (FAT32). Most features work without one, but the network
   drive, the apps on the card, Blue Radar and the updates need it.
@@ -71,8 +74,9 @@ Plug the board into the computer, then use **one** of the ways below.
 
 Open **<https://zapirio.github.io/QuasiOS/>**, press **Connect**, choose the
 board's port and press **Install**. The page downloads the latest release by
-itself, writes it, checks it, restarts the board and then copies Blue Radar
-(and, if you tick it, the intro logos) to the microSD: you can skip
+itself, writes it, checks it, restarts the board and then sets up the whole
+microSD: Blue Radar, the intro logos and the other files of the card, and
+**all the games and apps** (installed with the App Installer). You can skip
 [section 4](#4-prepare-the-microsd), except formatting the card.
 
 ### b) Espressif's web flasher, with the files of the zip
@@ -120,16 +124,30 @@ git clone https://github.com/Zapirio/QuasiOS.git
 cd QuasiOS
 pio run -e loader -t upload     # once per board: partition table + loader
 pio run -t upload               # QuasiOS (it builds QuasiOS-BT first)
+python3 tools/sd_setup.py       # the microSD: system files + all the games and apps
 ```
+
+For the Waveshare ESP32-S3-LCD-1.47 the same with `_s3`:
+
+```
+pio run -e loader_s3 -t upload
+pio run -e quasios_s3 -t upload
+python3 tools/sd_setup.py --board s3    # the microSD, with its own QuasiOS-BT
+```
+
+Its build files go to `release/ws-s3-lcd147/` and `.pio/sdcard_s3/` (the
+microSD's `quasios-bt.bin`); the rest of the card is the same `sd-card/`.
 
 The first build downloads the ESP32 toolchain and takes a while.
 Every build also leaves in `release/` the same files that are published on
 the Releases page.
 
-The build also puts the matching Blue Radar firmware in
-`sd-card/.sys/runtime/quasios-bt.bin`: copy `sd-card/` to the card (next
-section), or send it over USB with `python3 tools/sd_send.py` while QuasiOS
-runs.
+`tools/sd_setup.py` (QuasiOS running, a microSD in the board) copies
+`sd-card/` to the card with the Blue Radar firmware of this build, then
+installs every game and app of `examples/script-apps/` through the board's
+App Installer (an app already there is installed again, its data stays).
+`--files-only` / `--apps-only` do one of the two. Later, when only Blue Radar's
+firmware changed, `python3 tools/sd_send.py` is enough.
 
 ---
 
@@ -147,6 +165,10 @@ runs.
    | `.sys/eink/...` | the same logos for e-ink screens | only with an e-ink screen |
 
 3. Put the card in the board and power it.
+4. Install the games and apps: NAS page > Apps > Tools > App Installer, one
+   `.zip` of `quasios-script-apps.zip` at a time (or `python3 tools/sd_setup.py
+   --apps-only` over USB). The web installer and `sd_setup.py` do all of this
+   for you.
 
 `quasios-bt.bin` must come from the same release (or build) as the QuasiOS on
 the board: any other one is refused, and only Blue Radar won't open. Updates

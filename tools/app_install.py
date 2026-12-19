@@ -76,7 +76,9 @@ def install(s, src):
     print(f'{m.get("name", app)} ({app}): {len(fl)} files, {total / 1024:.1f} KB, permissions: {", ".join(m.get("permissions", [])) or "none"}')
     for n, d in fl:
         send(s, d, f'/.sys/apps/.inst-{app}/{n}', quiet=True)
+    t, s.timeout = s.timeout, 180              # the board checks every file: a big app takes a while on a C6
     l = command(s, f'appinst commit {app}', 'appinst')
+    s.timeout = t
     print('  ' + l)
     if not l.startswith('appinst ok'):
         sys.exit(1)

@@ -32,7 +32,7 @@ header .don{border-color:#ff4f8b;color:#ff4f8b}header .don em{font-style:normal;
 .meter{height:6px;background:var(--card);border-radius:3px;overflow:hidden;margin-top:5px}.meter i{display:block;height:100%;background:var(--acc)}
 .crumb{display:flex;flex-wrap:wrap;align-items:center;gap:2px;margin:12px 0 8px;font-size:.95em}
 .upb{display:flex;align-items:center;gap:10px;width:100%;margin:12px 0 0;padding:0 16px;height:50px;border:2px solid var(--acc);border-radius:14px;background:color-mix(in srgb,var(--acc) 14%,transparent);color:var(--acc);font-weight:700;font-size:1.05em;cursor:pointer;text-align:left;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
-.upb b{font-size:1.4em;line-height:1}.upb:active{filter:brightness(1.2)}
+.upb b{font-size:1.4em;line-height:1}.btn.bclose{display:block;width:100%;margin:18px 0 4px;height:48px;background:var(--red);color:#000;font-weight:700;font-size:1.05em}.upb:active{filter:brightness(1.2)}
 .crumb a{color:var(--acc);cursor:pointer;padding:4px 6px;border-radius:6px}.crumb a:hover{background:var(--card)}.crumb span{color:var(--mut)}
 .warn{display:flex;gap:10px;align-items:center;background:#2a1d08;border:1px solid #6a4a10;color:#ffd27a;border-radius:12px;padding:10px 12px;margin:8px 0;font-size:.9em}
 .warn b{flex:1;font-weight:400}.warn button{background:#6a4a10;border:0;border-radius:8px;padding:6px 10px;color:inherit;cursor:pointer}
@@ -137,7 +137,7 @@ code{color:var(--acc);word-break:break-all;font-size:.9em}
 #appbtn.alert::after{top:12px;right:12px;width:14px;height:14px;border-radius:7px}
 .shop{display:flex;align-items:center;justify-content:center;gap:10px;margin:30px 0 14px;padding:16px;border-radius:16px;background:#ffd60a;color:#000;font-weight:800;font-size:1.15em;text-decoration:none;box-shadow:0 0 18px #ffd60a55}
 .shop span{font-size:1.3em}.shop:active{filter:brightness(1.1)}
-.soc{margin-top:0}.soc a.yt{color:#ff4040;border-color:#ff4040}.soc a.tg{color:#2aabee;border-color:#2aabee}.soc a.gh{color:var(--acc);border-color:var(--acc);font-weight:800}.soc a.don{color:#ff4f8b;border-color:#ff4f8b}
+.soc{margin-top:0}.soc a.tg{color:#2aabee;border-color:#2aabee}.soc a.don{color:#ff4f8b;border-color:#ff4f8b}
 .pchips{display:inline-flex;gap:4px;margin-right:4px}.pchip{border:1px solid var(--line);background:none;color:var(--mut);border-radius:9px;padding:6px 9px;font-size:.8em;cursor:pointer}
 .pchip.on{border-color:var(--acc);color:var(--acc);font-weight:700;background:color-mix(in srgb,var(--acc) 12%,transparent)}
 .aic img{width:1.15em;height:1.15em;object-fit:contain;border-radius:22%;vertical-align:middle}
@@ -164,11 +164,10 @@ code{color:var(--acc);word-break:break-all;font-size:.9em}
 <div class="found hide" id="found"></div>
 <div class="ltool"><button id="selb" onclick="selMode(!SELM)">&#9745; Select</button><button id="gridb" onclick="setGrid(!GRID)">&#9638; Grid</button><button onclick="trashSheet()" title="Trash">&#128465; Trash</button></div>
 <div class="list" id="list"></div>
+<button class="upb" onclick="goHome()"><b>&#8592;</b> Home</button>
 </div>
 <footer id="foot"><a class="shop" href="https://www.zapirio.com/esp32-shop/" target="_blank" rel="noopener"><span>&#128722;</span>Shop: ESP32 boards and gadgets</a>
-<div class="soc"><a class="yt" href="https://www.youtube.com/@Zapirio" target="_blank" rel="noopener"><span>&#9654;</span>YouTube</a>
-<a class="tg" href="https://t.me/zapirio" target="_blank" rel="noopener"><span>&#9992;</span>Telegram</a>
-<a class="gh" href="https://github.com/Zapirio" target="_blank" rel="noopener"><span>&lt;/&gt;</span>GitHub</a>
+<div class="soc"><a class="tg" href="https://t.me/zapirio" target="_blank" rel="noopener"><span>&#9992;</span>Telegram</a>
 <a class="don" href="https://brev.link/donation" target="_blank" rel="noopener"><span>&#10084;</span>Donate</a></div>
 <div class="made">QuasiPC &middot; QuasiOS</div></footer>
 </div>
@@ -209,7 +208,7 @@ code{color:var(--acc);word-break:break-all;font-size:.9em}
 <h3>Colour</h3><div class="sw" id="themes"></div></div>
 <div class="prow" id="fliprow"><span>Upside down</span><button class="btn" onclick="flipLcd()">&#8635; Turn 180&deg;</button></div>   <!-- outside "Display": e-ink screens can be turned too -->
 <h3>Intro logos</h3><div class="sub">Shown at power-on and now and then between the pages, at random. Choose one to see it now.</div>
-<div id="logos"></div></div>
+<div id="logos"></div><button class="btn bclose" onclick="closeSheet()">&#10005; Close</button></div>
 
 <div class="hide" id="tplSet">
 <h2>Settings<button class="ib x" onclick="closeSheet()">&#10005;</button></h2>
@@ -295,6 +294,7 @@ If none does, the light is wired to the power and can't be switched off.</p></di
 <p class="help">Developers: <a href="#" onclick="guide();return false" style="color:var(--acc)">how to make an app for QuasiOS</a> (from the microSD, <code>/docs/app-development.txt</code>, or from GitHub). <a href="#" onclick="guideSave();return false" style="color:var(--acc)">Save the latest on the microSD</a>.</p>
 <p class="help" id="crtl"></p>
 <h3>Board</h3><div class="btns"><button class="btn dan" onclick="if(confirm('Reboot the board?'))post('/api/reboot')">Reboot</button></div></div>
+<button class="btn bclose" onclick="closeSheet()">&#10005; Close</button>
 </div>
 
 <script src="/os/tap.js"></script>
@@ -342,7 +342,7 @@ async function load(){
  D.split('/').filter(x=>x).forEach(p=>{acc+='/'+p;CR.push(acc);c+=`<span>&#8250;</span><a onclick="cd(CR[${CR.length-1}])">${esc(p)}</a>`});
  $('crumb').innerHTML=c;$('crumb').classList.toggle('hide',D=='/');FILES=[];ALLF=[];
  if(LD!==S+'|'+D){LD=S+'|'+D;$('q').value=''}
- const up=D.replace(/\/[^/]+$/,'');$('upb').classList.toggle('hide',D=='/');$('homeb').classList.toggle('hide',D!='/');$('upb').innerHTML='<b>&#8592;</b> Back to '+esc(up?up.split('/').pop():storeLabel(S));
+ const up=D.replace(/\/[^/]+$/,'');$('upb').classList.toggle('hide',D=='/');$('upb').innerHTML='<b>&#8592;</b> Back to '+esc(up?up.split('/').pop():storeLabel(S));
  const r=await fetch(`/api/list?s=${S}&d=${enc(D)}`);
  if(r.status==401||r.status==403){W=0;vis();$('usage').innerHTML='';
   $('list').innerHTML=`<div class="empty">${r.status==401?'Log in to see these files.<br><br><button class="btn pri" onclick="openLogin()">Log in</button>':'You don\'t have access to this folder.'}</div>`;return}
@@ -971,7 +971,7 @@ const APPINST={id:'appinst',name:'App Installer',icon:'&#128230;',desc:'Installs
 async function openApps(){if(ME.admin)fetch('/api/fw/state').then(r=>r.ok&&r.json()).then(j=>{if(j&&j.rel&&j.rel.newer&&!/new/.test(FWUP.name)){FWUP.name+=' \u2022 new';}}).catch(()=>{});const FT=await fetch('/api/feat').then(r=>r.json()).catch(()=>({}));for(const x of [PETS,GALLERY,MUSIC,SHARE,SPACE,AUTO,RSTAT,MKT,WX,TRF,NTF])x.off=!FT[x.id];APPL=[MKT,WX,TRF,PETS,GALLERY,MUSIC,SHARE,DEVSRV,RSTAT,USBX,...(ME.admin?[SYS,NTF,AUTO,APPINST,APPUN,APPDEV,FWUP,SCAP,TERM]:[]),...(await(await fetch('/os/procs')).json()).filter(x=>!x.default)];
  APPL.forEach(x=>{if(x.cat=='File management'||x.cat=='Media')x.cat='File and Media'});   // the old names (apps made before 1.0.5)
  AQ='';openSheet(`<h2>Apps<button class="ib" id="aorgb" title="Organize: favourites and groups" onclick="AEDIT=!AEDIT;drawApps()">&#9998;</button><button class="ib x" onclick="AEDIT=0;closeSheet()">&#10005;</button></h2>
- <input class="asrch" id="aq" type="search" placeholder="&#128269; Search apps" autocomplete="off" oninput="AQ=this.value;drawApps()"><div id="apb"></div>`);drawApps()}
+ <input class="asrch" id="aq" type="search" placeholder="&#128269; Search apps" autocomplete="off" oninput="AQ=this.value;drawApps()"><div id="apb"></div><button class="btn bclose" onclick="AEDIT=0;closeSheet()">&#10005; Close</button>`);drawApps()}
 // ---- the apps page: search, favourites, groups. The layout is this device's (localStorage "apporg"):
 // {fav:[ids], groups:[{n:name, a:[ids]}]}. No groups saved: the categories of the apps (CATS).
 // Apps not placed in a saved group go to the group with their category's name (made if missing).

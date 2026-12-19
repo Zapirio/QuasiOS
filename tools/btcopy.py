@@ -10,8 +10,11 @@ Import("env")  # noqa: F821
 def copy(source, target, env):
     sys.path.insert(0, os.path.join(env["PROJECT_DIR"], "tools"))
     import sdpages                     # + the pages of the apps that live on the microSD (tools/sdpages.py)
-    _, crc, n = sdpages.attach(env["PROJECT_DIR"], str(target[0]))
-    print("btcopy: sd-card/.sys/runtime/quasios-bt.bin updated (+ the apps' pages, %d bytes)" % n)
+    import boards                      # each board its own file (tools/boards.py)
+    root = env["PROJECT_DIR"]
+    out = boards.card_bin(root, boards.suffix(env["PIOENV"]))
+    _, crc, n = sdpages.attach(root, str(target[0]), out)
+    print("btcopy: %s updated (+ the apps' pages, %d bytes)" % (os.path.relpath(out, root), n))
 
 
 env.AddPostAction("$BUILD_DIR/${PROGNAME}.bin", copy)  # noqa: F821

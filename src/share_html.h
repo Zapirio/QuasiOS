@@ -17,7 +17,7 @@ textarea{width:100%;min-height:80px;resize:vertical;font-size:1.05em}
 .url{word-break:break-all;text-align:center;font-family:ui-monospace,Menlo,monospace;font-size:.9em}
 </style></head>
 <body style="--acc:#22d3ee"><div class="wrap">
-<div class="top"><a href="/">&#8592; NAS</a></div>
+<div class="top"><a class="home" href="/"><b>&#8592;</b> Home</a></div>
 <h3>&#128203; The board</h3>
 <p class="mut" style="font-size:.85em;margin-top:-6px">Pin a text, a link or a file here, take it on another device. Everyone who can edit files on the QuasiPC sees it; things go away by themselves after 7 days.</p>
 <textarea id="t" maxlength="65536" placeholder="Paste or write here..."></textarea>

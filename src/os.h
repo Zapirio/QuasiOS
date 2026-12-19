@@ -155,6 +155,8 @@ static void memReport() {
   for (int i = 0; i < nMarks; i++) con->printf("  %s %.1f KB", memMarks[i].what, memMarks[i].bytes / 1024.0f);
   con->printf("\nos: free %lu B, lowest %lu B, largest block %lu B\n", (unsigned long)ESP.getFreeHeap(),
                 (unsigned long)ESP.getMinFreeHeap(), (unsigned long)ESP.getMaxAllocHeap());
+  if (ESP.getPsramSize())   // boards with PSRAM (board.h): big buffers go there by themselves
+    con->printf("os: PSRAM %lu KB, free %lu KB\n", (unsigned long)ESP.getPsramSize() / 1024, (unsigned long)ESP.getFreePsram() / 1024);
 }
 
 // ---------- switching process ----------
@@ -181,7 +183,7 @@ static void osServices();
 static bool needsReboot(const Proc *a, const Proc *b) { return ((a->needs | b->needs) & (SVC_BLE | SVC_OWNNET)) != 0; }
 static void startServices(uint16_t n) {   // whatever the next process needs (SVC_*) and isn't running yet
   if ((n & SVC_SD) && !sdOk) {
-    sdOk = SD.begin(SD_CS, SPI, 20000000, "/sd", SD_FILES);
+    sdOk = sdMount(20000000, "/sd", SD_FILES);   // board.h: SPI or the SD bus, a slower try if needed
     if (sdOk) {                                  // the card's volume label, e.g. "microSD: FOTO"
       char lab[24] = {0};
       if (f_getlabel("0:", lab, nullptr) == FR_OK) { sdName = lab; sdName.trim(); }
@@ -1463,8 +1465,9 @@ static void osBoot() {
   prefs.end();
   loadLcdCfg();
   // an e-ink panel can't be detected like the LCDs (it never answers): chosen in Settings
-  hasScreen = screenPref == 1 || (screenPref == 0 && (lcd.drv == 2 || detectPanel()));
-  SPI.begin(PIN_SCK, PIN_MISO, PIN_MOSI);
+  // a screen soldered on the board (board.h) is there: no need to ask the bus
+  hasScreen = screenPref == 1 || (screenPref == 0 && (lcd.drv == 2 || SCREEN_ON_BOARD || detectPanel()));
+  boardSpiBegin();                             // the screen's bus, and the microSD's if it has its own
   loadDisplayPrefs();
   initDisplay();
   if (hasScreen && !einkMode) attachBacklight();
@@ -1576,7 +1579,9 @@ static void osTick() {
     lastSec = millis();
     // screen saver: off after N s without taps on a phone page (or BOOT presses); apps made for the screen (Text to screen, Clock, Dino Dash) keep it on
     uint16_t aoff = autoOffSecs();
-    if (hasScreen && !einkMode && screenOn && aoff && !(osProc->hw & HW_SCREEN) && (int32_t)(millis() - screenActAt) > (int32_t)(aoff * 1000UL) && !spotHolds()) setScreen(false);   // never during a spot   // e-ink: nothing to save
+    // after a start the screen stays on at least 3 minutes: a restart from the phone (e.g. to join the home
+    // Wi-Fi) leaves nobody tapping, and a dark board looked switched off instead of restarted
+    if (hasScreen && !einkMode && screenOn && aoff && millis() > 180000UL && !(osProc->hw & HW_SCREEN) && (int32_t)(millis() - screenActAt) > (int32_t)(aoff * 1000UL) && !spotHolds()) setScreen(false);   // never during a spot   // e-ink: nothing to save
     sampleCpu();
 #ifndef QUASIOS_BT
     SYS_TIME("auto", autom::tick());   // Q Automate (nothing when it's off)

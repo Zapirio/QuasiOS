@@ -300,6 +300,8 @@ header{position:sticky;top:0;z-index:5;background:var(--bg);display:flex;align-i
 .ib:hover{border-color:var(--acc)}.ib.x{color:var(--red)}
 .close{background:var(--red);color:#000;border:0;border-radius:14px;height:48px;padding:0 18px;font-weight:700;font-size:1.05em;cursor:pointer;display:inline-flex;align-items:center;gap:8px;white-space:nowrap}
 .close:active{filter:brightness(1.15)}
+a.home,.top a.home{display:inline-flex;align-items:center;gap:8px;height:46px;padding:0 18px;border:2px solid var(--acc);border-radius:14px;background:color-mix(in srgb,var(--acc) 14%,transparent);color:var(--acc);font-weight:700;font-size:1.05em;text-decoration:none}
+a.home b{font-size:1.35em;line-height:1}a.home:active{filter:brightness(1.2)}.hbot{margin-top:-40px}
 .card{background:var(--card);border-radius:14px;padding:14px;margin:10px 0}
 .btn{background:var(--line);border:0;border-radius:10px;padding:11px 14px;cursor:pointer;text-decoration:none;display:inline-block;text-align:center}
 .btn.pri{background:var(--acc);color:#000;font-weight:600}.btn.dan{background:var(--red);color:#000;font-weight:600}.btn:disabled{opacity:.4}
@@ -351,13 +353,14 @@ async function login(){if(ME.logged){if(await dlg('Log out?','<p class="mut">You
 // After a restart the phone may join another known Wi-Fi instead of the board's: say how to come back.
 function backHint(m){return m.sta?'Not back yet? Check that this phone is on the same Wi-Fi as the board, then reload this page.':
  'Not back yet? The phone may have joined another Wi-Fi. Open its Wi-Fi settings, connect to \u201c'+(m.ap||'QuasiPC')+'\u201d, then open http://'+location.host+' again.'}
-async function closeApp(){if(!await dlg('Close '+APPNAME+'?','<p class="mut">The board goes back to the NAS; this page follows by itself.</p>','Close'))return;
+async function closeApp(){if(!await dlg('Close '+APPNAME+'?','<p class="mut">The board goes back to the home; this page follows by itself.</p>','Close'))return;
  if(await post('/os/exit',1)==null)return;$('bye').classList.remove('hide');
  setTimeout(()=>{const p=$('bye').querySelector('p');if(p)p.innerHTML=esc('Closing '+APPNAME+'...')+'<br><br>'+esc(backHint(ME))},15000);
  setTimeout(function poll(){fetch('/os/ping',{cache:'no-store'}).then(r=>r.json()).then(j=>j.proc=='nas'?location.replace('/'):setTimeout(poll,700)).catch(()=>setTimeout(poll,1200))},1500)}
 // Title bar, dialogs, toast; also gives the board the phone's clock.
 function shell(name){APPNAME=name;document.body.insertAdjacentHTML('afterbegin',`<div class="wrap" style="padding-bottom:0"><header><div class="brand">${esc(name)}</div>
  <button class="ib" id="ubtn" onclick="login()">Log in</button><button class="close hide" id="xbtn" onclick="closeApp()"><span style="font-size:1.3em">&#10005;</span> Close app</button></header></div>`);
+ if(document.querySelector('a.home'))document.body.insertAdjacentHTML('beforeend','<div class="wrap hbot"><a class="home" href="/"><b>&#8592;</b> Home</a></div>');   // back home also at the bottom
  document.body.insertAdjacentHTML('beforeend','<div id="toast" class="toast hide"></div><div class="back hide" id="dlg"></div><div id="bye" class="hide"><div>QuasiOS</div><p>Closing '+esc(name)+'...</p></div>');
  document.head.appendChild(Object.assign(document.createElement('script'),{src:'/os/tap.js'}));
  return who()}

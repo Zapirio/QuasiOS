@@ -32,7 +32,7 @@ static const char MUSIC_PAGE[] PROGMEM = R"HTML(<!doctype html><html lang="en"><
 #qv .row{padding:5px 2px}
 </style></head>
 <body style="--acc:#a78bfa"><div class="wrap">
-<div class="top"><a href="/">&#8592; NAS</a><span class="mut" id="st" style="font-size:.8em"></span><button class="btn hide" id="voc" onclick="toVocalino()" style="padding:5px 12px;font-size:.85em">&#127897;&#65039; Vocalino</button></div>
+<div class="top"><a class="home" href="/"><b>&#8592;</b> Home</a><span class="mut" id="st" style="font-size:.8em"></span><button class="btn hide" id="voc" onclick="toVocalino()" style="padding:5px 12px;font-size:.85em">&#127897;&#65039; Vocalino</button></div>
 <div class="tabs"><button id="t0" class="on" onclick="tab(0)">Songs</button><button id="t1" onclick="tab(1)">Albums</button><button id="t2" onclick="tab(2)">Artists</button><button id="t3" onclick="tab(3)">Folders</button><button id="t4" onclick="tab(4)">Playlists</button></div>
 <input id="q" type="search" placeholder="Search title, artist, album" oninput="QS=this.value.trim().toLowerCase();draw()">
 <div id="v"></div>

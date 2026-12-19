@@ -13,7 +13,7 @@ static const char UPDATE_PAGE[] PROGMEM = R"HTML(<!doctype html><html lang="en">
 .big{font-size:1.1em;font-weight:600;margin:0 0 6px}
 </style></head>
 <body style="--acc:#38bdf8"><div class="wrap">
-<div class="top"><a href="/">&#8592; NAS</a></div>
+<div class="top"><a class="home" href="/"><b>&#8592;</b> Home</a></div>
 <div id="m"></div>
 <div class="card"><div class="big">This board</div><div id="cur"></div></div>
 <div class="card hide" id="gh"></div>

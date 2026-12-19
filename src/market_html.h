@@ -23,7 +23,7 @@ canvas{width:100%;height:80px;display:block;margin-top:8px}
 ol{padding-left:20px;margin:6px 0}ol li{margin:4px 0}
 </style></head>
 <body style="--acc:#f7931a"><div class="wrap">
-<div class="top"><a href="/">&#8592; NAS</a></div>
+<div class="top"><a class="home" href="/"><b>&#8592;</b> Home</a></div>
 <div id="st"></div>
 <div id="list"></div>
 <div id="add" class="hide"><h3>&#10133; Add</h3>

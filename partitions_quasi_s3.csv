@@ -1,0 +1,13 @@
+# QuasiOS on 16 MB flash (Waveshare ESP32-S3-LCD-1.47), the same layout as
+# partitions_quasi.csv (4 MB), with more room everywhere:
+#   factory  the loader, never rewritten: starts the program slot, or copies
+#            a firmware from the microSD into it (Blue Radar = QuasiOS-BT)
+#   app0     the program slot: QuasiOS, or QuasiOS-BT while Blue Radar is open (6 MB)
+#   spiffs   the internal memory for files (LittleFS, about 9 MB)
+# Name,   Type, SubType,  Offset,   Size
+nvs,      data, nvs,      0x9000,   0x5000,
+otadata,  data, ota,      0xe000,   0x2000,
+factory,  app,  factory,  0x10000,  0xF0000,
+app0,     app,  ota_0,    0x100000, 0x600000,
+spiffs,   data, spiffs,   0x700000, 0x8F0000,
+coredump, data, coredump, 0xFF0000, 0x10000,

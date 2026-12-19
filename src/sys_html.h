@@ -24,7 +24,7 @@ th{color:var(--mut);font-weight:500;font-size:.85em}td.n,th.n{text-align:right;w
 a.btn{color:inherit;text-decoration:none;text-align:center}
 </style></head>
 <body style="--acc:#2ec4b6"><div class="wrap">
-<div class="top"><a href="/">&#8592; NAS</a></div>
+<div class="top"><a class="home" href="/"><b>&#8592;</b> Home</a></div>
 <div class="big">
  <div><small>CPU</small><b id="cpu">-</b><svg id="gc" viewBox="0 0 60 34" preserveAspectRatio="none"></svg></div>
  <div><small>RAM in use</small><b id="ram">-</b><svg id="gr" viewBox="0 0 60 34" preserveAspectRatio="none"></svg></div>

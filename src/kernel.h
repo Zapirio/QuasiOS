@@ -101,17 +101,8 @@ class NullGFX : public Arduino_GFX {
   void draw16bitRGBBitmap(int16_t, int16_t, uint16_t *, int16_t, int16_t) override {}
 };
 
-// Panel configuration, editable from the web UI and saved in NVS.
-// w/h are the native (portrait) size; offsets shift the visible window inside
-// the controller RAM. Default: the common 0.96" 80x160 IPS ST7735.
-struct LcdCfg {
-  uint8_t drv = 0;        // 0 = ST7735, 1 = ST7789, 2 = e-ink (SSD1680, eink.h)
-  uint16_t w = 80, h = 160;
-  uint8_t c1 = 26, r1 = 1, c2 = 26, r2 = 1;
-  uint8_t rot = 3;        // 3 = landscape (1 = landscape upside down)
-  bool ips = true;        // colour inversion
-  bool bgr = true;        // red/blue swap (ST7735 only)
-};
+// Panel configuration, editable from the web UI and saved in NVS: struct LcdCfg in
+// board.h (the defaults are the board's own screen).
 static LcdCfg lcd;
 static Preferences prefs;
 
@@ -164,9 +155,9 @@ static void osSettingsRoutes();                      // shared settings API (os.
 static bool sdOk = false, intOk = false;
 // (its date and time of build is FW_BUILD, runtime.h: it tells two builds apart)
 #ifdef QUASIOS_BT
-static const char *OS_VERSION = "QuasiOS-BT 1.0.5";
+static const char *OS_VERSION = "QuasiOS-BT 1.0.6";
 #else
-static const char *OS_VERSION = "QuasiOS 1.0.5";
+static const char *OS_VERSION = "QuasiOS 1.0.6";
 #endif
 static String sdName;               // volume label of the card ("" if none)
 
@@ -450,7 +441,7 @@ static void saveDisplayPrefs() {
 // ones) counts as "screen present"; the web UI can force either choice.
 static uint32_t readPanelId(bool pullUp) {
   pinMode(LCD_CS, OUTPUT); pinMode(LCD_DC, OUTPUT); pinMode(PIN_SCK, OUTPUT); pinMode(PIN_MOSI, OUTPUT);
-  pinMode(SD_CS, OUTPUT); digitalWrite(SD_CS, HIGH);   // keep the card quiet
+  if (!SD_OWN_BUS) { pinMode(SD_CS, OUTPUT); digitalWrite(SD_CS, HIGH); }   // keep the card quiet (same bus)
   digitalWrite(PIN_SCK, LOW);
   digitalWrite(LCD_DC, LOW);
   digitalWrite(LCD_CS, LOW);

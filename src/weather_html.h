@@ -19,7 +19,7 @@ static const char WX_PAGE[] PROGMEM = R"HTML(<!doctype html><html lang="en"><hea
 .opt{display:flex;gap:10px;align-items:flex-start;padding:6px 0;cursor:pointer}.opt small{display:block;color:var(--mut)}
 </style></head>
 <body style="--acc:#38bdf8"><div class="wrap">
-<div class="top"><a href="/">&#8592; NAS</a></div>
+<div class="top"><a class="home" href="/"><b>&#8592;</b> Home</a></div>
 <div id="st"></div>
 <div id="now"></div>
 <div id="days" class="days"></div>
@@ -31,8 +31,8 @@ static const char WX_PAGE[] PROGMEM = R"HTML(<!doctype html><html lang="en"><hea
 </div></div>
 <div id="scrc" class="hide"><h3>&#128250; On the board's screen</h3><div class="card">
  <label class="opt"><input type="radio" name="scr" value="0" onchange="setv('scr',0)"><div><b>Not on the screen</b><small>Only on this page.</small></div></label>
- <label class="opt"><input type="radio" name="scr" value="1" onchange="setv('scr',1)"><div><b>Among the pages</b><small>One more page in the round of the screen (CPU, RAM, the time...).</small></div></label>
- <label class="opt"><input type="radio" name="scr" value="2" onchange="setv('scr',2)"><div><b>Always</b><small>The screen shows only the weather (with BTC etc. also "always": one after the other).</small></div></label>
+ <label class="opt"><input type="radio" name="scr" value="1" onchange="setv('scr',1)"><div><b>Among the pages</b><small>In the round of the screen (CPU, RAM, the time...): today, tomorrow and the day after, 5 seconds each.</small></div></label>
+ <label class="opt"><input type="radio" name="scr" value="2" onchange="setv('scr',2)"><div><b>Always</b><small>The screen shows only the weather, one day after the other (with BTC etc. also "always": one after the other).</small></div></label>
  <label class="opt" id="keepl"><input type="checkbox" id="keep" onchange="setv('keep',this.checked?1:0)"><div>Keep the screen on<small>Otherwise it turns off as set in Settings &gt; Screen &amp; board.</small></div></label>
 </div></div>
 <div id="setc" class="hide"><h3>&#9881;&#65039; Settings</h3><div class="card">

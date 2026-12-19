@@ -27,7 +27,7 @@ h3{margin:14px 0 6px}.acts{display:flex;flex-wrap:wrap;gap:8px}
 .lnk{color:var(--acc)}
 </style></head>
 <body style="--acc:#ff9f1c"><div class="wrap">
-<div class="top"><a href="/">&#8592; NAS</a></div>
+<div class="top"><a class="home" href="/"><b>&#8592;</b> Home</a></div>
 <div class="slots" id="slots"></div>
 <div class="card" id="main"></div>
 <div class="card diary"><b>Diary</b><div id="diary"></div></div>

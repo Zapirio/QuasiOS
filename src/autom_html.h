@@ -19,7 +19,7 @@ static const char AUTO_PAGE[] PROGMEM = R"HTML(<!doctype html><html lang="en"><h
 h3{margin:14px 0 4px}
 </style></head>
 <body style="--acc:#34d399"><div class="wrap">
-<div class="top"><a href="/">&#8592; NAS</a></div>
+<div class="top"><a class="home" href="/"><b>&#8592;</b> Home</a></div>
 <div id="v"></div>
 </div>
 <script src="/os/app.js?1"></script><script>
@@ -29,7 +29,7 @@ const WL={'time':'At a time of day','every':'Every few minutes','boot':'When the
  'dev-file':'A device sends a file','dev-silent':'A device goes silent','dev-back':'A device comes back',
  'dev-reply':'A device answers a question','hook-in':'A call from outside'};
 const DL={'notify':'Notify (NAS page and screen)','trash':'Empty the trash','clean':'Delete old files in a folder','open':'Open an app',
- 'home':'Back to the NAS','screen':'Screen on / off','wake':'Wake a PC (Wake-on-LAN)','log':'Write in the history',
+ 'home':'Back to the home','screen':'Screen on / off','wake':'Wake a PC (Wake-on-LAN)','log':'Write in the history',
  'dev-cmd':'Send a command to a device','dev-ask':'Ask a device','hook-out':'Call outside'};
 const DAYS=['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
 async function load(){try{S=await getj('/api/auto')}catch(e){$('v').innerHTML='<div class="card">Only the master uses Q Automate: log in (top right).</div>';return}
@@ -49,7 +49,7 @@ function sumWhen(r){const a=r.a,b=r.b,c=r.c;switch(r.w){
  return WL[r.w]||r.w}
 function sumDo(x){switch(x.d){case'notify':return 'notify "'+esc(x.a)+'"';case'log':return 'note "'+esc(x.a)+'"';case'trash':return 'empty the trash';
  case'clean':return 'delete files older than '+esc(x.b)+' days in '+esc(x.a);case'open':{const p=APPS.find(p=>p.id==x.a);return 'open '+esc(p?p.name:x.a)}
- case'home':return 'back to the NAS';case'screen':return 'screen '+esc(x.a||'on');case'wake':return 'wake '+esc(x.a);
+ case'home':return 'back to the home';case'screen':return 'screen '+esc(x.a||'on');case'wake':return 'wake '+esc(x.a);
  case'dev-cmd':return 'tell '+esc(x.a)+' "'+esc(x.b)+'"'+(x.c?' ('+esc(x.c)+')':'');case'dev-ask':return 'ask '+esc(x.a)+' "'+esc(x.b)+'"';
  case'hook-out':return (x.b=='POST'?'POST ':'call ')+esc(x.a.length>40?x.a.slice(0,40)+'...':x.a)}return DL[x.d]||x.d}
 function ago(s){return s<0?'':s<90?s+' s ago':s<5400?Math.round(s/60)+' min ago':Math.round(s/3600)+' h ago'}

@@ -73,10 +73,11 @@ def strip(b):                             # the program alone (a pack already at
     return b
 
 
-def attach(root, image_path):
-    """Writes sd-card/.sys/runtime/quasios-bt.bin (the image + the pack); returns (path, crc)."""
+def attach(root, image_path, out=None):
+    """Writes the board's quasios-bt.bin (the image + the pack; default sd-card/.sys/runtime/,
+    QuasiPC's: tools/boards.py card_bin); returns (path, crc, pack length)."""
     p = pack(root)
-    out = os.path.join(root, "sd-card", ".sys", "runtime", "quasios-bt.bin")
+    out = out or os.path.join(root, "sd-card", ".sys", "runtime", "quasios-bt.bin")
     os.makedirs(os.path.dirname(out), exist_ok=True)
     data = strip(open(image_path, "rb").read()) + p
     if not os.path.exists(out) or open(out, "rb").read() != data:

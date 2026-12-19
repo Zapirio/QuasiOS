@@ -13,7 +13,9 @@
      files, keeps the previous version and goes back to it if the new one can't start.
    - New board, another firmware, or no microSD: INSTALL with esptool-js (bootloader,
      partition table, loader, QuasiOS; settings kept unless "erase" is ticked), then
-     QuasiOS-BT (and, if chosen, the intro logos) onto the microSD over the console.
+     the whole microSD over the console: QuasiOS-BT, the logos and the other files of
+     the card, and every game and app (through the App Installer). An update adds the
+     games and apps that are missing.
 -->
 <style>
 :root{--bg:#0f1115;--card:#181b22;--line:#2a2f3a;--txt:#e8eaf0;--mut:#9aa3b2;--acc:#38bdf8;--ok:#4ade80;--bad:#f87171;--warn:#fbbf24}
@@ -59,9 +61,8 @@ details summary{cursor:pointer;color:var(--mut)}a{color:var(--acc)}ol{padding-le
   <div class="btns"><button class="pri" id="bupd" onclick="doUpdate()">Update</button></div>
  </div>
  <div id="ins" class="hide">
-  <p class="small mut">Writes QuasiOS and its loader over USB (about a minute), then puts Blue Radar's firmware on the microSD.
-   Settings, accounts and files stay, unless you tick "Erase".</p>
-  <label class="chk"><input type="checkbox" id="logos"><span>Also copy the intro logos to the microSD <span class="mut small">(about 5 MB, 1 minute more)</span></span></label>
+  <p class="small mut">Writes QuasiOS and its loader over USB (about a minute), then sets up the microSD: Blue Radar, the intro logos
+   and all the games and apps (a few minutes more). Settings, accounts and files stay, unless you tick "Erase".</p>
   <label class="chk"><input type="checkbox" id="erase"><span>Erase the board first <span class="mut small">(settings, accounts, Wi-Fi and the internal memory: the board starts as new. The microSD is not touched.)</span></span></label>
   <div class="btns"><button id="bins" onclick="doInstall()">Install</button></div>
  </div>
@@ -355,7 +356,13 @@ window.doUpdate = async () => {
     if (!b) throw new Error("the board didn't come back in 4 minutes. If its screen says UPDATING, wait and then connect again");
     log("board: " + JSON.stringify(b));
     bar(1, "");
-    if (tagOf(b.build) == REL.tag) done("ok", `<b>Updated.</b> QuasiOS built ${esc(nice(b.build))} is running. If it couldn't start, the board would go back to the previous version by itself.`);
+    let added = "";                              // the games and apps the board doesn't have yet
+    if (b.sd && con) {
+      try { const n = await installApps(true); if (n) added = ` ${n} new games and apps were added.`; }
+      catch (e) { log("apps: " + e.message); added = ` Some games and apps couldn't be added (${esc(e.message)}): Update again to retry.`; }
+      bar(1, "");
+    }
+    if (tagOf(b.build) == REL.tag) done("ok", `<b>Updated.</b> QuasiOS built ${esc(nice(b.build))} is running. If it couldn't start, the board would go back to the previous version by itself.${added}`);
     else done("wrn", `The board restarted with the version built ${esc(nice(b.build))}. ${esc(b.last || "")}`);
     showBoard(b);
   } catch (e) {
@@ -364,6 +371,39 @@ window.doUpdate = async () => {
   }
   busy(false);
 };
+
+// ------------------------------------------------------------ the games and apps (release.json "apps")
+// Through the board's App Installer, as tools/app_install.py: "appinst begin <id>", each file
+// with rx into /.sys/apps/.inst-<id>/, "appinst commit <id>" (the board checks them and
+// approves their permissions). onlyMissing: the ones not on the microSD yet (after an update).
+async function installedApps() {
+  con.lines = []; await con.write("ls /sd/.sys/apps\n");
+  const ids = new Set(), end = Date.now() + 2500;
+  for (;;) {
+    const l = await con.line(() => true, Math.max(0, end - Date.now()));
+    if (l == null) break;
+    const m = l.match(/<dir>\s+([a-z0-9-]+)\/$/);
+    if (m) ids.add(m[1]);
+  }
+  return ids;
+}
+async function installApps(onlyMissing) {
+  let apps = REL.apps || [];
+  if (onlyMissing) { const have = await installedApps(); apps = apps.filter(a => !have.has(a.id)); }
+  for (let i = 0; i < apps.length; i++) {
+    const a = apps[i], what = `Installing ${a.name} (${i + 1} of ${apps.length})...`;
+    const r = await con.cmd("appinst begin " + a.id, l => l.startsWith("appinst"), 8000);
+    if (!r || !r.startsWith("appinst ready")) throw new Error(`${a.name}: ${r || "the App Installer doesn't answer"}`);
+    for (let j = 0; j < a.files.length; j++) {
+      const d = await getFile(`apps/${a.id}/${a.files[j]}`, a.name);
+      await con.send(d, `/.sys/apps/.inst-${a.id}/${a.files[j]}`, f => bar((i + (j + f) / a.files.length) / apps.length, what));
+    }
+    const c = await con.cmd("appinst commit " + a.id, l => l.startsWith("appinst"), 180000);   // the board checks every file: minutes for a big app on a C6
+    log(c || "appinst commit: no answer");
+    if (!c || !c.startsWith("appinst ok")) throw new Error(`${a.name}: ${c || "not installed"}`);
+  }
+  return apps.length;
+}
 
 // ------------------------------------------------------------ install: esptool-js, then the microSD
 window.doInstall = async () => {
@@ -407,15 +447,14 @@ window.doInstall = async () => {
     }
     const bt = await getFile(REL.bt, "Blue Radar");
     await con.send(bt, "/.sys/runtime/quasios-bt.bin", f => bar(f, `Copying Blue Radar to the microSD... ${Math.round(f * 100)}%`));
-    if ($("logos").checked && REL.logos && REL.logos.length) {
-      for (let i = 0; i < REL.logos.length; i++) {
-        const name = REL.logos[i].split("/").pop();
-        const d = await getFile(REL.logos[i], name);
-        await con.send(d, "/.sys/logos/" + name, f => bar((i + f) / REL.logos.length, `Copying the intro logos... ${i + 1} of ${REL.logos.length}`));
-      }
+    const sdFiles = (REL.logos || []).map(f => [f, "/.sys/logos/" + f.split("/").pop()]).concat((REL.sd || []).map(f => ["sd/" + f, "/" + f]));
+    for (let i = 0; i < sdFiles.length; i++) {
+      const [src, dst] = sdFiles[i], d = await getFile(src, dst.split("/").pop());
+      await con.send(d, dst, f => bar((i + f) / sdFiles.length, `Copying the microSD files... ${i + 1} of ${sdFiles.length}`));
     }
+    const n = await installApps(false);
     bar(1, "");
-    done("ok", `<b>QuasiOS is installed</b> (built ${esc(nice(b.build))}), with Blue Radar on the microSD. ${next()}`);
+    done("ok", `<b>QuasiOS is installed</b> (built ${esc(nice(b.build))}), with Blue Radar and ${n} games and apps on the microSD. ${next()}`);
     showBoard(b);
   } catch (e) {
     log("install: " + (e && e.message || e));

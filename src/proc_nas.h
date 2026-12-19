@@ -185,7 +185,7 @@ static void drawClockPage(bool force) {
 
 namespace rst { static bool active(); static bool metric(String &lab, int &pct); static void first(); static bool next(); }   // rstat.h
 namespace mkt { static bool pageOn(); static bool fixedOn(); static void first(); static bool next(); static bool nextWrap(); static void draw(bool force); }   // market.h
-namespace wth { static bool pageOn(); static bool fixedOn(); static void draw(bool force); }   // weather.h
+namespace wth { static bool pageOn(); static bool fixedOn(); static void first(); static bool next(); static bool nextWrap(); static void draw(bool force); }   // weather.h
 namespace trf { static bool pageOn(); static bool fixedOn(); static void first(); static bool next(); static bool nextWrap(); static void draw(bool force); }   // traffic.h
 
 // Another device's figure (Remote Stats): the QuasiPC layout upside down, the bar
@@ -290,6 +290,7 @@ static void setDashPage(int p, bool wipe) {
 static void enterPage(int p) {
   if (p == 9) rst::first();
   if (p == 10) mkt::first();
+  if (p == 11) wth::first();
   if (p == 12) trf::first();
   setDashPage(p, true);
 }
@@ -1733,6 +1734,7 @@ static void tick() {
     else if (millis() - dashSwitchAt >= 5000u) {
       bool alone = after(at) == dashPage;
       if (dashPage == 10 && (alone ? mkt::nextWrap() : mkt::next())) setDashPage(10, true);        // the next symbol
+      else if (dashPage == 11 && (alone ? wth::nextWrap() : wth::next())) setDashPage(11, true);   // the next day
       else if (dashPage == 12 && (alone ? trf::nextWrap() : trf::next())) setDashPage(12, true);   // the next route
       else if (!alone) enterPage(after(at));                                                     // the next app
       else dashSwitchAt = millis();
@@ -1756,6 +1758,9 @@ static void tick() {
       dashRefreshAt = millis();
     } else if (dashPage == 10 && millis() - dashSwitchAt >= 4000u && mkt::pageOn() && mkt::next()) {   // the next symbol
       setDashPage(10, true);
+      dashRefreshAt = millis();
+    } else if (dashPage == 11 && millis() - dashSwitchAt >= 5000u && wth::pageOn() && wth::next()) {   // the next day
+      setDashPage(11, true);
       dashRefreshAt = millis();
     } else if (dashPage == 12 && millis() - dashSwitchAt >= 5000u && trf::pageOn() && trf::next()) {   // the next route
       setDashPage(12, true);

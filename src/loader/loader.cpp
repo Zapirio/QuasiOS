@@ -35,14 +35,6 @@
 static const char *FILES[4] = {"", "/.sys/runtime/quasios.bin", "/.sys/runtime/quasios-bt.bin", "/.sys/runtime/quasios-prev.bin"};
 static const char *NAMES[4] = {"", "QuasiOS", "QuasiOS-BT", "QuasiOS"};
 
-struct LcdCfg {          // the same as kernel.h
-  uint8_t drv = 0;
-  uint16_t w = 80, h = 160;
-  uint8_t c1 = 26, r1 = 1, c2 = 26, r2 = 1;
-  uint8_t rot = 3;
-  bool ips = true;
-  bool bgr = true;
-};
 static Arduino_GFX *gfx = nullptr;
 static Preferences prefs;
 static uint8_t want = 0, has = 0, upd = 0, ut = 0;
@@ -55,7 +47,7 @@ static void screenInit() {
   uint8_t scr = prefs.getUChar("scr", 0);
   LcdCfg c;
   if (prefs.isKey("cfg2") && prefs.getBytesLength("cfg2") == sizeof c) prefs.getBytes("cfg2", &c, sizeof c);
-  int8_t bl = prefs.getChar("blp", -1);
+  int8_t bl = prefs.isKey("blp") ? prefs.getChar("blp", -1) : BL_PIN;   // before QuasiOS's first start: the board's own
   bool blLow = prefs.getBool("bla", false);
   prefs.end();
   if (scr == 2) return;   // the owner said: no screen
@@ -137,7 +129,7 @@ static bool copy(String &why) {
   bool any = false;
   for (int i = 0; i < 32; i++) any |= expect[i];
   if (!any) { why = "no fingerprint: open it again from QuasiOS"; return false; }
-  if (!SD.begin(SD_CS, SPI, 20000000, "/sd", 2)) { why = "insert the microSD"; return false; }
+  if (!sdMount(20000000, "/sd", 2)) { why = "insert the microSD"; return false; }
   File f = SD.open(FILES[want], "r");
   if (!f) { SD.end(); why = String(FILES[want] + 14) + " is not on the microSD"; return false; }
   uint32_t size = f.size();
@@ -208,9 +200,8 @@ void setup() {
     prefs.getBytes("hq", expect, 32);
     prefs.end();
   }
-  SPI.begin(PIN_SCK, PIN_MISO, PIN_MOSI);
-  pinMode(SD_CS, OUTPUT);
-  digitalWrite(SD_CS, HIGH);
+  boardSpiBegin();
+  if (!SD_NATIVE) { pinMode(SD_CS, OUTPUT); digitalWrite(SD_CS, HIGH); }
   screenInit();
   for (int attempt = 0;; attempt++) {
     String why;

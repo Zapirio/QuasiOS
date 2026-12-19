@@ -15,8 +15,9 @@
 // The place is chosen on the page (Open-Meteo's search, asked by the phone): the board stores
 // its name and coordinates only.
 //
-// On the screen (proc_nas.h, dashboard page 11): the place, an icon drawn by hand, the
-// temperature, what the sky does, today's highest and lowest, the next 3 days. "Among the
+// On the screen (proc_nas.h, dashboard page 11): one day at a time, 5 s each: TODAY (the
+// temperature now, what the sky does, highest and lowest), TOMORROW and the day after, by its
+// name (highest, lowest, the chance of rain), each with an icon drawn by hand and the place. "Among the
 // pages": one more page in the round; "Always": the screen shows only it (with BTC etc. also
 // "always": one after the other).
 // RAM: some 100 bytes of numbers; while the board asks, the TLS (~45 KB) and the answer
@@ -307,22 +308,34 @@ static bool fixedOn() {                        // "always": only this on the scr
   return scr == 2 && place.length();
 }
 static void printAt(const String &s, int x, int y, int size, uint16_t c) { gfx->setTextSize(size); gfx->setTextColor(c); gfx->setCursor(x, y); gfx->print(s); }
+// The screen shows one day at a time, 5 s each (proc_nas.h turns them like Traffic's routes):
+// TODAY (the weather now), TOMORROW, then the day after by its name (SATURDAY).
+static uint8_t idx = 0;                        // 0 today, 1 tomorrow, 2 the day after
+static int pages() { return cur.at ? max(1, min(3, (int)cur.nd)) : 1; }
+static void first() { idx = 0; }
+static bool next() { if (idx + 1 < pages()) { idx++; return true; } return false; }   // false after the last
+static bool nextWrap() { if (pages() < 2) return false; idx = (idx + 1) % pages(); return true; }
 static void draw(bool force) {
   int k = K();
+  if (idx >= pages()) idx = 0;
   bool old = cur.at && millis() - cur.at > 2 * everyMs() + 600000UL;   // no new reading for a while
-  uint32_t stamp = cur.at ? (cur.at | 1) ^ (old ? 0x40000000u : 0) : (online() ? 2 : 4) + (err.length() ? 8 : 0);
+  uint32_t stamp = cur.at ? ((cur.at | 1) ^ (old ? 0x40000000u : 0)) + ((uint32_t)idx << 28) : (online() ? 2 : 4) + (err.length() ? 8 : 0);
   if (!force && stamp == drawnStamp) return;
   drawnStamp = stamp;
   gfx->fillScreen(RGB565_BLACK);
-  // the place, small, on top
-  String nm = lcdStr(place.length() ? place : String("WEATHER"));
-  nm.toUpperCase();
+  // on top: the day, bright, and the place, dim (cut to what fits)
+  static const char *WD[] = {"SUNDAY", "MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY"};
+  String day = !cur.at ? String("WEATHER") : idx == 0 ? String("TODAY") : idx == 1 ? String("TOMORROW") : String(WD[cur.d[idx].wd % 7]);
   String tag = old ? String(" OLD") : String("");   // no new reading for a while: said on the screen
-  int maxc = max(1, (W - 2) / (6 * k) - (int)tag.length());
-  if ((int)nm.length() > maxc) nm = nm.substring(0, maxc);
-  printAt(nm, 1, 1, k, C_DIM);
-  if (tag.length()) printAt(tag, 1 + nm.length() * 6 * k, 1, k, rgb(240, 160, 60));
-  int top = 10 * k;
+  printAt(day, 1, 1, k, C_FG);
+  int used = (day.length() + 1) * 6 * k + 1;
+  if (tag.length()) { printAt(tag, used - 6 * k, 1, k, rgb(240, 160, 60)); used += tag.length() * 6 * k; }
+  String nm = lcdStr(place);
+  nm.toUpperCase();
+  int maxc = (W - used - 1) / (6 * k);
+  if ((int)nm.length() > maxc) nm = maxc > 2 ? nm.substring(0, maxc) : String("");
+  if (nm.length()) printAt(nm, W - 1 - nm.length() * 6 * k, 1, k, C_DIM);
+  int top = 11 * k;
   if (!cur.at) {                               // nothing to show yet: why
     String a = !place.length() ? "CHOOSE A PLACE" : online() ? (err.length() ? "NOT READ" : "LOADING...") : "NO INTERNET";
     String b = !place.length() ? "ON THE WEATHER PAGE" : online() ? lcdStr(err) : "OPEN THE NAS ON A PHONE";
@@ -332,19 +345,14 @@ static void draw(bool force) {
     printAt(b.substring(0, (W - 4) / (6 * k)), 2, top + 4 * k + 9 * s, k, C_DIM);
     return;
   }
-  // the next days at the bottom: one row "TUE 15/7" or two rows (name, then 15/7) when there is room
-  static const char *WD[] = {"SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"};
-  int rows = H - top >= 62 * k ? 2 : H - top >= 40 * k ? 1 : 0;
-  int ndays = min(3, max(0, (int)cur.nd - 1));
-  if (!ndays) rows = 0;
-  int bottomH = rows ? rows * 9 * k + 3 * k : 0;
-  int mainH = H - top - bottomH;
-  // the icon, left
+  const Day &dd = cur.d[idx];
+  int mainH = H - top - k;
+  // the icon, left (today: the sky now, by day or night; the other days: the day's sky)
   int a = max(16, min(mainH, W * 2 / 5));
-  icon(kindOf(cur.code), 1 + a / 2, top + mainH / 2, a, !cur.day);
-  // the temperature, as big as fits, with a degree ring
+  icon(kindOf(idx ? dd.code : cur.code), 1 + a / 2, top + mainH / 2, a, idx == 0 && !cur.day);
+  // the big number: today the temperature now, the other days the highest
   int rx = a + 4 * k, rw = W - rx - 1;
-  String t = deg(cur.t);
+  String t = deg(idx ? dd.hi : cur.t);
   int ts = fitSize(t + " ", rw, 7 * k);
   ts = max(1, min(ts, (mainH * 55 / 100) / 7));
   printAt(t, rx, top, ts, C_HI);
@@ -352,32 +360,16 @@ static void draw(bool force) {
   gfx->drawCircle(dx + dr, top + dr, dr, C_HI);
   if (dr >= 3) gfx->drawCircle(dx + dr, top + dr, dr - 1, C_HI);
   int y = top + 7 * ts + 3 * k;
-  // what the sky does, then today's highest / lowest (and the chance of rain)
-  String l = label(cur.code);
+  // what the sky does
+  String l = label(idx ? dd.code : cur.code);
   int ls = max(1, min(k, fitSize(l, rw, k)));
   if (l.length() && y + 8 * ls <= top + mainH) { printAt(l.substring(0, rw / (6 * ls)), rx, y, ls, C_FG); y += 9 * ls + k; }
-  if (cur.nd && y + 8 * k <= top + mainH) {
-    String hl = "H" + deg(cur.d[0].hi) + " L" + deg(cur.d[0].lo);
-    if (cur.d[0].rain >= 20 && (int)(hl.length() + 5) * 6 * k <= rw) hl += " " + String(cur.d[0].rain) + "%";
-    printAt(hl, rx, y, k, C_DIM);
-  }
-  // the next days
-  if (rows) {
-    int cw = W / ndays, yb = H - bottomH + 2 * k;
-    gfx->drawFastHLine(0, yb - 2 * k, W, rgb(50, 52, 60));
-    for (int i = 0; i < ndays; i++) {
-      const Day &dd = cur.d[i + 1];
-      String n = WD[dd.wd % 7], v = deg(dd.hi) + "/" + deg(dd.lo);
-      if (rows == 2) {
-        printAt(n, i * cw + (cw - (int)n.length() * 6 * k) / 2, yb, k, C_FG);
-        printAt(v, i * cw + (cw - (int)v.length() * 6 * k) / 2, yb + 9 * k, k, C_DIM);
-      } else {
-        String s = n + " " + v;
-        if ((int)s.length() * 6 * k > cw) s = v;
-        printAt(s, i * cw + (cw - (int)s.length() * 6 * k) / 2, yb, k, C_FG);
-      }
-    }
-  }
+  // today: highest and lowest; the other days: the lowest. Then the chance of rain, if any
+  String hl = idx ? "LOW " + deg(dd.lo) : "H" + deg(dd.hi) + " L" + deg(dd.lo);
+  String rn = dd.rain >= 10 ? "RAIN " + String(dd.rain) + "%" : String("");
+  if (rn.length() && (int)(hl.length() + 1 + rn.length()) * 6 * k <= rw) { hl += " " + rn; rn = ""; }
+  if (y + 8 * k <= top + mainH) { printAt(hl, rx, y, k, C_DIM); y += 9 * k; }
+  if (rn.length() && y + 8 * k <= top + mainH) printAt(rn, rx, y, k, rgb(80, 160, 255));
 }
 
 // ---------------------------------------------------------------- the page and its API

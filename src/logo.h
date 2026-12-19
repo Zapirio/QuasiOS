@@ -140,8 +140,8 @@ static void brickWall(Arduino_GFX *g) {
     int off = row % 2 ? bw / 2 : 0;
     for (int x = -off; x < W_; x += bw) {
       uint32_t h = lgHash(row * 131 + (x + off) / bw * 17 + 3);
-      static const uint32_t BR[3] = {0xC4BFB4, 0xB8B3A8, 0xCECAC0};
-      g->fillRect(x + 1, y + 1, bw - 1, bh - 1, lcdRGB(BR[h % 3]));
+      static const uint32_t BRICK_RGB[3] = {0xC4BFB4, 0xB8B3A8, 0xCECAC0};
+      g->fillRect(x + 1, y + 1, bw - 1, bh - 1, lcdRGB(BRICK_RGB[h % 3]));
     }
   }
 }
@@ -490,7 +490,7 @@ static void bootLogo() {
   Arduino_Canvas_Indexed *cv = new (std::nothrow) Arduino_Canvas_Indexed(W, H, gfx);
   if (!cv) return;
   if (!cv->begin(GFX_SKIP_OUTPUT_BEGIN)) { delete cv; return; }
-  bool mounted = !sdOk && SD.begin(SD_CS, SPI, 20000000, "/sd", 2);
+  bool mounted = !sdOk && sdMount(20000000, "/sd", 2);
   if (mounted) sdOk = true;
   String name;
   int style = pickLogo(name, -1);

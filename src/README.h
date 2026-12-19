@@ -62,7 +62,14 @@
   Flashing a new board (USB):
     pio run -e loader -t upload     once: partition table + loader
     pio run -t upload               QuasiOS (builds QuasiOS-BT first)
-  then copy sd-card/ to the microSD (or NAS > Apps > Blue Radar > Install).
+    python3 tools/sd_setup.py       the microSD: sd-card/ + this build's QuasiOS-BT,
+                                    then every game and app (examples/script-apps)
+  A QuasiOS install always ends with the microSD set up and all the games and
+  apps installed (the web installer does the same; an update adds the missing ones).
+  Other boards (src/board.h): the same with the board's suffix, e.g. the
+  Waveshare ESP32-S3-LCD-1.47: -e loader_s3, -e quasios_s3 (16 MB layout:
+  partitions_quasi_s3.csv), python3 tools/sd_setup.py --board s3. Where each
+  board's files go: tools/boards.py.
 
   HOW IT WORKS
   ------------
@@ -179,7 +186,7 @@
     market.h           BTC etc., inside the NAS: prices and candles from Yahoo Finance (one
                        HTTPS call at a time, in a task), on the screen (dashboard page 10,
                        or always), alerts on Telegram (+ market_html.h)
-    weather.h          Weather, inside the NAS: now and the next 3 days from Open-Meteo,
+    weather.h          Weather, inside the NAS: now and the next days from Open-Meteo,
                        on the screen (dashboard page 11, or always); on the hotspot a
                        phone with the NAS open gives it (+ weather_html.h)
     traffic.h          Traffic, inside the NAS: trip times with the traffic from TomTom

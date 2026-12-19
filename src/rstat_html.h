@@ -19,7 +19,7 @@ code,pre{font-family:ui-monospace,Menlo,monospace;font-size:.85em}pre{background
 .card p{margin:6px 0}
 </style></head>
 <body style="--acc:#4ade80"><div class="wrap">
-<div class="top"><a href="/">&#8592; NAS</a></div>
+<div class="top"><a class="home" href="/"><b>&#8592;</b> Home</a></div>
 <h3>&#128223; On the board's screen</h3>
 <div class="st" id="st">...</div>
 <p class="mut" style="font-size:.85em;margin-top:0" id="how"></p>

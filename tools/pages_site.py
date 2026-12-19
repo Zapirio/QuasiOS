@@ -2,8 +2,12 @@
 # files of a release:  python3 tools/pages_site.py <release files> <site> <tag> <release page>
 #   site/               web/installer/ (the page and esptool-js)
 #   site/fw/            the flash files (from quasios-usb-<board>.zip), quasios-bt.bin,
-#                       logos/*.qlg (from quasios-sdcard-<board>.zip) and release.json
-import glob, json, os, re, shutil, sys, zipfile
+#                       sd/... every other file of the microSD (quasios-sdcard-<board>.zip:
+#                       logos, e-ink pictures, README), apps/<id>/... the files of every game
+#                       and app (quasios-script-apps.zip), and release.json listing them all.
+#                       The installer puts all of it on the microSD (the apps through the
+#                       App Installer: appinst begin / rx / appinst commit).
+import glob, io, json, os, re, shutil, sys, zipfile
 
 src, site, tag, page = sys.argv[1:5]
 root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -27,18 +31,44 @@ with zipfile.ZipFile(usb[0]) as z:
 if [f["file"] for f in flash][-1:] != ["quasios.bin"] or len(flash) != 5:
     sys.exit("pages_site: unexpected flash list %r" % flash)
 shutil.copyfile(os.path.join(src, "quasios-bt-%s.bin" % board), os.path.join(fw, "quasios-bt.bin"))
-logos = []
+logos, sd = [], []
 with zipfile.ZipFile(os.path.join(src, "quasios-sdcard-%s.zip" % board)) as z:
     for n in sorted(z.namelist()):
+        if n.endswith("/") or n == ".sys/runtime/quasios-bt.bin":
+            continue
         if n.startswith(".sys/logos/") and n.endswith(".qlg"):
             open(os.path.join(fw, "logos", os.path.basename(n)), "wb").write(z.read(n))
             logos.append("logos/" + os.path.basename(n))
+            continue
+        p = os.path.join(fw, "sd", n)
+        os.makedirs(os.path.dirname(p), exist_ok=True)
+        open(p, "wb").write(z.read(n))
+        sd.append(n)
+NAME = re.compile(r"^[A-Za-z0-9._-]{1,48}$")
+apps = []                                           # each app's files, as the App Installer takes them
+with zipfile.ZipFile(os.path.join(src, "quasios-script-apps.zip")) as outer:
+    for an in sorted(outer.namelist()):
+        if not an.endswith(".zip"):
+            continue
+        with zipfile.ZipFile(io.BytesIO(outer.read(an))) as z:
+            items = [(i.filename, z.read(i)) for i in z.infolist() if not i.is_dir()
+                     and not re.search(r"(^|/)(__MACOSX|\.)", i.filename)]
+        tops = {n.split("/")[0] if "/" in n else "" for n, _ in items}
+        cut = len(next(iter(tops))) + 1 if len(tops) == 1 and "" not in tops else 0
+        fl = [(n[cut:], d) for n, d in items if n[cut:] and "/" not in n[cut:] and NAME.match(n[cut:])]
+        m = json.loads(dict(fl)["app.json"])
+        for n, d in fl:
+            p = os.path.join(fw, "apps", m["id"], n)
+            os.makedirs(os.path.dirname(p), exist_ok=True)
+            open(p, "wb").write(d)
+        apps.append({"id": m["id"], "name": m.get("name", m["id"]), "files": [n for n, _ in fl]})
 osbin = open(os.path.join(fw, "quasios.bin"), "rb").read()
 m = re.search(rb"\x02QOSFW1\|(\w+)\|([^|]+)\|([^|]+)\|\x03", osbin)   # the firmware's identity card (runtime.h)
 if not m:
     sys.exit("pages_site: quasios.bin has no QOSFW1 mark")
 rel = {"tag": tag, "page": page, "board": m.group(2).decode(), "build": m.group(3).decode(),
-       "flash": flash, "os": "quasios.bin", "bt": "quasios-bt.bin", "logos": logos}
+       "flash": flash, "os": "quasios.bin", "bt": "quasios-bt.bin", "logos": logos, "sd": sd, "apps": apps}
 json.dump(rel, open(os.path.join(fw, "release.json"), "w"), indent=1)
 open(os.path.join(site, ".nojekyll"), "w").close()
-print("pages_site: %s, %s, built %s, %d logos" % (tag, rel["board"], rel["build"], len(logos)))
+print("pages_site: %s, %s, built %s, %d logos, %d other microSD files, %d apps" %
+      (tag, rel["board"], rel["build"], len(logos), len(sd), len(apps)))
