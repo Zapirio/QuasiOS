@@ -323,19 +323,17 @@ static void draw(bool force) {
   if (!force && stamp == drawnStamp) return;
   drawnStamp = stamp;
   gfx->fillScreen(RGB565_BLACK);
-  // on top: the day, bright, and the place, dim (cut to what fits)
+  // on top: the place, small and dim (and OLD when no new reading came for a while)
   static const char *WD[] = {"SUNDAY", "MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY"};
   String day = !cur.at ? String("WEATHER") : idx == 0 ? String("TODAY") : idx == 1 ? String("TOMORROW") : String(WD[cur.d[idx].wd % 7]);
-  String tag = old ? String(" OLD") : String("");   // no new reading for a while: said on the screen
-  printAt(day, 1, 1, k, C_FG);
-  int used = (day.length() + 1) * 6 * k + 1;
-  if (tag.length()) { printAt(tag, used - 6 * k, 1, k, rgb(240, 160, 60)); used += tag.length() * 6 * k; }
-  String nm = lcdStr(place);
+  String tag = old ? String(" OLD") : String("");
+  String nm = lcdStr(place.length() ? place : String("WEATHER"));
   nm.toUpperCase();
-  int maxc = (W - used - 1) / (6 * k);
-  if ((int)nm.length() > maxc) nm = maxc > 2 ? nm.substring(0, maxc) : String("");
-  if (nm.length()) printAt(nm, W - 1 - nm.length() * 6 * k, 1, k, C_DIM);
-  int top = 11 * k;
+  int maxc = max(1, (W - 2) / (6 * k) - (int)tag.length());
+  if ((int)nm.length() > maxc) nm = nm.substring(0, maxc);
+  printAt(nm, 1, 1, k, C_DIM);
+  if (tag.length()) printAt(tag, 1 + nm.length() * 6 * k, 1, k, rgb(240, 160, 60));
+  int top = 10 * k;
   if (!cur.at) {                               // nothing to show yet: why
     String a = !place.length() ? "CHOOSE A PLACE" : online() ? (err.length() ? "NOT READ" : "LOADING...") : "NO INTERNET";
     String b = !place.length() ? "ON THE WEATHER PAGE" : online() ? lcdStr(err) : "OPEN THE NAS ON A PHONE";
@@ -345,8 +343,13 @@ static void draw(bool force) {
     printAt(b.substring(0, (W - 4) / (6 * k)), 2, top + 4 * k + 9 * s, k, C_DIM);
     return;
   }
+  // at the bottom: the day, big and centred, on a band of the accent colour
+  int ds = max(1, min(fitSize(day, W - 4, 3 * k), (H - top) / 4 / 8));
+  int band = 8 * ds + 4 * k;
+  gfx->fillRect(0, H - band, W, band, rgb(30, 34, 44));
+  printAt(day, (W - (int)day.length() * 6 * ds) / 2, H - band + 2 * k + 1, ds, C_HI);
   const Day &dd = cur.d[idx];
-  int mainH = H - top - k;
+  int mainH = H - top - band - 2 * k;
   // the icon, left (today: the sky now, by day or night; the other days: the day's sky)
   int a = max(16, min(mainH, W * 2 / 5));
   icon(kindOf(idx ? dd.code : cur.code), 1 + a / 2, top + mainH / 2, a, idx == 0 && !cur.day);
