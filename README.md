@@ -116,6 +116,8 @@ also in every release as `quasios-script-apps.zip`:
 - **Games**, early-90s style, played on the board's screen with the phone as
   joypad, or on the phone itself: Quasi Racer, Iron Gloves, Viking Fury,
   Ptero Hunt, Dino Dash.
+  Also **[Doom](https://github.com/Zapirio/QuasiOS-Doom)**, a separate project for the
+  **ESP32-S3**: on the phone with two sticks, and on the board's screen at the same time.
 - **File and Media**: Vocalino (voice and sound, growing: the web radio, tens of thousands of
   stations by country, genre or name from radio-browser.info, favourites, a default one,
   a sleep timer; YouTube videos and playlists saved by link, played by YouTube's own
