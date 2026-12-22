@@ -105,7 +105,7 @@ async function browse(p){BR.p=p;BR.sel=new Set();let l;try{l=await getj('/api/va
  const b=$('dlg');b.innerHTML=`<div class="sheet"><h2>Encrypt files on the microSD</h2><div class="crumb">${esc(p)}</div>
  ${p!='/'?'<div class="ck"><span onclick="browse(BRUP)">&#11168; Back</span></div>':''}
  ${l.map((x,i)=>`<div class="ck"><input type="checkbox" onchange="this.checked?BR.sel.add(${i}):BR.sel.delete(${i})"><span ${x.d?`onclick="browse(BRL[${i}])"`:''}>${x.d?'&#128193; ':''}${esc(x.n)}${x.d?'':' <small class="mut">'+gb(x.s)+'</small>'}</span></div>`).join('')||'<div class="empty">Empty folder</div>'}
- <label class="ck"><input type="checkbox" id="dl0" checked><span>Delete the originals once they are safely encrypted (read back and checked)</span></label>
+ <label class="ck"><input type="checkbox" id="dl0" checked><span>Shred the originals once they are safely encrypted (read back and checked): written over with random data, then deleted, so recovery programs can't bring them back</span></label>
  <div class="btns"><button class="btn" onclick="closeSh()">Cancel</button><button class="btn pri" onclick="imp()">Encrypt the ticked ones</button></div></div>`;
  window.BRL=l.map(x=>j(p,x.n));window.BRUP=up;b.classList.remove('hide');b.onclick=e=>{if(e.target==b)closeSh()}}
 async function imp(){if(!BR.sel.size)return toast('Tick some files or folders',1);const q=[...BR.sel].map(i=>'p='+enc(BRL[i])).join('&');

@@ -132,6 +132,8 @@ code{color:var(--acc);word-break:break-all;font-size:.9em}
 #launch p{position:absolute;width:100%;text-align:center;top:60%;color:var(--mut)}
 @keyframes mq{from{transform:translateX(100vw)}to{transform:translateX(-100%)}}
 .hgrid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:16px 0 4px}
+.todoc{margin:12px 0 0;padding:12px 14px;border:1px solid var(--line);border-left:4px solid #ffd400;border-radius:16px;cursor:pointer}.todoc h4{margin:0 0 6px;font-size:.78em;text-transform:uppercase;letter-spacing:1px;color:#ffd400}
+.tdr{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding:5px 0;border-top:1px solid var(--line)}.tdr:first-of-type{border:0}.tdr span{word-break:break-word}.tdr b{white-space:nowrap;font-size:.85em;color:var(--mut)}.tdr b.late{color:#ff5a5a}.tdr b.now{color:#ffd400}
 .htile{position:relative;display:flex;flex-direction:column;align-items:flex-start;gap:4px;min-height:150px;padding:16px;border:1px solid var(--line);border-top:4px solid var(--c);border-radius:18px;background:var(--card);cursor:pointer;text-align:left}
 .htile:active{filter:brightness(1.25)}.htile .hi{font-size:2.1em;line-height:1.1;color:var(--c)}.htile b{font-size:1.25em;color:var(--c);margin-top:auto}.htile small{color:var(--mut);font-size:.8em;line-height:1.3}
 #appbtn.alert::after{top:12px;right:12px;width:14px;height:14px;border-radius:7px}
@@ -147,7 +149,7 @@ code{color:var(--acc);word-break:break-all;font-size:.9em}
 <button class="ib" id="userbtn" onclick="userBtn()"></button></header>
 
 <div id="warns"></div>
-<div id="vhome"><div class="hgrid">
+<div id="vhome"><div id="todoc" class="todoc hide" onclick="launchApp({id:'checklist',name:'To Do',color:'#ffd400'})" title="Open To Do"></div><div class="hgrid">
 <button class="htile" style="--c:#00ff41" onclick="goFiles()"><span class="hi">&#128193;</span><b>Files</b><small id="hfs">microSD and internal memory</small></button>
 <button class="htile hide" id="appbtn" style="--c:#ffb000" onclick="openApps()"><span class="hi">&#9638;</span><b>Apps</b><small>Open an app, install new ones</small></button>
 <button class="htile lcd" style="--c:#33aaff" onclick="openMon()"><span class="hi">&#128421;</span><b>Screen</b><small>The board's screen: theme, logo, what it shows</small></button>
@@ -453,7 +455,7 @@ function selSheet(){const fs=selF();if(!fs.length)return;const ed=fs.every(f=>f.
  if(ed)h+=a('&#10140;','Move','selClip(0)');
  h+=a('&#128230;','Download as ZIP','zipDl(D,selF().map(f=>f.n));selMode(0)');
  if(nf&&!nd&&nf<=5)h+=a('&#11015;','Download'+(nf>1?' the '+nf+' files':''),'selDl()');
- if(ed)h+=a('&#128465;','Delete','selDel()','dan');
+ if(ed)h+=a('&#128465;','Delete','selDel()','dan')+(S==0?a('&#128293;','Shred','selShred()','dan'):'');
  openSheet(h)}
 function selClip(copy){CB={s:S,ps:selF().map(f=>pathOf(f.n)),copy};selMode(0);clipBar();toast('Open the folder where they should go, then press Paste here')}
 async function selDl(){const fs=selF().filter(f=>!f.d);for(const f of fs){const a=document.createElement('a');a.href=`/dl?s=${S}&p=${enc(pathOf(f.n))}`;a.download=f.n;
@@ -483,7 +485,7 @@ function itemSheet(i){
  if(ME.base>=2||ME.admin)h+=a('&#128279;','Share link (QR)',`shareLink(${P},${f.d?1:0})`);
  if(!f.d&&IMG.includes(ext(f.n)))h+=a('&#9432;','Info',`photoInfo(${P})`);
  if(f.p>=2&&ROTX.includes(ext(f.n)))h+=a('&#10227;','Turn right',`rotate(${P},1)`)+a('&#10226;','Turn left',`rotate(${P},-1)`);
- if(f.p>=2)h+=a('&#10140;','Move',`clip(${P},0)`)+a('&#9998;','Rename',`ren(${P})`)+a('&#128465;','Delete',`del(${P},${f.d})`,'dan');
+ if(f.p>=2)h+=a('&#10140;','Move',`clip(${P},0)`)+a('&#9998;','Rename',`ren(${P})`)+a('&#128465;','Delete',`del(${P},${f.d})`,'dan')+(S==0?a('&#128293;','Shred',`shred([${P}],${f.d})`,'dan'):'');
  openSheet(h)}
 
 // a link for guests to a file or folder: read only, no account, it expires; its QR on the board's screen
@@ -643,6 +645,19 @@ async function paste(){const c=CB,n=c.ps.length;let bad=0,txt='';
  if(!bad&&!c.copy)CB=null;load()}
 async function ren(p){const o=p.split('/').pop(),n=await ask('Rename','','Rename',0,o);if(!n||n==o)return;await post(`/api/rename?s=${S}&p=${enc(p)}&n=${enc(n)}`);load()}
 async function del(p,dir){const n=p.split('/').pop();if(await ask('Move '+n+' to the Trash?',(dir?'The folder and everything in it. ':'')+'You can restore it from the Trash for 30 days.','Move to Trash',1)===null)return;await post(`/api/del?s=${S}&p=${enc(p)}`);load()}
+// ---------- Shred (microSD only): written over with random data, then deleted; not in the Trash ----------
+async function shred(ps,dir){const n=ps.length;
+ if(await ask(n>1?`Shred ${n} items?`:'Shred '+ps[0].split('/').pop()+'?',(dir?'The folders with everything in them. ':'')+'Written over with random data and deleted: no Trash, no way back, and recovery programs can\'t find it any more. Copies made earlier are not touched.','Shred',1)===null)return;
+ let bad=0,why='';
+ for(const p of ps){const r=await fetch(`/api/del?s=0&shred=1&p=${enc(p)}`,{method:'POST'}).catch(()=>null);if(!r||!r.ok){bad++;why=r?await r.text():'Board not reachable';if(r&&r.status==401){openLogin();break}}}
+ load();if(bad)toast(`${bad} not shredded: ${why}`,1);if(bad<n)shredWait(bad)}
+function selShred(){const fs=selF();selMode(0);shred(fs.map(f=>pathOf(f.n)),fs.some(f=>f.d))}
+let shT=0;
+async function shredWait(bad){clearTimeout(shT);if(bad)await sleep(3500);
+ const j=await fetch('/api/shred',{cache:'no-store'}).then(r=>r.ok?r.json():null).catch(()=>null);
+ if(j&&!j.busy){toast(j.err?'Shred: '+j.err:'Shredded',!!j.err);return}
+ if(j)toast('Shredding... '+(j.pct?j.pct+'% of this file':'')+' (it goes on by itself)',0,1);
+ shT=setTimeout(shredWait,1500)}
 // ---------- turning a picture ----------
 // JPEG: without touching the picture, only its EXIF orientation changes (a few bytes, /api/edit);
 // a JPEG without one gets it. PNG and WebP are turned here and saved again (PNG stays lossless).
@@ -1159,7 +1174,8 @@ async function instGo(){const {m,fl}=INST;$('instgo').disabled=true;
   if(!r||!r.ok){$('instgo').disabled=false;return toast(r?await r.text():'Board not reachable',1)}}
  const r=await fetch('/os/apps/commit?id='+enc(m.id),{method:'POST'});toast(await r.text(),!r.ok);if(r.ok)openApps();else $('instgo').disabled=false}
 function appData(i){const a=APPL[i];closeSheet();S=a.s;D=a.dir;load();goFiles()}
-async function launch(i){const a=APPL[i];closeSheet();if(a.link){location.href=a.link;return}
+function launch(i){launchApp(APPL[i])}
+async function launchApp(a){closeSheet();if(a.link){location.href=a.link;return}
  const r=await fetch('/os/launch?id='+a.id,{method:'POST'});if(!r.ok)return toast(await r.text(),1);
  $('lname').textContent=a.name;$('lname').style.color=a.color;$('lmsg').textContent=a.bt?'It uses Bluetooth: copying QuasiOS-BT from the microSD and restarting, about 20 seconds...':a.boot?'Restarting the board... this page comes back by itself':'Starting...';$('launch').classList.remove('hide');
  if(a.boot)setTimeout(()=>{if(!$('launch').classList.contains('hide'))$('lmsg').innerHTML=esc($('lmsg').textContent)+'<br><br>'+esc(backHint({sta:ME.state==2,ap:ME.ap}))},15000);
@@ -1179,5 +1195,11 @@ petAlert();setInterval(petAlert,60000);
 function autoAlert(){const s=+localStorage.getItem('qaSeen')||0;fetch('/api/auto/alerts?since='+s,{cache:'no-store'}).then(r=>r.ok?r.json():null).then(j=>{if(!j)return;
  j.items.slice(-3).forEach((n,i)=>setTimeout(()=>toast('\u2699\ufe0f '+n.text),i*3500));localStorage.setItem('qaSeen',j.seq<s?0:j.seq)}).catch(()=>{})}
 autoAlert();setInterval(autoAlert,30000);
+// the To Do items that are due (todo_rem.h): a card on top of the home; a tap opens To Do
+function todoCard(){fetch('/api/todo',{cache:'no-store'}).then(r=>r.ok?r.json():null).then(j=>{const c=$('todoc');if(!j||!j.r.length){c.classList.add('hide');return}
+ const w=x=>{const t=x.w.toLowerCase();return t[0].toUpperCase()+t.slice(1)};
+ c.innerHTML='<h4>&#9989; To Do</h4>'+j.r.slice(0,6).map(x=>`<div class="tdr"><span>${esc(x.t)}</span><b class="${x.d<0?'late':x.d==0?'now':''}">${esc(w(x))}</b></div>`).join('')+(j.r.length>6?`<div class="tdr"><span class="mut">and ${j.r.length-6} more</span></div>`:'');
+ c.classList.remove('hide')}).catch(()=>{})}
+todoCard();setInterval(todoCard,60000);
 </script></body></html>)HTML";
 #include "gz/index_html.h"   // the same pages, gzip-compressed (tools/gzpages.py)

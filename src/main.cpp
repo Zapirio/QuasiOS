@@ -28,6 +28,7 @@
 #include "sdpages.h"   // the pages of Music, Gallery, Phone to SD, Vault: on the microSD
 #include "logo.h"
 #include "netinfo.h"
+#include "shred.h"     // Files > Shred, and the originals the Vault has encrypted
 #include "proc_nas.h"
 #include "bt_stub.h"
 #include "proc_clock.h"
@@ -37,6 +38,7 @@
 #include "proc_extender.h"
 #include "proc_transfer.h"
 #include "proc_vault.h"
+#include "proc_backup.h"
 #include "proc_script.h"
 #include "pets.h"
 #endif

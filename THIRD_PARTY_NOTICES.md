@@ -23,6 +23,8 @@ be distributed together with this file and the source code of this project.
 |---|---|---|---|
 | jSquash (@jsquash/jpeg 1.6.0, @jsquash/webp 1.5.0, @jsquash/oxipng 2.3.0), built from Squoosh: MozJPEG, libwebp, oxipng | `image-compressor/` (`*_enc.js/.wasm`, `squoosh_oxipng*`) | Apache-2.0 | Unchanged; the license texts are in `image-compressor/licenses.txt`, shipped inside the app. |
 | UPNG.js 2.1.0 (Photopea), pako_deflate 1.0.11 | `image-compressor/upng.js` | MIT | Keep the notices (`licenses.txt`). |
+| pdf-lib 1.17.1, @pdf-lib/fontkit 1.1.1; PDF.js (pdfjs-dist 6.5.438) with OpenJPEG, qcms, PDFium JBIG2; @jsquash/jpeg 1.6.0 (MozJPEG); DejaVu fonts 2.37; Tesseract.js 7.0.0, tesseract.js-core 6.1.2 (Tesseract, Leptonica) and the English and Italian models | `pdf-tools/` | MIT; Apache-2.0 (OpenJPEG BSD-2-Clause, qcms MIT, JBIG2 BSD-3-Clause); Apache-2.0 (MozJPEG IJG, BSD-3-Clause, zlib); Bitstream Vera licence; Apache-2.0 (Leptonica BSD-2-Clause) | Unchanged; the license texts are in `pdf-tools/licenses.txt`, shipped inside the app. |
+| Mozilla Readability 0.6.0; PDF.js (pdfjs-dist 6.5.438) with OpenJPEG, qcms, PDFium JBIG2 | `library/` | Apache-2.0 (OpenJPEG BSD-2-Clause, qcms MIT, JBIG2 BSD-3-Clause) | Unchanged; the license texts are in `library/licenses.txt`, shipped inside the app. |
 
 ## The web installer (`web/installer/`, on GitHub Pages)
 

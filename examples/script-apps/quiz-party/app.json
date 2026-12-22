@@ -1,0 +1,19 @@
+{
+  "api": 1,
+  "id": "quiz-party",
+  "name": "Quiz Party",
+  "version": "1.0",
+  "author": "Zapirio",
+  "icon": "🎉",
+  "color": "#facc15",
+  "category": "Games",
+  "description": "A quiz for a group: everyone answers on their own phone, the question, the time and the scores are on the board's screen (or on a TV). It works on the board's hotspot too, with no internet. Ready quizzes in English and Italian, or make your own (text files).",
+  "hardware": [],
+  "permissions": [
+    "screen",
+    "button",
+    "web",
+    "storage",
+    "files"
+  ]
+}

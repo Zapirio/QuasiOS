@@ -102,8 +102,9 @@
   Turn off after; Auto = never with a computer on the USB, 1 min otherwise).
 
   Network (kernel.h): either the board's own hotspot (default, with a
-  captive portal so phones open the page by themselves) or the home Wi-Fi,
-  with the hotspot coming back if the home Wi-Fi is lost.
+  captive portal so phones open the page by themselves; up to 10 phones at
+  once, AP_MAX_STA) or the home Wi-Fi, with the hotspot coming back if the
+  home Wi-Fi is lost.
 
   ESP Server (nas_devices.h, nas_espnow.h, nas_link_proto.h): other ESP32
   boards keep their logs, files and state on QuasiPC, read shared files and
@@ -156,7 +157,8 @@
                        tools/test_zip.cpp); thumbnails are made by the phone
     proc_*.h           the apps (some with their page in *_html.h)
     proc_script.h      script apps: Lua apps made by others, kept on the microSD
-                       (+ script_html.h; the interpreter is in lib/lua)
+                       (+ script_html.h; the interpreter is in lib/lua); up to 40 pages
+                       open at once (MAX_TOKENS: a game for a group, one phone each)
     share.h            Share, inside the NAS: the board (clipboard), links for guests
                        with their QR on the screen, the Wi-Fi QR (+ share_html.h)
     gallery.h          Gallery, inside the NAS: photos by month, thumbnails made by the
@@ -166,7 +168,11 @@
                        device events come in through autom::event(); Connections (NVS
                        "auto", all off by default): commands/questions to boards (the
                        mailbox in nas_devices.h), HTTP/HTTPS calls out (one task at a
-                       time), calls in on /hook/<key>/<name> (+ autom_html.h, page /auto)
+                       time), calls in on /hook/<key>/<name>, Home (+ autom_html.h, page /auto)
+    autom_home.h       Q Automate's connection Home: Shelly (Gen1, Gen2+), Tasmota, WLED on
+                       the home network only (plain http), switched by hand on /auto or by the
+                       rules; their states asked only while the page looks or a rule waits;
+                       -DHOME_SELFTEST: the board pretends to be those devices (127.0.0.1)
     feats.h            which apps inside the NAS are on (Gallery, Music, Share, Space,
                        QuasiPets, Q Automate: off until the master turns them on); a gate answers
                        for those that are off
@@ -192,6 +198,18 @@
     traffic.h          Traffic, inside the NAS: trip times with the traffic from TomTom
                        (the user's key), up to 2 routes, only in the hours chosen; on the
                        screen (dashboard page 12, or always) (+ traffic_html.h)
+    shred.h            Shredder (Files > Shred, the Vault's originals): files of the microSD
+                       written over in place with random bytes, then deleted; a piece per
+                       loop, taken up again after a power cut (/.sys/shred); checked on
+                       the board by shred_selftest.h (-DSHRED_SELFTEST)
+    proc_backup.h      app Backup: the whole microSD in one ZIP made while it is downloaded
+                       (+ backup_html.h). bkzip.h: that ZIP, any size (ZIP64), the same bytes
+                       every time, so a broken download goes on (tools/test_bkzip.cpp checks
+                       it on a computer; backup_selftest.h on the board). The list of the
+                       files, with their CRC: /.sys/backup/index.bin
+    todo_rem.h         To Do reminders, inside the NAS: the due items of the To Do lists, on
+                       the screen (dashboard page 13) and on the phone's home (/api/todo);
+                       todo_dates.h: the dates in the lists' lines (shared with the app)
     notify.h           Notifications, inside the NAS: of phones (a secret link each: /n/<key>),
                        computers and paired boards (/dev/notify), a card on the screen,
                        the last 12 on /notify for the master (+ notify_html.h)

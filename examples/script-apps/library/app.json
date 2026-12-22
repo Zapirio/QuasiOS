@@ -1,0 +1,17 @@
+{
+  "api": 1,
+  "id": "library",
+  "name": "Library",
+  "version": "1.0",
+  "author": "Zapirio",
+  "icon": "📚",
+  "color": "#a78bfa",
+  "category": "Office",
+  "description": "Your reading shelf on the microSD: web articles with their pictures, PDFs, books (EPUB), AI chats, invoices and any file. Tags, dates, favourites and recent, and a clean reader that remembers where you stopped. Everything stays on the card.",
+  "hardware": [],
+  "permissions": [
+    "screen",
+    "web",
+    "files"
+  ]
+}

@@ -12,7 +12,7 @@ code{background:var(--bg);padding:2px 6px;border-radius:6px;word-break:break-all
 <div class="pc">&#128187; <b>Works only with a computer: Windows, macOS or Linux.</b> The computer runs the helper <code>quasi_saver.py</code> (with yt-dlp) and does the work. From a phone or tablet you can add links here, but they are saved only while the computer's helper is running.</div>
 <div id="hs"></div>
 <div class="card">
- <div class="field">Link of the video<input id="url" placeholder="https://www.youtube.com/watch?v=..." autocomplete="off"></div>
+ <div class="field">Link of the video<input id="url" placeholder="https://www.youtube.com/... · tiktok.com/... · ok.ru/video/..." autocomplete="off"></div>
  <div class="seg" style="margin:6px 0"><label><input type="radio" name="kind" value="video" checked onchange="kv()">Video</label><label><input type="radio" name="kind" value="audio" onchange="kv()">Audio only</label></div>
  <div class="row">
   <div class="field" id="qf" style="flex:1">Quality<select id="q"><option value="best">The best there is</option><option value="1080">Up to 1080p</option><option value="720" selected>Up to 720p</option><option value="480">Up to 480p</option><option value="360">Up to 360p</option></select></div>
@@ -23,7 +23,8 @@ code{background:var(--bg);padding:2px 6px;border-radius:6px;word-break:break-all
  <div class="field" id="df">Folder on the SD<input id="dir" placeholder="/Videos"></div>
  <p class="mut hide" id="pch" style="font-size:.85em;margin:4px 0">On the computer that runs the helper, in Downloads/QuasiSaver.</p>
  <button class="btn pri" onclick="add()">Save</button>
- <p class="mut" style="font-size:.8em;margin:8px 0 0">Save only what you have the right to (your videos, Creative Commons, ...): YouTube's terms don't allow downloading in general.</p>
+ <p class="mut" style="font-size:.82em;margin:8px 0 0">Works with <b>YouTube</b>, <b>TikTok</b>, <b>OK.ru</b> and hundreds of other sites (all those yt-dlp knows): paste the link of the video, as the app or the site gives it to share.</p>
+ <p class="mut" style="font-size:.8em;margin:8px 0 0">Save only what you have the right to (your videos, Creative Commons, ...): the terms of YouTube and TikTok don't allow downloading in general.</p>
 </div>
 <div class="row" style="justify-content:space-between"><h3 style="margin:10px 0 4px">List</h3><button class="btn" id="clr" style="background:var(--line)" onclick="clr()">Clear the finished</button></div>
 <div id="jl"></div>

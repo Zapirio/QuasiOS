@@ -52,3 +52,10 @@ export async function recompress(j) {
   const out = await encodePx({ px: px.buffer, w: W, h: H, q: j.q, gray: j.gray });
   return { out, w: W, h: H };
 }
+
+// the scanner (scan.js), through the same Worker; it is loaded at the first photo
+let sc;
+const scan = () => sc ||= import('./scan.js').catch(e => { sc = undefined; throw e; });
+export const findPaper = async j => (await scan()).findPaper(j);
+export const cropPaper = async j => (await scan()).cropPaper(j);
+export const cleanPaper = async j => (await scan()).cleanPaper(j, encodePx);

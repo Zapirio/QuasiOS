@@ -155,9 +155,9 @@ static void osSettingsRoutes();                      // shared settings API (os.
 static bool sdOk = false, intOk = false;
 // (its date and time of build is FW_BUILD, runtime.h: it tells two builds apart)
 #ifdef QUASIOS_BT
-static const char *OS_VERSION = "QuasiOS-BT 1.0.7";
+static const char *OS_VERSION = "QuasiOS-BT 1.0.8";
 #else
-static const char *OS_VERSION = "QuasiOS 1.0.7";
+static const char *OS_VERSION = "QuasiOS 1.0.8";
 #endif
 static String sdName;               // volume label of the card ("" if none)
 
@@ -234,7 +234,8 @@ static fs::FS *store(int s) {
 // system, and the dashboard asks 4 times a second. Writers call storeChanged().
 static uint64_t usageTot[2], usageUsed[2];
 static uint32_t usageAt[2] = {0, 0};
-static void storeChanged() { usageAt[0] = usageAt[1] = 0; }
+static uint32_t storeGen = 0;   // goes up at every change of the files (the To Do reminders read the lists again)
+static void storeChanged() { usageAt[0] = usageAt[1] = 0; storeGen++; }
 // The network drive shows "<folder>.zip" inside each folder: copying it downloads the folder as
 // one ZIP (proc_nas.h, webdav.h). Off for drives kept in sync by an app, which would copy those too
 // (Settings > Network drive; os.h keeps it).
@@ -606,9 +607,10 @@ void CaptiveDNS::processNextRequest() {
 // Hotspot channel. It follows the boards paired over ESP-NOW (nas_espnow.h):
 // ESP-NOW only works when both sides are on the same channel.
 static uint8_t apChannel = 1;
+static const int AP_MAX_STA = 10;   // phones on the hotspot at once (Arduino's default is 4: too few for a quiz party)
 static void startAP(bool keepSta) {
   WiFi.mode(keepSta ? WIFI_AP_STA : WIFI_AP);
-  WiFi.softAP(apSsid, apPass.c_str(), apChannel);
+  WiFi.softAP(apSsid, apPass.c_str(), apChannel, 0, AP_MAX_STA);
   delay(100);
   dnsOn = dns.start(53, "*", WiFi.softAPIP());
 }

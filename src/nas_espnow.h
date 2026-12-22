@@ -495,7 +495,7 @@ static void tick() {
   if (moveApAt && (int32_t)(millis() - moveApAt) >= 0) {
     moveApAt = 0;
     if (netState == NET_AP) {
-      WiFi.softAP(apSsid, apPass.c_str(), apChannel);
+      WiFi.softAP(apSsid, apPass.c_str(), apChannel, 0, AP_MAX_STA);
       Serial.printf("ESP-NOW: hotspot moved to channel %d (the paired device's channel)\n", apChannel);
     }
   }

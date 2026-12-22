@@ -1268,7 +1268,8 @@ static bool boot() {
 // ---------- web: the frame page, the app's page and files, its API ----------
 #include "script_html.h"
 
-struct Token { String t; String user; };   // a key for the app's page: whose ("" = not logged in)
+struct Token { String t; String user; uint32_t used; };   // a key for the app's page: whose ("" = not logged in), last used
+static const size_t MAX_TOKENS = 40;   // one per open page: a quiz party has a phone each
 static std::vector<Token> tokens;
 static int tokenLevel(const String &t, const Account **acc = nullptr);
 static void secureHeaders(bool store = false) {   // everything under /app/ runs isolated, wherever it is opened
@@ -1374,6 +1375,7 @@ static void apiCall(const String &path) {
 // at once): -1 no such key (or the account is gone), -2 the account may not use this app.
 static int tokenLevel(const String &t, const Account **acc) {
   for (auto &k : tokens) if (t.length() && k.t == t) {
+    k.used = millis();
     const Account *a = findAccount(k.user);
     if (!a) return -1;
     if (!appAllowed(a, "@" + appId)) return -2;
@@ -1539,8 +1541,12 @@ static void routes() {
   server.on("/app/token", HTTP_GET, [] {   // a key for the isolated page, with this user's level
     if (!need(P_READ)) return;
     if (!isMasterReq() && !appAllowed(authAcc ? authAcc : &guest, "@" + appId)) { server.send(403, "text/plain", "You may not use this app: ask the master"); return; }
-    if (tokens.size() >= 8) tokens.erase(tokens.begin());
-    tokens.push_back({randHex(12), authAcc ? authAcc->name : String("")});
+    if (tokens.size() >= MAX_TOKENS) {   // full: the key unused for the longest goes (a page closed long ago)
+      size_t old = 0;
+      for (size_t i = 1; i < tokens.size(); i++) if (millis() - tokens[i].used > millis() - tokens[old].used) old = i;
+      tokens.erase(tokens.begin() + old);
+    }
+    tokens.push_back({randHex(12), authAcc ? authAcc->name : String(""), millis()});
     server.send(200, "application/json", "{\"t\":\"" + tokens.back().t + "\"}");
   });
   server.on("/app/reload", HTTP_POST, [] {

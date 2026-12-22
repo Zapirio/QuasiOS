@@ -1,18 +1,23 @@
-// App "Checklist" of QuasiOS: lists of things to do (the shopping!) made on
-// the phone; the board's screen shows the items one at a time: the ones still
-// to do stay longer, the ticked ones pass by quickly, struck through.
+// App "To Do" of QuasiOS (its id is still "checklist"): lists of things to do (the
+// shopping!) made on the phone; the board's screen shows the items one at a time: the ones
+// still to do stay longer, the ticked ones pass by quickly, struck through.
+// An item can have a due date and a day from when to remind it (todo_dates.h): the
+// reminders then show on the home, on the phone and on the screen, also with the app
+// closed (todo_rem.h).
 // The BOOT button ticks the item on screen (short press) or skips it (long).
 // Lists are plain Markdown files on the microSD, /.sys/checklists/<name>.md:
 //   - [ ] milk
 //   - [x] bread
+//   - [ ] pay the rent 📅 2026-12-24 🛫 2026-12-21
 // so they can be read and edited from the NAS as well.
 // Included by main.cpp after app_common.h.
 #pragma once
 #include <algorithm>
+#include "todo_dates.h"
 
 namespace ck {
 
-struct Item { String t; bool done; };
+struct Item { String t; bool done; int32_t due = 0, from = 0; };   // dates: day numbers, 0 = none
 static std::vector<Item> items;
 static String cur;                       // name of the open list
 static const char *DIR = "/.sys/checklists";
@@ -30,7 +35,7 @@ static void save() {
   File f = appFS().open(pathOf(cur), "w");
   if (!f) return;
   f.print("# " + cur + "\n\n");
-  for (auto &i : items) f.print(String(i.done ? "- [x] " : "- [ ] ") + i.t + "\n");
+  for (auto &i : items) f.print(String(i.done ? "- [x] " : "- [ ] ") + tdd::join(i.t, i.due, i.from) + "\n");
   f.close();
 }
 
@@ -42,7 +47,12 @@ static void loadList(const String &n) {
     String l = f.readStringUntil('\n');
     l.trim();
     if (l.length() < 6 || l[0] != '-' || l[2] != '[' || l[4] != ']') continue;   // only "- [ ] ..." lines
-    items.push_back({l.substring(6).substring(0, MAXLEN), l[3] == 'x' || l[3] == 'X'});
+    Item it;
+    it.t = l.substring(6);
+    tdd::split(it.t, it.due, it.from);
+    it.t = it.t.substring(0, MAXLEN);
+    it.done = l[3] == 'x' || l[3] == 'X';
+    items.push_back(it);
   }
   if (f) f.close();
   prefs.begin("ck", false);
@@ -79,7 +89,7 @@ static int bodyTop() { return 10 * K() + 1; }
 static void header() {
   int k = K(), n = todo();
   String l;
-  if (items.empty()) l = cur.length() ? cur : String("Checklist");
+  if (items.empty()) l = cur.length() ? cur : String("To Do");
   else if (n) l = String(n) + " to do of " + String(items.size());
   else l = "all done!";
   String r = show >= 0 && show < (int)items.size() ? String(show + 1) + "/" + items.size() : String("");
@@ -160,7 +170,15 @@ static void frame() {
     int step = max(1, (y - yc) / (done ? 2 : 4));                     // eases in; ticked ones are quicker
     y = max(yc, y - step);
     drawItem(oldY);
-    if (y == yc) { ph = HOLD; phAt = millis(); }
+    if (y == yc) {
+      ph = HOLD; phAt = millis();
+      const Item &it = items[show];
+      int32_t now = tdd::today();
+      if (it.due && now && !it.done) {                                // when it's due, coloured
+        int32_t d = it.due - now;
+        lcdLine(tdd::when(it.due, now), H - 9 * K(), d < 0 ? RGB565_RED : d == 0 ? RGB565_YELLOW : C_MID);
+      }
+    }
   } else if (ph == HOLD) {
     if (t > (twi > W ? 700u : done ? 900u : 3000u)) { ph = twi > W ? SCROLL : END; phAt = millis(); }
   } else if (ph == SCROLL) {
@@ -174,7 +192,7 @@ static void frame() {
 
 // ---------- phone page ----------
 static const char PAGE[] PROGMEM = R"HTML(<!doctype html><html lang="en"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1"><title>Checklist</title>
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>To Do</title>
 <link rel="stylesheet" href="/os/app.css?1"><style>
 .bar{display:flex;gap:8px;align-items:center}.bar select{flex:1}
 .it{display:flex;align-items:center;gap:12px;padding:14px 12px;border-bottom:1px solid var(--line);cursor:pointer;user-select:none;font-size:1.1em}
@@ -183,29 +201,42 @@ static const char PAGE[] PROGMEM = R"HTML(<!doctype html><html lang="en"><head><
 .it .x{background:none;border:0;color:var(--mut);font-size:1.2em;cursor:pointer;padding:0 4px}.it.on{box-shadow:inset 3px 0 var(--acc)}
 .list{background:var(--card);border-radius:14px;overflow:hidden}.add{display:flex;gap:8px;margin:10px 0}.add input{flex:1}
 .empty{padding:30px;text-align:center;color:var(--mut)}
+.it .dt{display:block;font-size:.78em;color:var(--mut);margin-top:2px}.it .dt.late{color:var(--red)}.it .dt.now{color:var(--acc)}
+.it .cal{background:none;border:0;cursor:pointer;font-size:1.05em;padding:0 2px;opacity:.75}
+.dates{display:none;gap:8px;margin:-4px 0 10px}.dates.on{display:flex}.dates .field{flex:1;margin:0}
 </style></head>
 <body style="--acc:#ffd400"><div class="wrap">
 <div class="bar"><select id="ls" onchange="op('open&l='+enc(this.value))"></select><button class="ib" onclick="newList()" title="New list">+</button><button class="ib" onclick="menu()" title="More">&#8943;</button></div>
-<div class="add"><input id="nt" maxlength="80" placeholder="Add an item..." enterkeyhint="done"><button class="btn pri" onclick="add()">Add</button></div>
+<div class="add"><input id="nt" maxlength="80" placeholder="Add an item..." enterkeyhint="done"><button class="ib" id="calb" onclick="calToggle()" title="Due date (optional)">&#128197;</button><button class="btn pri" onclick="add()">Add</button></div>
+<div class="dates" id="dates"><div class="field">Due<input type="date" id="ndu"></div><div class="field">Remind from<input type="date" id="nfr"></div></div>
 <div class="list" id="items"></div>
-<p class="mut" style="font-size:.8em">Tap an item to tick it. On the board: short press = tick the item on screen, long press = skip it.</p>
+<p class="mut" style="font-size:.8em">Tap an item to tick it; &#128197; gives it a due date (optional). Items with a date are reminded on the home and on the board's screen from the day you choose (the due day, if you leave it empty), until you tick them. On the board: short press = tick the item on screen, long press = skip it.</p>
 </div>
 <script src="/os/app.js?1"></script><script>
 let D={lists:[],items:[]};
+// "in 3 days", "tomorrow", "today", "overdue: yesterday", "overdue: 2 days ago" (D.today: the board's date)
+function dnum(s){const p=s.split('-');return Date.UTC(+p[0],p[1]-1,+p[2])/864e5}
+function whenTxt(x){if(!x.du)return '';const d=D.today?dnum(x.du)-dnum(D.today):null,f=new Date(x.du+'T12:00').toLocaleDateString(undefined,{weekday:'short',day:'numeric',month:'short'});
+ const w=d==null?'':d>1?'in '+d+' days':d==1?'tomorrow':d==0?'today':d==-1?'overdue: yesterday':'overdue: '+(-d)+' days ago';
+ return `<span class="dt${x.d?'':d!=null&&d<0?' late':d==0?' now':''}">&#128197; ${esc(f)}${w&&!x.d?' &middot; '+w:''}${x.fr?' &middot; reminded from '+esc(new Date(x.fr+'T12:00').toLocaleDateString(undefined,{day:'numeric',month:'short'})):''}</span>`}
+function calToggle(){$('dates').classList.toggle('on')}
+async function dateItem(i){const x=D.items[i];const v=await dlg('Due date',`<p class="mut">${esc(x.t)}</p><div class="field">Due<input type="date" id="du" value="${x.du||''}"></div><div class="field">Remind from (empty: the due day)<input type="date" id="fr" value="${x.fr||''}"></div><p class="mut" style="font-size:.85em">Leave "Due" empty to remove the date.</p>`,'Save');
+ if(v)op(`date&i=${i}&t=${enc(x.t)}&du=${v.du}&fr=${v.du?v.fr:''}`)}
 async function op(o){const r=await post('/api/ck?op='+o,1);await poll();return r}
 async function poll(){try{D=await getj('/api/ck')}catch(e){$('items').innerHTML='<div class="empty">Log in to see the lists</div>';return}
  $('ls').innerHTML=D.lists.length?D.lists.map(n=>`<option${n==D.cur?' selected':''}>${esc(n)}</option>`).join(''):'<option>No lists yet</option>';
- const row=(x,i)=>`<div class="it${x.d?' d':''}${i==D.show?' on':''}" onclick="op('tog&i=${i}&t='+enc(D.items[${i}].t))"><span class="ck">${x.d?'&#10003;':''}</span><span class="tx">${esc(x.t)}</span><button class="x" onclick="event.stopPropagation();op('rm&i=${i}&t='+enc(D.items[${i}].t))">&#10005;</button></div>`;
+ const row=(x,i)=>`<div class="it${x.d?' d':''}${i==D.show?' on':''}" onclick="op('tog&i=${i}&t='+enc(D.items[${i}].t))"><span class="ck">${x.d?'&#10003;':''}</span><span class="tx">${esc(x.t)}${whenTxt(x)}</span><button class="cal" onclick="event.stopPropagation();dateItem(${i})" title="Due date">&#128197;</button><button class="x" onclick="event.stopPropagation();op('rm&i=${i}&t='+enc(D.items[${i}].t))">&#10005;</button></div>`;
  const td=D.items.map((x,i)=>[x,i]).filter(a=>!a[0].d),dn=D.items.map((x,i)=>[x,i]).filter(a=>a[0].d);
  $('items').innerHTML=!D.cur?'<div class="empty">Create a list with +</div>':!D.items.length?'<div class="empty">Empty list: add the first item above</div>':
   td.map(a=>row(a[0],a[1])).join('')+dn.map(a=>row(a[0],a[1])).join('')}
-async function add(){const t=$('nt').value.trim();if(!t)return;if(!D.cur)await op('new&l=Shopping');$('nt').value='';await op('add&t='+enc(t));$('nt').focus()}
+async function add(){const t=$('nt').value.trim();if(!t)return;if(!D.cur)await op('new&l=To do');const du=$('ndu').value,fr=du?$('nfr').value:'';
+ $('nt').value='';$('ndu').value='';$('nfr').value='';$('dates').classList.remove('on');await op('add&t='+enc(t)+'&du='+du+'&fr='+fr);$('nt').focus()}
 $('nt').onkeydown=e=>{if(e.key=='Enter')add()};
 async function newList(){const v=await dlg('New list','<div class="field">Name<input id="n" maxlength="32" placeholder="Shopping"></div>','Create');if(v&&v.n.trim())op('new&l='+enc(v.n.trim()))}
 async function menu(){if(!D.cur)return;const v=await dlg(D.cur,`<div class="field">What to do<select id="a"><option value="reset">Untick everything (use it again)</option><option value="clr">Remove the ticked items</option><option value="ren">Rename the list</option><option value="del">Delete the list</option></select></div><div class="field">New name (for rename)<input id="n" maxlength="32" value="${esc(D.cur)}"></div>`,'Do it');
  if(!v)return;if(v.a=='del'&&!await dlg('Delete "'+D.cur+'"?','<p class="mut">The list and its file are deleted.</p>','Delete'))return;
  op(v.a+(v.a=='ren'?'&l='+enc(v.n.trim()):''))}
-window.onLogin=poll;shell('Checklist').then(poll);setInterval(poll,2500);
+window.onLogin=poll;shell('To Do').then(poll);setInterval(poll,2500);
 </script></body></html>)HTML";
 #include "gz/proc_checklist.h"   // the same pages, gzip-compressed (tools/gzpages.py)
 
@@ -225,10 +256,16 @@ static void start() {
     if (!need(P_READ)) return;
     std::vector<String> l;
     listNames(l);
-    String j = "{\"cur\":\"" + jsonEsc(cur) + "\",\"show\":" + String(show) + ",\"lists\":[";
+    String j = "{\"cur\":\"" + jsonEsc(cur) + "\",\"show\":" + String(show) + ",\"today\":\"" + tdd::fmt(tdd::today()) + "\",\"lists\":[";
     for (size_t i = 0; i < l.size(); i++) j += (i ? ",\"" : "\"") + jsonEsc(l[i]) + "\"";
     j += "],\"items\":[";
-    for (size_t i = 0; i < items.size(); i++) j += String(i ? "," : "") + "{\"t\":\"" + jsonEsc(items[i].t) + "\",\"d\":" + (items[i].done ? "1" : "0") + "}";
+    for (size_t i = 0; i < items.size(); i++) {
+      const Item &x = items[i];
+      j += String(i ? "," : "") + "{\"t\":\"" + jsonEsc(x.t) + "\",\"d\":" + (x.done ? "1" : "0");
+      if (x.due) j += ",\"du\":\"" + tdd::fmt(x.due) + "\"";
+      if (x.due && x.from && x.from != x.due) j += ",\"fr\":\"" + tdd::fmt(x.from) + "\"";
+      j += "}";
+    }
     server.send(200, "application/json", j + "]}");
   });
   server.on("/api/ck", HTTP_POST, [] {
@@ -238,7 +275,7 @@ static void start() {
     l.trim(); t.trim();
     int i = server.hasArg("i") ? server.arg("i").toInt() : -1;
     bool okI = i >= 0 && i < (int)items.size();
-    if ((op == "tog" || op == "rm") && server.hasArg("t") && (!okI || items[i].t != t.substring(0, MAXLEN))) {
+    if ((op == "tog" || op == "rm" || op == "date") && server.hasArg("t") && (!okI || items[i].t != t.substring(0, MAXLEN))) {
       server.send(409, "text/plain", "The list just changed: try again"); return;   // another phone moved the items
     }
     if (op == "open") {
@@ -254,9 +291,18 @@ static void start() {
       if (!t.length()) { server.send(400, "text/plain", "Empty item"); return; }
       if ((int)items.size() >= MAXITEMS) { server.send(400, "text/plain", "The list is full (100 items)"); return; }
       t.replace("\n", " ");
-      items.push_back({t.substring(0, MAXLEN), false});
+      Item it;
+      it.t = t.substring(0, MAXLEN);
+      it.done = false;
+      it.due = tdd::parse(server.arg("du"));
+      it.from = it.due ? tdd::parse(server.arg("fr")) : 0;
+      items.push_back(it);
     } else if (op == "tog" && okI) items[i].done = !items[i].done;
     else if (op == "rm" && okI) items.erase(items.begin() + i);
+    else if (op == "date" && okI) {
+      items[i].due = tdd::parse(server.arg("du"));
+      items[i].from = items[i].due ? tdd::parse(server.arg("fr")) : 0;
+    }
     else if (op == "clr") { for (size_t k = items.size(); k-- > 0;) if (items[k].done) items.erase(items.begin() + k); }
     else if (op == "reset") { for (auto &x : items) x.done = false; }
     else if (op == "ren") {
@@ -283,6 +329,7 @@ static void start() {
     } else { server.send(400, "text/plain", "Unknown request"); return; }
     save();
     storeChanged();
+    todoChanged();                    // the reminders on the home read the lists again
     full = true;                      // start the screen again from the first item
     if (op == "tog" || op == "add") full = false, header();
     if (show >= (int)items.size()) show = -1;

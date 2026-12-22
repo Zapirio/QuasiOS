@@ -182,7 +182,8 @@ Installer (next section).
 ## 5. First start
 
 1. The board plays an intro and starts its own Wi-Fi hotspot:
-   **`QuasiPC-XXXX`**, password **`QuasiQuasi`**.
+   **`QuasiPC-XXXX`**, password **`QuasiQuasi`** (up to 10 phones at once;
+   for more, put the board on your home Wi-Fi).
 2. Connect your phone to it. The page usually opens by itself; if not, open
    **http://quasipc.local** or **http://192.168.4.1**.
 3. **Settings > Users**: create the **master** account. Until it exists,

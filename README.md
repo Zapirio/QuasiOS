@@ -64,13 +64,14 @@ the internet; kept in RAM only.
 ### The NAS (the home screen)
 - **Your files on the network**: browse, upload, download, rename, move from
   the phone's browser; whole folders as ZIP; a trash that keeps deleted files
-  30 days.
+  30 days; Shred, for the files nobody must recover.
 - **Network drive** (WebDAV): open the board as a drive from Windows, macOS,
   Linux, Android, iOS.
 - **Accounts**: one master, users and guests, with per-folder rules and per-app
   permissions.
 - **Wi-Fi**: its own hotspot with a captive portal (the page opens by itself),
-  or your home Wi-Fi, with the hotspot coming back if the home Wi-Fi is lost.
+  up to 10 phones at once, or your home Wi-Fi, with the hotspot coming back if
+  the home Wi-Fi is lost.
   Reachable at `http://quasipc.local`.
 - **The apps page**: search, favourites at the top, and your own groups (name them,
   order them, move the apps between them), kept on each phone.
@@ -83,7 +84,8 @@ the internet; kept in RAM only.
   albums, playlists, a player), **Share** (a clipboard, links for guests with
   a QR code on the screen), **Space** (what fills the card, duplicates; opened from System),
   **QuasiPets** (digital pets that live in the board), **Q Automate** (rules
-  "when → do"), **BTC etc.** (Bitcoin, crypto and stock prices, see
+  "when → do"; it also switches the lights and sockets of your home, Shelly, Tasmota and WLED,
+  on the local Wi-Fi with no cloud: by hand, or "at 23:00 all off", "the oven socket on for 2 hours → notify"), **BTC etc.** (Bitcoin, crypto and stock prices, see
   above), **Weather**, **Traffic**, **Notifications** (see above), **Remote Stats** (a computer's CPU, RAM, GPU on the board's
   screen).
 
@@ -91,12 +93,13 @@ the internet; kept in RAM only.
 | App | What it does |
 |---|---|
 | ⏰ Clock | Timer and stopwatch on the phone and big on the screen; with a screen, also the clock |
-| ✅ Checklist | Lists to tick off; the items pass on the screen, the board's button ticks them |
+| ✅ To Do | Things to do and lists to tick off; optional due dates, reminded on the home and on the screen until done |
 | 📝 Noticine | Little notes with bold, italic, underline, strikethrough |
 | 🧮 Numerini | Simple sums with a tag on every number: money, percentages, dates and times; saved as CSV |
 | 📡 Blue Radar | Bluetooth and Wi-Fi scanner (QuasiOS-BT, loaded from the microSD) |
 | 🌉 Wi-Fi Extender | Repeats your home Wi-Fi with the board's hotspot |
 | 📲 Phone to SD | Copies photos, videos and any files from the phone to the microSD, checked one by one |
+| 📦 Backup | The whole microSD in one ZIP, saved on your phone or computer: everything (notes, To Do, Vault and apps included) or only what is new; a download that breaks goes on from where it was; a reminder when the last backup gets old |
 | 🔐 Vault | An encrypted folder on the microSD (AES-256): without the password nobody reads the files, not even their names |
 | 🌐 ESP Server | Other ESP32 boards keep their logs, files and state here, over HTTP or ESP-NOW |
 
@@ -115,7 +118,11 @@ also in every release as `quasios-script-apps.zip`:
 
 - **Games**, early-90s style, played on the board's screen with the phone as
   joypad, or on the phone itself: Quasi Racer, Iron Gloves, Viking Fury,
-  Ptero Hunt, Dino Dash.
+  Ptero Hunt, Dino Dash. **Quiz Party**: a quiz for a group, everyone answers on
+  their own phone while the question, the time and the scores are on the board's
+  screen (or on a TV); it works on the board's hotspot with no internet, with
+  ready quizzes in English and Italian or your own (text files in the folder
+  Quiz Party, up to 40 questions and 30 players).
   Also **[Doom](https://github.com/Zapirio/QuasiOS-Doom)**, a separate project for the
   **ESP32-S3**: on the phone with two sticks, and on the board's screen at the same time.
 - **File and Media**: Vocalino (voice and sound, growing: the web radio, tens of thousands of
@@ -135,12 +142,16 @@ also in every release as `quasios-script-apps.zip`:
   around, show the time, and fall asleep when nobody is there).
   Also: **Image Compressor** (JPEG, PNG and WebP much smaller without visible loss:
   MozJPEG, WebP, OxiPNG; the phone or PC does the work, the board keeps the files).
-- **Office**: **PDF Tools** (compress, merge, keep or remove pages, pictures or text to
+- **Office**: **PDF Tools** (scan paper with the phone's camera: the page is found, cropped,
+  made straight and cleaned by itself, and the board's screen follows step by step; compress, merge, keep or remove pages, pictures or text to
   PDF, PDF to Word or Excel, with OCR in Italian and English for scans), **AI Corrector**
   (cleans the invisible and odd characters AI tools leave in a text or a .docx),
+  **Library** (a reading shelf on the microSD, like a read-it-later app: web pages saved with
+  their pictures, PDFs, EPUB books, AI chats from ChatGPT and Claude, invoices or any file; tags,
+  dates, favourites, recent, and a clean reader that remembers where you stopped),
   **QR-gen** (QR codes for links, e-mails, Telegram, WhatsApp).
 - **Connections**: **Wake PC** (Wake-on-LAN), **BLE Scanner**.
-- **Tools**: **Video Saver** (a video or its audio from YouTube and other sites onto the
+- **Tools**: **Video Saver** (a video or its audio from YouTube, TikTok, OK.ru and other sites onto the
   board's SD or the computer; **computer only**: Windows, macOS or Linux run its helper
   with yt-dlp), **Pin Tester**, **Screen Tester**.
 - **Basic**: **Text to screen**, **Counter** (the smallest example).

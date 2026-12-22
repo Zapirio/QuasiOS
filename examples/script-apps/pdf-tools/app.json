@@ -2,12 +2,17 @@
   "api": 1,
   "id": "pdf-tools",
   "name": "PDF Tools",
-  "version": "1.0",
+  "version": "1.1",
   "author": "Zapirio",
   "icon": "📑",
   "color": "#ef4444",
   "category": "Office",
-  "description": "Compress PDFs, merge them, keep or remove pages, turn pictures or a text into a PDF, turn a PDF into Word or Excel (scans too: OCR in Italian and English). The phone or PC that opens it does all the work: the PDFs never reach the board. Saved in Downloads on the device.",
+  "description": "Scan paper with the phone's camera (cropped, made straight and cleaned by itself), compress and merge PDFs, choose pages, pictures or text to PDF, PDF to Word or Excel with OCR. The phone or PC does all the work: PDFs and photos never reach the board. Saved in Downloads.",
   "hardware": [],
-  "permissions": ["screen", "web", "storage", "files"]
+  "permissions": [
+    "screen",
+    "web",
+    "storage",
+    "files"
+  ]
 }

@@ -457,6 +457,14 @@ data with the script and "storage"); its own files are at f/<name> (e.g.
 <script src="f/retro.js">). It loads /app/qa.js and calls its script with
   qa.get(path, args)  qa.post(path, body, args)  qa.toast(text, isError)
 (path "/add" reaches web.on("/add", ...)); it may use /os/app.css.
+Many phones may have the page open at once (a game for a group: up to 40
+pages, one key each; past that the key unused for the longest stops working).
+The board's hotspot takes 10 phones; on the home Wi-Fi, as many as the router.
+Each page asking every second or so is fine; keep the answers small, and keep
+big data on the microSD ("storage") rather than in the 96 KB. Example of a game
+for a group: examples/script-apps/quiz-party (the host's phone sends the
+questions a few at a time; the board keeps them in data/ and only the current
+one in memory).
 
 Limits: 96 KB of RAM; each call must end within 50 ms (start and stop 500 ms,
 loading main.lua 1 s). Long work (filling a big screen, waiting for a device):
@@ -660,3 +668,18 @@ Two more Connections, off by default (nothing in memory while off):
   * Calls in: a secret address, http://<board>/hook/<key>/<name>?text=...
     starts the rules "A call from outside" (name, words in the text). At
     most one call a second; a new key cuts off the old one.
+A third one, Home devices (Shelly, Tasmota, WLED), off by default too: the
+lights and sockets of the home network, with no cloud and no account.
+  * Devices: the card Home on /auto, "+ Add": a name and an address (Check
+    the address finds the type by itself), or Look for devices (mDNS).
+    Shelly Gen1 and Gen2+ (relays and dimmers), Tasmota (Power1..8), WLED
+    (on/off, brightness, presets). Only addresses of the home network
+    (10.x, 172.16-31.x, 192.168.x), plain http; kept in /.sys/auto/home.txt.
+  * "A home device is on or off": one device or any, turned on, turned off
+    or any change, optionally "for N minutes" (the oven socket on for 2 h).
+  * "Home device: on / off": one device or all, on, off, toggle,
+    brightness (0-100) or a WLED preset.
+  * The board asks their state only when needed: every 1.5 s while the
+    page is open, every 4 s while a rule waits for a home device, else never.
+  * Console: auto home [add name type ip[:port] [ch] | find | ident ip |
+    <name|*> on|off|toggle|bri|preset [n]].

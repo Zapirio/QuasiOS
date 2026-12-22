@@ -7,7 +7,7 @@
 <style>
 body{--acc:#ef4444;margin:0}
 .card{background:var(--card);border-radius:14px;padding:14px 16px;margin:10px 0}
-.tabs{display:grid;grid-template-columns:repeat(5,1fr);gap:5px;margin:8px 0}
+.tabs{display:grid;grid-template-columns:repeat(3,1fr);gap:5px;margin:8px 0}
 .tabs button,.seg button{border:1px solid var(--line);background:var(--card);color:inherit;border-radius:12px;padding:9px 4px;font:inherit;font-size:.8em;cursor:pointer;line-height:1.2}
 .tabs button span{display:block;font-size:1.5em}
 .tabs button.on,.seg button.on{border-color:var(--acc);box-shadow:0 0 0 1px var(--acc) inset;font-weight:600}
@@ -32,13 +32,48 @@ textarea{min-height:30vh;resize:vertical}
 .bar{height:10px;background:var(--line);border-radius:5px;overflow:hidden;margin:10px 0 4px}.bar div{height:100%;width:0;background:var(--acc);transition:width .3s}
 .res div{display:flex;gap:8px;padding:6px 0;border-bottom:1px solid var(--line);font-size:.88em}.res div:last-child{border-bottom:0}
 .res .n{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.res .g{color:var(--acc);white-space:nowrap}.res .e{color:var(--red)}.res .k{color:var(--mut)}
+.shots{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px;margin:10px 0}
+.shot{border:1px solid var(--line);border-radius:10px;padding:6px;text-align:center;font-size:.8em}
+.shot .pic{height:150px;display:flex;align-items:center;justify-content:center;cursor:pointer;color:var(--mut)}
+.shot img{max-width:100%;max-height:150px;display:block;border-radius:3px}
+.shot small{display:block;min-height:1.3em;color:var(--mut)}.shot small.w{color:#fbbf24}
+.shot .row{display:flex;gap:4px;justify-content:center;margin-top:4px}
+.stage{position:relative;margin:26px auto;touch-action:none;user-select:none;-webkit-user-select:none}
+.stage canvas,.stage svg{position:absolute;left:0;top:0;width:100%;height:100%}.stage svg{overflow:visible}
+.stage circle{fill:#ef444455;stroke:#fff;stroke-width:2;cursor:grab}
+.stage polygon{fill:#ef444422;stroke:#ef4444;stroke-width:2}
+.stage #eLoupe{width:110px;height:110px;border-radius:50%;border:2px solid #fff;box-shadow:0 2px 10px #000a;pointer-events:none}
 details summary{cursor:pointer;color:var(--acc);font-weight:600}
 </style>
 </head><body><div class="wrap">
 
 <div class="tabs" id="tabs">
- <button data-v="zip"><span>🗜️</span>Compress</button><button data-v="merge"><span>➕</span>Merge</button>
+ <button data-v="scan"><span>📷</span>Scan</button> <button data-v="zip"><span>🗜️</span>Compress</button><button data-v="merge"><span>➕</span>Merge</button>
  <button data-v="pages"><span>✂️</span>Pages</button><button data-v="topdf"><span>📄</span>To PDF</button><button data-v="office"><span>📝</span>To Office</button>
+</div>
+
+<div id="p_scan" class="card hide">
+ <div class="btns"><button class="btn pri" id="cShoot">📷 Take a photo</button><button class="btn" id="cAttach">📎 Attach pictures</button></div>
+ <input type="file" id="cCam" class="hide" accept="image/*" capture="environment"><input type="file" id="cPick" class="hide" multiple accept="image/*">
+ <p class="hint">One photo a page. The page is found, cropped, made straight and cleaned by itself. It works best with the whole sheet in the photo, on a darker table.</p>
+ <div class="shots" id="cList"></div>
+ <div id="cOpt" class="hide">
+  <div class="two">
+   <div class="field">Look<select id="slook"><option value="auto">Automatic</option><option value="color">Colour</option><option value="gray">Grey</option><option value="bw">Black and white</option><option value="none">As in the photo</option></select></div>
+   <div class="field">Page<select id="ssize"><option value="a4">A4</option><option value="letter">Letter</option><option value="pic">As the paper</option></select></div>
+  </div>
+  <div class="field">Name<input id="cName" maxlength="60" autocomplete="off"></div>
+  <p class="hint">Tap a page to move its corners or turn it. To copy or search the text after: To Office reads it (OCR).</p>
+  <div class="btns"><button class="btn" id="cNew">🗑️ Start again</button></div>
+ </div>
+ <button class="btn pri go" id="cGo" disabled>Take a photo first</button>
+</div>
+
+<div class="card hide" id="edit">
+ <p class="hint">Drag the four corners onto the corners of the page.</p>
+ <div class="stage" id="eBox"><canvas id="ePic"></canvas><svg id="eSvg"><polygon id="ePoly"/></svg><canvas id="eLoupe" class="hide" width="110" height="110"></canvas></div>
+ <div class="btns"><button class="btn" id="eAuto">✨ Find it</button><button class="btn" id="eAll">⛶ Whole photo</button><button class="btn" id="eTurn">↻ Turn</button></div>
+ <div class="btns"><button class="btn" id="eNo">Cancel</button><button class="btn pri" id="eOk">Done</button></div>
 </div>
 
 <div id="p_zip" class="card">
@@ -115,7 +150,7 @@ details summary{cursor:pointer;color:var(--acc);font-weight:600}
  <div class="field hide" id="folderF">Folder on the QuasiPC<input id="folder" maxlength="200"></div>
 </details>
 
-<p class="hint">🔒 The PDFs never leave this device: the QuasiPC only gives the tools. <span id="tot"></span></p>
+<p class="hint">🔒 The PDFs and the photos never leave this device: the QuasiPC only gives the tools. <span id="tot"></span></p>
 <p class="hint">pdf-lib, PDF.js, MozJPEG, Tesseract, DejaVu fonts: licences in licenses.txt, among the app's files.</p>
 </div>
 <script src="/app/qa.js"></script>

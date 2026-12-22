@@ -28,7 +28,7 @@ static const Proc PROCS[] = {
   // ---- Basic
   {"clock", "Clock", "&#9200;", "Timer and stopwatch on the phone and big on the board's screen; with a screen, also the clock (date and time from your phone).",
    4, "#f08c1e", SVC_MDNS | SVC_NTP, 0, clk::start, clk::tick, clk::stop, clk::redraw, nullptr, clk::button, "Basic", 0},
-  {"checklist", "Checklist", "&#9989;", "Lists to tick off (the shopping): the items pass on the screen, the board button ticks them.",
+  {"checklist", "To Do", "&#9989;", "Things to do and lists to tick off (the shopping), with due dates if you like: reminded on the home and on the screen.",
    6, "#ffd400", SVC_SD | SVC_MDNS, 2, ck::start, ck::tick, ck::stop, ck::redraw, nullptr, ck::button, "Basic", 0, PF_BGFILES},
   // ---- Office
   {"notes", "Noticine", "&#128221;", "Little notes with bold, italic, underline and strikethrough, saved on the microSD.",
@@ -48,6 +48,8 @@ static const Proc PROCS[] = {
    9, "#00e6aa", SVC_SD | SVC_MDNS, 4, xf::start, xf::tick, xf::stop, xf::redraw, nullptr, nullptr, "File and Media", HW_SDCARD},
   {"vault", "Vault", "&#128272;", "An encrypted folder on the microSD (AES-256): without the password nobody reads the files, not even their names.",
    5, "#ff2020", SVC_SD | SVC_MDNS, 3, vlt::start, vlt::tick, vlt::stop, vlt::redraw, nullptr, nullptr, "File and Media", HW_SDCARD},
+  {"backup", "Backup", "&#128230;", "The whole microSD in one ZIP file, saved on your phone or computer: everything, or only what is new since the last time.",
+   7, "#00e5ff", SVC_SD | SVC_MDNS | SVC_NTP, 4, bk::start, bk::tick, bk::stop, bk::redraw, nullptr, nullptr, "File and Media", HW_SDCARD},
 #endif
 };
 static const int NPROCS = sizeof PROCS / sizeof PROCS[0];
@@ -1135,6 +1137,45 @@ static void runCommand(const String &raw, String &cwd, bool web) {
         prefs.begin("auto", false); prefs.putString("key", b); prefs.end(); autom::cxLoad();
       }
     }
+#ifdef HOME_SELFTEST
+    else if (a.size() > 2 && a[1] == "ht") {   // auto ht add | del: the test rules (names "HT ...")
+      if (a[2] == "add") {
+        auto R = [](const char *name, uint8_t w, const char *wa, const char *wb, const char *wc, uint8_t d, const char *da, const char *db, const char *dc) {
+          autom::Rule r; r.name = name; r.w = w; r.a = wa; r.b = wb; r.c = wc; r.nact = 1; r.act[0].d = d; r.act[0].a = da; r.act[0].b = db; r.act[0].c = dc;
+          String e = autom::check(r); if (e.length()) { con->println(String(name) + ": " + e); return; }
+          r.everyAt = millis(); autom::rules.push_back(r);
+        };
+        R("HT LED off", autom::W_HOME, "LED", "off", "", autom::D_NOTIFY, "LED went {text}", "", "");
+        R("HT any", autom::W_HOME, "", "", "", autom::D_LOG, "{device} is {text}", "", "");
+        R("HT Forno 1 min", autom::W_HOME, "Forno", "on", "1", autom::D_NOTIFY, "Forno on too long: {text}", "", "");
+        R("HT all off", autom::W_EVERY, "10080", "", "", autom::D_HOME_SET, "*", "off", "");
+        R("HT dim", autom::W_EVERY, "10080", "", "", autom::D_HOME_SET, "Dimmer", "bri", "65");
+        R("HT bad", autom::W_EVERY, "10080", "", "", autom::D_HOME_SET, "Nobody", "on", "");
+        R("HT bad bri", autom::W_EVERY, "10080", "", "", autom::D_HOME_SET, "LED", "bri", "300");
+      } else for (size_t i = autom::rules.size(); i-- > 0;) if (autom::rules[i].name.startsWith("HT ")) autom::rules.erase(autom::rules.begin() + i);
+      autom::save();
+    }
+#endif
+    else if (a.size() > 1 && a[1] == "home") {   // auto home | auto home add <name> <type> <ip> [ch] | auto home find | auto home <name|*> on|off|toggle|bri|preset [n]
+      if (!autom::cx[autom::CX_HOME]) con->println("home: the connection Home is off (auto cx home on)");
+      else {
+        if (!autom::home::loaded) autom::home::load();
+        autom::home::tick();
+        if (a.size() > 4 && a[2] == "add") {
+          autom::home::Dev d;
+          int t = autom::home::typeOf(a[4]);
+          if (a.size() < 6 || t < 0 || !autom::home::parseIp(a[5], d.ip, d.port) || !autom::home::nameOk(a[3]) || autom::home::byName(a[3])) con->println("home add <name> shelly1|shelly|tasmota|wled <ip> [channel]");
+          else { d.name = a[3]; d.type = t; d.ch = a.size() > 6 ? constrain(a[6].toInt(), 0L, 7L) : 0; autom::home::list.push_back(d); autom::home::gen++; autom::home::save(); con->println("added"); }
+        } else if (a.size() > 2 && a[2] == "find") { autom::home::found.clear(); autom::home::finding = autom::home::push(autom::home::OP_FIND, -1); con->println("looking (auto home again in a few seconds)"); }
+        else if (a.size() > 2 && a[2] == "ident" && a.size() > 3) { uint32_t ip; uint16_t pt; if (autom::home::parseIp(a[3], ip, pt)) autom::home::push(autom::home::OP_IDENT, -1, 0, "", ip, pt); con->println("checking"); }
+        else if (a.size() > 3) { String e = autom::home::act(a[2], a[3], a.size() > 4 ? a[4] : String(""), "console"); con->println(e.length() ? "home: " + e : String("sent")); }
+        for (auto &d : autom::home::list) con->printf("  %-16s %-8s %-15s ch%d%s  %s%s%s\n", d.name.c_str(), autom::home::TYPE[d.type], autom::home::ipStr(d.ip, d.port).c_str(), d.ch, d.light ? " light" : "",
+                                                     d.on < 0 ? "?" : d.on ? "ON" : "off", d.bri >= 0 ? (" " + String(d.bri) + "%").c_str() : "", d.err ? (String(" (") + autom::home::ERR[d.err] + ")").c_str() : "");
+        for (auto &f : autom::home::found) con->printf("  found: %s %s %s\n", f.name.c_str(), autom::home::TYPE[f.type], autom::home::ipStr(f.ip, f.port).c_str());
+        if (autom::home::identMsg.length()) con->println("  " + autom::home::identMsg);
+        if (autom::home::finding) con->println("  still looking...");
+      }
+    }
     else if (a.size() > 3 && (a[1] == "cmd" || a[1] == "ask")) {   // auto cmd|ask <device> <name> [text]
       int at = line.indexOf(a[3]) + a[3].length() + 1;
       String e = devs::mailAdd(a[2], a[1] == "ask" ? nlp::K_ASK : nlp::K_CMD, a[3], at < (int)line.length() ? line.substring(at) : String(""), 120, "console");
@@ -1147,7 +1188,7 @@ static void runCommand(const String &raw, String &cwd, bool web) {
     con->printf("Q Automate: %s, %d rules, clock %s\n", feat::on(feat::AUTO) ? "on" : "off", (int)autom::rules.size(), clockValid() ? "ok" : "unknown");
     for (size_t i = 0; i < autom::rules.size(); i++) { auto &r = autom::rules[i]; con->printf("  %d %s %-24s %s  last: %s\n", (int)i + 1, r.on ? "on " : "off", r.name.c_str(), autom::WHEN[r.w].id, r.last.c_str()); }
     for (auto &n : autom::notes) con->printf("  note %u: %s\n", (unsigned)n.seq, n.text.c_str());
-    con->printf("  connections: devices %s, calls out %s, calls in %s%s%s\n", autom::cx[1] ? "on" : "off", autom::cx[2] ? "on" : "off", autom::cx[3] ? "on" : "off",
+    con->printf("  connections: devices %s, calls out %s, calls in %s, home %s%s%s\n", autom::cx[1] ? "on" : "off", autom::cx[2] ? "on" : "off", autom::cx[3] ? "on" : "off", autom::cx[4] ? "on" : "off",
                 autom::cx[3] ? "  /hook/" : "", autom::cx[3] ? autom::hookKey.c_str() : "");
     for (auto &m : devs::mail) con->printf("  mail %u for %s: %s %s \"%s\" (%s)\n", m.id, m.dev.c_str(), m.kind == nlp::K_ASK ? "ask" : "cmd", m.name.c_str(), m.text.c_str(), m.state ? "taken" : "waiting");
   } else if (c == "qr" && a.size() > 1) {   // a QR on the screen (NAS): qr wifi | qr <text>

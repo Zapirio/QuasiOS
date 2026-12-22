@@ -1,4 +1,4 @@
-// PDF Tools, the page: compress, merge, choose pages, pictures or text to PDF, PDF to Word or
+// PDF Tools, the page: scan with the camera, compress, merge, choose pages, pictures or text to PDF, PDF to Word or
 // Excel (with OCR for scans). Everything runs on the phone or PC that opened it (pdf-lib,
 // PDF.js, MozJPEG and Tesseract in Workers); the board
 // only keeps the settings and the totals, and shows the last result on its screen.
@@ -13,7 +13,9 @@ const plural = (n, w) => n + ' ' + w + (n === 1 ? '' : 's');
 const baseName = n => n.replace(/\.[^.]+$/, '');
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
-let S = { tab: 'zip', ofmt: 'docx', obreaks: true, osheets: false, oocr: true, olang: 'ita+eng', lvl: 'mid', scan: false, keep: 'keep', size: 'a4', margin: 'small', pics: 'same', font: 11, toB: false, folder: '/PDF Tools', what: 'pics' };
+let S = { tab: 'zip', slook: 'auto', ssize: 'a4', ofmt: 'docx', obreaks: true, osheets: false, oocr: true, olang: 'ita+eng', lvl: 'mid', scan: false, keep: 'keep', size: 'a4', margin: 'small', pics: 'same', font: 11, toB: false, folder: '/PDF Tools', what: 'pics' };
+const cPages = [];                              // Scan: the pages, and how many are being made
+let cBusy = 0;
 
 // ---------------------------------------------------------------- helpers: encoder, PDF.js, saving
 let ENC = null;
@@ -87,7 +89,7 @@ async function saveFile(name, bytes) {       // -> where it went
   const r = await qa.download(name, blob);
   return r.where ? 'in ' + r.where + ': ' + r.name : 'in Downloads: ' + r.name;
 }
-const told = (k, a, b) => qa.post('/done', '', { k, a: Math.round(a / 1024), b: Math.round(b / 1024) }).then(r => totals(r.stats)).catch(() => {});
+const told = (k, a, b, n) => qa.post('/done', '', { k, n: n || 0, a: Math.round(a / 1024), b: Math.round(b / 1024) }).then(r => totals(r.stats)).catch(() => {});
 function totals(s) { if (s && s.jobs) $('tot').textContent = `So far: ${plural(s.jobs, 'PDF')} made` + (s.saved ? `, ${kb(s.saved * 1024)} saved by compressing.` : '.'); }
 
 // progress and results
@@ -635,6 +637,147 @@ async function goOffice() {
   finally { closeView(view); }
 }
 
+// ---------------------------------------------------------------- 6. scan
+// Each photo is a page: { f: the photo, quad: the corners (0 to 1), none: no page found (the whole
+// photo is kept), rot, jpg, w, h, url, st, err }.
+// The pages are made one at a time (scan.js, in the encoder's Worker); only the photo's file and
+// the finished JPEG are kept, not the pixels. The board's screen follows: /stage.
+const FULL = [[0, 0], [1, 0], [1, 1], [0, 1]];
+let cQ = Promise.resolve(), stQ = Promise.resolve();
+function stage(k, n) { stQ = stQ.then(() => qa.post('/stage', '', { k, n: n == null ? cPages.filter(p => p.jpg).length : n })).catch(() => {}); }
+async function photo(f, max) {                  // -> a canvas, turned as the camera was held
+  let b;
+  try { b = await createImageBitmap(f, { imageOrientation: 'from-image' }); }
+  catch (e) { throw new Error('can\'t open this picture'); }
+  const s = Math.min(1, max / Math.max(b.width, b.height)), cv = document.createElement('canvas');
+  cv.width = Math.max(1, Math.round(b.width * s)); cv.height = Math.max(1, Math.round(b.height * s));
+  const g = cv.getContext('2d', { willReadFrequently: true }); g.imageSmoothingQuality = 'high'; g.fillStyle = '#fff'; g.fillRect(0, 0, cv.width, cv.height); g.drawImage(b, 0, 0, cv.width, cv.height);
+  b.close && b.close();
+  return cv;
+}
+const pixels = cv => cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data;
+async function findIn(cv) {
+  const s = Math.min(1, 400 / Math.max(cv.width, cv.height)), t = document.createElement('canvas');
+  t.width = Math.round(cv.width * s); t.height = Math.round(cv.height * s);
+  const g = t.getContext('2d', { willReadFrequently: true }); g.imageSmoothingQuality = 'high'; g.drawImage(cv, 0, 0, t.width, t.height);
+  const px = pixels(t); return encoder().run('findPaper', { px: px.buffer, w: t.width, h: t.height }, [px.buffer]);
+}
+function cMake(p) {                             // in line: the page's picture, made (again)
+  p.v = (p.v || 0) + 1; const v = p.v; cBusy++; p.st = 'waiting'; p.err = ''; cDraw();
+  const gone = () => p.v !== v || !cPages.includes(p);
+  const say = (k, t) => { p.st = t; stage(k, cPages.indexOf(p) + 1); cDraw(); };
+  cQ = cQ.then(async () => {
+    if (gone()) return;
+    try {
+      say('find', 'looking for the page...');
+      const cv = await photo(p.f, 3400);
+      if (!p.quad) { const r = await findIn(cv); p.quad = r.sure ? r.quad : FULL; p.none = !r.sure; }
+      if (gone()) return;
+      say('crop', 'cropping...');
+      const px = pixels(cv), w = cv.width, h = cv.height; cv.width = cv.height = 0;
+      const c = await encoder().run('cropPaper', { px: px.buffer, w, h, quad: p.quad, rot: p.rot, max: 2200 }, [px.buffer]);
+      if (gone()) return;
+      say('filter', 'applying the filter...');
+      const r = await encoder().run('cleanPaper', { px: c.out.buffer, w: c.w, h: c.h, look: S.slook, q: 76 }, [c.out.buffer]);
+      if (gone()) return;
+      if (p.url) URL.revokeObjectURL(p.url);
+      p.jpg = r.out; p.w = r.w; p.h = r.h; p.url = URL.createObjectURL(new Blob([r.out], { type: 'image/jpeg' })); p.st = '';
+    } catch (e) { if (!gone()) { p.st = ''; p.err = e.message || String(e); } }
+  }).then(() => { cBusy--; cDraw(); if (!cBusy && S.tab === 'scan') stage('page'); });
+}
+function cAdd(files) {
+  for (const f of files) { const p = { f, rot: 0 }; cPages.push(p); cMake(p); }
+  if (!$('cName').value) { const d = new Date(), z = n => String(n).padStart(2, '0'); $('cName').value = `Scan ${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())} ${z(d.getHours())}.${z(d.getMinutes())}`; }
+}
+function cDraw() {
+  const box = $('cList');
+  while (box.children.length > cPages.length) box.lastChild.remove();
+  cPages.forEach((p, i) => {
+    let d = box.children[i];
+    if (!d) {
+      d = document.createElement('div'); d.className = 'shot';
+      d.innerHTML = '<div class="pic"></div><small></small><div class="row"><button class="mini" title="Before">◀</button><button class="mini" title="Turn">↻</button><button class="mini" title="After">▶</button><button class="mini" title="Remove">✕</button></div>';
+      box.appendChild(d);
+    }
+    const pic = d.firstChild, want = p.st ? '' : p.url || '';
+    if (pic.dataset.u !== want || !want) { pic.dataset.u = want; pic.textContent = ''; if (want) { const m = new Image(); m.src = want; m.alt = 'Page ' + (i + 1); pic.appendChild(m); } else pic.textContent = p.err ? '⚠️' : '⏳'; }
+    const t = d.children[1]; t.textContent = p.err || p.st || (p.none ? 'page not found: tap to crop' : 'Page ' + (i + 1)); t.className = p.err || (!p.st && p.none) ? 'w' : '';
+    const b = d.querySelectorAll('button'), mv = k => { if (busy) return; [cPages[i], cPages[k]] = [cPages[k], cPages[i]]; cDraw(); };
+    b[0].disabled = !i; b[2].disabled = i === cPages.length - 1;
+    b[0].onclick = () => mv(i - 1); b[2].onclick = () => mv(i + 1);
+    b[1].onclick = () => { if (busy) return; p.rot = (p.rot + 1) & 3; cMake(p); };
+    b[3].onclick = () => { if (busy) return; cPages.splice(i, 1); if (p.url) URL.revokeObjectURL(p.url); if (!cPages.length) $('cName').value = ''; cDraw(); if (!cBusy) stage(cPages.length ? 'page' : 'photo'); };
+    pic.onclick = () => { if (!busy && !p.st) eOpen(p); };
+  });
+  $('cOpt').classList.toggle('hide', !cPages.length);
+  $('cShoot').textContent = cPages.length ? '📷 Next page' : '📷 Take a photo';
+  counts();
+}
+// the corners by hand
+let E = null;
+async function eOpen(p) {
+  let cv; try { cv = await photo(p.f, 1400); } catch (e) { return; }
+  E = { p, quad: (p.quad || FULL).map(q => [...q]), rot: p.rot, cv, none: p.none };
+  $('edit').classList.remove('hide'); $('p_scan').classList.add('hide');
+  // in the page, not over it: the app's frame is as tall as its page, not as the window
+  const W = Math.max(180, $('edit').clientWidth - 72), H = Math.max(260, screen.height - 330), s = Math.min(W / cv.width, H / cv.height, 1.5);
+  $('eBox').style.width = Math.round(cv.width * s) + 'px'; $('eBox').style.height = Math.round(cv.height * s) + 'px';
+  const c = $('ePic'); c.width = cv.width; c.height = cv.height; c.getContext('2d').drawImage(cv, 0, 0);
+  const svg = $('eSvg'); svg.querySelectorAll('circle').forEach(x => x.remove());
+  for (let k = 0; k < 4; k++) {
+    const o = document.createElementNS('http://www.w3.org/2000/svg', 'circle'); o.setAttribute('r', 16); svg.appendChild(o);
+    o.onpointerdown = ev => { ev.preventDefault(); o.setPointerCapture(ev.pointerId); const b = $('eBox').getBoundingClientRect(); E.drag = { k, dx: ev.clientX - b.left - E.quad[k][0] * b.width, dy: ev.clientY - b.top - E.quad[k][1] * b.height }; eShow(); };
+    o.onpointermove = ev => { if (!E || !E.drag || E.drag.k !== k) return; const b = $('eBox').getBoundingClientRect(), lim = v => Math.min(1, Math.max(0, v)); E.quad[k] = [lim((ev.clientX - b.left - E.drag.dx) / b.width), lim((ev.clientY - b.top - E.drag.dy) / b.height)]; E.none = false; eShow(); };
+    o.onpointerup = o.onpointercancel = () => { if (E) { E.drag = null; eShow(); } };
+  }
+  eShow(); $('edit').scrollIntoView({ block: 'start' });
+}
+const eGood = q => q.every((c, k) => { const n = q[(k + 1) % 4], m = q[(k + 2) % 4]; return (n[0] - c[0]) * (m[1] - n[1]) - (n[1] - c[1]) * (m[0] - n[0]) > 0.002; });
+function eShow() {
+  const b = $('eBox'), w = parseFloat(b.style.width), h = parseFloat(b.style.height), q = E.quad;
+  $('ePoly').setAttribute('points', q.map(p => p[0] * w + ',' + p[1] * h).join(' '));
+  $('eSvg').querySelectorAll('circle').forEach((o, k) => { o.setAttribute('cx', q[k][0] * w); o.setAttribute('cy', q[k][1] * h); });
+  $('eOk').disabled = !eGood(q); $('eTurn').textContent = '↻ Turn' + (E.rot ? ' (' + E.rot * 90 + '°)' : '');
+  const l = $('eLoupe'); l.classList.toggle('hide', !E.drag);
+  if (E.drag) {                                 // what is under the finger, larger, in the corner away from it
+    const p = q[E.drag.k], g = l.getContext('2d'), r = 110 / 2 / 2.5 * E.cv.width / w;
+    l.style.left = p[0] < 0.5 ? (w - 110) + 'px' : '0'; l.style.top = p[1] < 0.5 ? (h - 110) + 'px' : '0';
+    g.fillStyle = '#000'; g.fillRect(0, 0, 110, 110); g.drawImage(E.cv, p[0] * E.cv.width - r, p[1] * E.cv.height - r, 2 * r, 2 * r, 0, 0, 110, 110);
+    g.strokeStyle = '#ef4444'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(55, 35); g.lineTo(55, 75); g.moveTo(35, 55); g.lineTo(75, 55); g.stroke();
+  }
+}
+function eClose() { $('edit').classList.add('hide'); $('p_scan').classList.toggle('hide', S.tab !== 'scan'); if (E) E.cv.width = E.cv.height = 0; E = null; }
+$('eNo').onclick = eClose;
+$('eAll').onclick = () => { E.quad = FULL.map(q => [...q]); E.none = false; eShow(); };
+$('eTurn').onclick = () => { E.rot = (E.rot + 1) & 3; eShow(); };
+$('eAuto').onclick = async () => { const e = E; $('eAuto').disabled = true; try { const r = await findIn(e.cv); if (E !== e) return; if (r.quad) { e.quad = r.quad.map(q => [...q]); e.none = false; eShow(); } else qa.toast('No page found: drag the corners', true); } catch (x) {} finally { $('eAuto').disabled = false; } };
+$('eOk').onclick = () => { const { p, quad, rot, none } = E; Object.assign(p, { quad, rot, none }); eClose(); cMake(p); };
+$('cShoot').onclick = () => { if (busy) return; if (!cBusy) stage('photo'); $('cCam').click(); };
+$('cAttach').onclick = () => { if (!busy) $('cPick').click(); };
+$('cCam').onchange = $('cPick').onchange = e => { const f = [...e.target.files]; e.target.value = ''; cAdd(f); };
+$('cNew').onclick = () => { if (busy) return; cPages.forEach(p => p.url && URL.revokeObjectURL(p.url)); cPages.length = 0; $('cName').value = ''; $('run').classList.add('hide'); cDraw(); stage('photo'); };
+async function goScan() {
+  const L = cPages.filter(p => p.jpg); if (!L.length || cBusy) return;
+  begin('Making the PDF...'); stage('save', L.length);
+  try {
+    const doc = await PDFDocument.create();
+    for (let i = 0; i < L.length; i++) {
+      checkStop(); step(i / L.length * 0.9, `page ${i + 1} of ${L.length}`);
+      const p = L[i], img = await doc.embedJpg(p.jpg);
+      let [W, H] = PAGES[S.ssize] || PAGES.a4;
+      if (S.ssize === 'pic') { const s = 842 / Math.max(p.w, p.h); W = p.w * s; H = p.h * s; } else if (p.w > p.h) [W, H] = [H, W];
+      const s = Math.min(W / p.w, H / p.h), w = p.w * s, h = p.h * s;
+      doc.addPage([W, H]).drawImage(img, { x: (W - w) / 2, y: (H - h) / 2, width: w, height: h });
+    }
+    step(0.95, 'saving');
+    const bytes = await doc.save({ useObjectStreams: true }), name = ($('cName').value.replace(/[\\/:*?"<>|\u0000-\u001f]/g, '').replace(/\.pdf$/i, '').replace(/^\.+/, '').trim() || 'Scan') + '.pdf';
+    const w = await saveFile(name, bytes);
+    line(name, 'g', plural(L.length, 'page') + ', ' + kb(bytes.length)); line('', 'k', 'saved ' + w);
+    await stQ; told('scan', bytes.length, 0, L.length);
+    end('Scan saved');
+  } catch (e) { line('', 'e', e.message || String(e)); stage('page'); end('Not done'); }
+}
+
 // ---------------------------------------------------------------- the page
 function counts() {
   const z = $('zFiles').files.length;
@@ -642,17 +785,18 @@ function counts() {
   $('mGo').disabled = busy || mItems.length < 2;
   if (pView) pShow();
   const t = S.what === 'pics' ? tItems.length : $('tText').value.trim().length;
-  const o = $('oPick').files.length;
+  const o = $('oPick').files.length, c = cPages.filter(p => p.jpg).length;
+  $('cGo').disabled = busy || !!cBusy || !c; $('cGo').textContent = cBusy ? 'Getting the pages ready...' : c ? '📄 Make the PDF: ' + plural(c, 'page') : 'Take a photo first';
   $('oGo').disabled = busy || !o; $('oGo').textContent = o ? (S.ofmt === 'xlsx' ? '📊 Make the Excel file' : '📝 Make the Word file') : 'Choose a PDF';
   $('tGo').disabled = busy || !t; $('tGo').textContent = !t ? (S.what === 'pics' ? 'Choose some pictures' : 'Write or paste a text') : '📄 Make the PDF';
 }
-const SEL = ['lvl', 'keep', 'size', 'margin', 'pics', 'font'];
+const SEL = ['slook', 'ssize', 'lvl', 'keep', 'size', 'margin', 'pics', 'font'];
 function show() {
   document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.v === S.tab));
   document.querySelectorAll('#ofmt button').forEach(b => b.classList.toggle('on', b.dataset.v === S.ofmt));
   $('oBreaksF').classList.toggle('hide', S.ofmt !== 'docx'); $('oSheetsF').classList.toggle('hide', S.ofmt !== 'xlsx');
   $('obreaks').checked = !!S.obreaks; $('osheets').checked = !!S.osheets; $('oocr').checked = !!S.oocr; $('olang').value = LANGS[S.olang] ? S.olang : 'ita+eng'; $('olangF').classList.toggle('hide', !S.oocr);
-  for (const t of ['zip', 'merge', 'pages', 'topdf', 'office']) $('p_' + t).classList.toggle('hide', S.tab !== t);
+  for (const t of ['scan', 'zip', 'merge', 'pages', 'topdf', 'office']) $('p_' + t).classList.toggle('hide', S.tab !== t);
   document.querySelectorAll('#what button').forEach(b => b.classList.toggle('on', b.dataset.v === S.what));
   $('tPics').classList.toggle('hide', S.what !== 'pics'); $('tTxt').classList.toggle('hide', S.what === 'pics');
   $('picsF').classList.toggle('hide', S.what !== 'pics'); $('fontF').classList.toggle('hide', S.what === 'pics');
@@ -665,10 +809,11 @@ function show() {
 let saveT;
 function changed() { show(); clearTimeout(saveT); saveT = setTimeout(() => qa.post('/set', S).catch(() => {}), 600); }
 for (const k of SEL) $(k).onchange = () => { S[k] = $(k).value; changed(); };
+$('slook').onchange = () => { S.slook = $('slook').value; changed(); cPages.forEach(cMake); };
 $('scan').onchange = () => { S.scan = $('scan').checked; changed(); };
 $('toB').onchange = () => { S.toB = $('toB').checked; changed(); };
 $('folder').onchange = () => { S.folder = '/' + ($('folder').value.trim().replace(/^\/+|\/+$/g, '') || 'PDF Tools'); changed(); };
-document.querySelectorAll('#tabs button').forEach(b => b.onclick = () => { if (!busy) { S.tab = b.dataset.v; $('run').classList.add('hide'); changed(); } });
+document.querySelectorAll('#tabs button').forEach(b => b.onclick = () => { if (!busy) { if (b.dataset.v !== S.tab && (b.dataset.v === 'scan' || S.tab === 'scan')) stage(b.dataset.v !== 'scan' ? 'idle' : cPages.length ? 'page' : 'photo'); S.tab = b.dataset.v; eClose(); $('run').classList.add('hide'); changed(); } });
 document.querySelectorAll('#what button').forEach(b => b.onclick = () => { S.what = b.dataset.v; changed(); });
 $('zFiles').onchange = () => counts();
 $('oPick').onchange = () => counts();
@@ -677,9 +822,10 @@ $('obreaks').onchange = () => { S.obreaks = $('obreaks').checked; changed(); };
 $('osheets').onchange = () => { S.osheets = $('osheets').checked; changed(); };
 $('oocr').onchange = () => { S.oocr = $('oocr').checked; changed(); };
 $('olang').onchange = () => { S.olang = $('olang').value; changed(); };
-$('zGo').onclick = goCompress; $('mGo').onclick = goMerge; $('pGo').onclick = goPages; $('tGo').onclick = goToPdf; $('oGo').onclick = goOffice;
+$('cGo').onclick = goScan; $('zGo').onclick = goCompress; $('mGo').onclick = goMerge; $('pGo').onclick = goPages; $('tGo').onclick = goToPdf; $('oGo').onclick = goOffice;
 (async () => {
   try { const g = await qa.get('/get'); if (g.cfg && typeof g.cfg == 'object') Object.assign(S, g.cfg); totals(g.stats); } catch (e) {}
   if (!LV[S.lvl]) S.lvl = 'mid';
   show();
+  if (S.tab === 'scan') stage('photo');
 })();

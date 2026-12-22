@@ -31,7 +31,7 @@ static String drawnA, drawnB;       // last values drawn, to repaint only what c
 static int drawnLit = -1;
 static int dashPage = 0;
 // pages: 0 wifi, 1 cpu, 2 ram, 3 internal flash, 4 sd, 5 phone, 6 animation, 7 time, 8 date
-static const uint8_t DASH_ORDER[] = {0, 1, 9, 7, 2, 3, 4, 8, 11, 12, 10, 5};   // the round of pages (time and date among the statistics)
+static const uint8_t DASH_ORDER[] = {0, 13, 1, 9, 7, 2, 3, 4, 8, 11, 12, 10, 5};   // the round of pages (time and date among the statistics)
 // 9: another device's figures (Remote Stats, rstat.h), one after the other, instead of 1-4
 // 10: prices and candles (BTC etc., market.h), one symbol after the other; with its "Always", the only page
 // 11: the weather (Weather, weather.h); with its "Always", the only page (or with BTC etc.'s, one after the other)
@@ -186,6 +186,7 @@ static void drawClockPage(bool force) {
 namespace rst { static bool active(); static bool metric(String &lab, int &pct); static void first(); static bool next(); }   // rstat.h
 namespace mkt { static bool pageOn(); static bool fixedOn(); static void first(); static bool next(); static bool nextWrap(); static void draw(bool force); }   // market.h
 namespace wth { static bool pageOn(); static bool fixedOn(); static void first(); static bool next(); static bool nextWrap(); static void draw(bool force); }   // weather.h
+namespace tdr { static bool pageOn(); static void first(); static bool next(); static void draw(bool force); }   // todo_rem.h
 namespace trf { static bool pageOn(); static bool fixedOn(); static void first(); static bool next(); static bool nextWrap(); static void draw(bool force); }   // traffic.h
 
 // Another device's figure (Remote Stats): the QuasiPC layout upside down, the bar
@@ -221,6 +222,7 @@ static void drawDash(bool force) {
   if (dashPage == 10) { mkt::draw(force); return; }
   if (dashPage == 11) { wth::draw(force); return; }
   if (dashPage == 12) { trf::draw(force); return; }
+  if (dashPage == 13) { tdr::draw(force); return; }
   if (dashPage >= 7) { drawClockPage(force); return; }
 
   int pct = 0;
@@ -274,6 +276,7 @@ static bool dashPageAvailable(int p) {
   if (p == 10) return mkt::pageOn();   // BTC etc.: prices and candles (market.h)
   if (p == 11) return wth::pageOn();    // Weather (weather.h)
   if (p == 12) return trf::pageOn();    // Traffic (traffic.h)
+  if (p == 13) return tdr::pageOn();    // To Do reminders (todo_rem.h)
   if (p == 9 || (p >= 1 && p <= 4)) { bool r = rst::active(); if (p == 9) return r; if (r) return false; }   // another device instead of QuasiPC's CPU / RAM / storage
   return p >= 7 ? dashClock && clockValid() : p == 6 ? false : p == 5 ? phoneActive() : p == 4 ? sdOk : p == 3 ? (intOk && !sdOk) : true; }
 
@@ -292,6 +295,7 @@ static void enterPage(int p) {
   if (p == 10) mkt::first();
   if (p == 11) wth::first();
   if (p == 12) trf::first();
+  if (p == 13) tdr::first();
   setDashPage(p, true);
 }
 // The apps set to "Always" on the screen: BTC etc. (10), Weather (11), Traffic (12, in its hours).
@@ -1353,11 +1357,15 @@ static void handleDelete() {
   if (!needPath(s, p, P_WRITE)) return;
   if (restrictedBelow(s, p)) { server.send(403, "text/plain", "It contains folders you can't modify"); return; }
   if (!fsys->exists(p)) { server.send(404, "text/plain", "Not found"); return; }
+  bool shr1 = server.arg("shred") == "1";      // written over with random bytes, then deleted (shred.h)
+  if (shr1 && s != 0) { server.send(400, "text/plain", "Shred works only on the microSD"); return; }
   bool forever = server.arg("forever") == "1" || inTrash(p), ok;
   if (mode != M_HOME && curStore == s && underPath(curPath, p)) goHome();   // it may be on the screen: let it go first
-  if (forever) { rmrf(fsys, p); ok = !fsys->exists(p); }
+  if (shr1) ok = shred::add(p);
+  else if (forever) { rmrf(fsys, p); ok = !fsys->exists(p); }
   else ok = toTrash(fsys, p);
   if (mode == M_HOME) goHome();
+  if (shr1) { server.send(ok ? 200 : 500, "text/plain", ok ? "Shredding: " + baseName(p) : "Couldn't shred it: it is still there"); return; }
   server.send(ok ? 200 : 500, "text/plain", ok ? (forever ? "Deleted: " : "In the Trash: ") + baseName(p)
                                               : String(forever ? "Delete failed" : "Couldn't move it to the Trash"));
 }
@@ -1475,6 +1483,7 @@ namespace autom {   // autom.h (Q Automate, included by os.h): what happens on t
 #include "market.h"  // BTC etc.: prices and candles from the internet, on the screen, alerts on Telegram
 #include "weather.h" // Weather: the weather now and the next days, on the screen (Open-Meteo)
 #include "traffic.h" // Traffic: how long a trip takes now, on the screen (TomTom), in the hours chosen
+#include "todo_rem.h" // To Do: the items due, on the screen and on the phone's home
 #include "notify.h"  // Notifications: of the phones, computers and boards, on the screen and on /notify
 #include "music.h"   // songs, albums, artists, playlists, the player; the board's audio outputs (audio.h)
 namespace qs { static void adminRoutes(); }   // proc_script.h: installing script apps
@@ -1491,6 +1500,7 @@ static void start() {
   server.on("/dl", handleDownload);
   server.on("/raw", handleRaw);
   server.on("/api/del", HTTP_POST, handleDelete);
+  server.on("/api/shred", HTTP_GET, [] { if (!need(P_READ)) return; server.sendHeader("Cache-Control", "no-store"); server.send(200, "application/json", shred::json()); });   // how far it is
   server.on("/api/mkdir", HTTP_POST, handleMkdir);
   server.on("/api/move", HTTP_POST, handleMove);
   server.on("/api/trash", HTTP_GET, handleTrash);
@@ -1642,6 +1652,7 @@ static void start() {
   rst::routes();        // Remote Stats: /rstat, /api/rstat/*
   mkt::routes();        // BTC etc.: /btc, /api/btc/*
   wth::routes();         // Weather: /weather, /api/wx/*
+  tdr::routes();         // To Do reminders: /api/todo
   trf::routes();         // Traffic: /traffic, /api/trf/*
   ntf::routes();         // Notifications: /notify, /api/ntf/*, /n/<key>
   autom::routes();      // Q Automate: /auto, /api/auto/*
@@ -1703,11 +1714,13 @@ static void ntfTick() {
 static void tick() {
   SYS_TIME("pets", pets::tick());
   SYS_TIME("share", shr::tick());
+  SYS_TIME("shred", shred::tick());        // the files to shred, a piece at a time (also what a power cut left)
   SYS_TIME("space", spc::tick());          // the walk of Space, a little at a time
   SYS_TIME("gallery", gal::tick());          // the walk of Gallery, the same way
   fwu::tick();          // restarts into the loader once "Install" was answered
   SYS_TIME("music", mus::tick());          // the walk of Music; the board's audio output, fed by the phone
   SYS_TIME("btc", mkt::tick());          // BTC etc.: one call to the internet at a time, the alerts
+  SYS_TIME("todo", tdr::tick());              // To Do reminders: the lists read again every 5 minutes
   SYS_TIME("weather", wth::tick());           // Weather: a call every 15-60 minutes (its turn at netgate.h)
   SYS_TIME("traffic", trf::tick());           // Traffic: in its hours, a route every 5-15 minutes (its turn at netgate.h)
   SYS_TIME("auto", autoNoteTick());       // a notification of Q Automate on the screen
@@ -1762,6 +1775,9 @@ static void tick() {
     } else if (dashPage == 11 && millis() - dashSwitchAt >= 5000u && wth::pageOn() && wth::next()) {   // the next day
       setDashPage(11, true);
       dashRefreshAt = millis();
+    } else if (dashPage == 13 && millis() - dashSwitchAt >= 5000u && tdr::pageOn() && tdr::next()) {   // the next reminder
+      setDashPage(13, true);
+      dashRefreshAt = millis();
     } else if (dashPage == 12 && millis() - dashSwitchAt >= 5000u && trf::pageOn() && trf::next()) {   // the next route
       setDashPage(12, true);
       dashRefreshAt = millis();
@@ -1797,9 +1813,11 @@ static void tick() {
 }
 
 static void stop() {
+  shred::stop();
   pets::stop();
   mkt::stop();              // BTC etc. pauses while another app has the board
   wth::stop();               // Weather too
+  tdr::stop();               // the To Do reminders
   trf::stop();               // and Traffic
   aud::stop();              // the board's audio output (its memory, its pins)
   stopVideo();

@@ -1,4 +1,4 @@
--- Video Saver: saves a video or its audio from YouTube (and the other sites yt-dlp knows) on the
+-- Video Saver: saves a video or its audio from YouTube, TikTok, OK.ru (and the other sites yt-dlp knows) on the
 -- QuasiPC's microSD or on the computer. The board only keeps the list of the links asked
 -- ("jobs") and how they are going: the work is done by a COMPUTER (Windows, macOS, Linux) that
 -- runs the helper quasi_saver.py with yt-dlp. The helper logs in like a person, takes this app's

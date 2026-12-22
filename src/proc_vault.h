@@ -16,7 +16,7 @@
 // (the data key lives only in RAM). 5 wrong passwords = 1 minute pause.
 // Encrypting files already on the card / saving decrypted copies runs in the
 // background (one piece per loop), with a read-back check before an original
-// is deleted.
+// is deleted: written over with random bytes first (shred.h).
 // Note: the web page is plain http: on the hotspot the Wi-Fi password (WPA2)
 // protects the traffic; on a shared network others on it could listen.
 // Included by main.cpp after app_common.h.
@@ -372,7 +372,7 @@ static void jobStep() {
       jout.close();
       if (!SD.rename(jTmp, jDst)) return jobEnd(false, "can't rename");
       jTmp = "";
-      if (j.del) SD.remove(j.src);          // the original goes only now
+      if (j.del && !shred::add(j.src)) return jobEnd(false, "encrypted, but the original is still there");   // the original goes only now: shredded (shred.h)
       jobEnd(true);
     }
   } else {                                  // decrypt to /Unlocked
@@ -689,10 +689,11 @@ static void tick() {
   if (!tested && millis() > 8000) { tested = true; selftest(); }
 #endif
   if (buf) for (uint32_t t0 = millis(); !jobs.empty() && unlocked && millis() - t0 < 60;) jobStep();   // ~60 ms of work per loop
+  if (jobs.empty()) shred::tick();             // the originals, once all is encrypted (closed before the end: the NAS goes on)
   if (unlocked && jobs.empty() && millis() - lastUse > lockMin * 60000UL) { lock(); Serial.println("vault: locked (not used)"); }
   if (millis() - drawAt >= 500) { drawAt = millis(); draw(); }
 }
-static void stop() { stopJobs(); lock(); free(buf); buf = nullptr; }
+static void stop() { stopJobs(); shred::stop(); lock(); free(buf); buf = nullptr; }
 static void redraw() { full = true; }
 
 }  // namespace vlt

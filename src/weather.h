@@ -343,18 +343,22 @@ static void draw(bool force) {
     printAt(b.substring(0, (W - 4) / (6 * k)), 2, top + 4 * k + 9 * s, k, C_DIM);
     return;
   }
-  // at the bottom: the day, big and centred, on a band of the accent colour
-  int ds = max(1, min(fitSize(day, W - 4, 3 * k), (H - top) / 4 / 8));
-  int band = 8 * ds + 4 * k;
-  gfx->fillRect(0, H - band, W, band, rgb(30, 34, 44));
-  printAt(day, (W - (int)day.length() * 6 * ds) / 2, H - band + 2 * k + 1, ds, C_HI);
   const Day &dd = cur.d[idx];
-  int mainH = H - top - band - 2 * k;
-  // the icon, left (today: the sky now, by day or night; the other days: the day's sky)
-  int a = max(16, min(mainH, W * 2 / 5));
-  icon(kindOf(idx ? dd.code : cur.code), 1 + a / 2, top + mainH / 2, a, idx == 0 && !cur.day);
+  // the icon, left, as big as the screen allows: from under the place down to the bottom
+  // (today: the sky now, by day or night; the other days: the day's sky)
+  int a = max(16, min(H - top, W * 45 / 100));
+  icon(kindOf(idx ? dd.code : cur.code), 1 + a / 2, top + (H - top) / 2, a, idx == 0 && !cur.day);
+  int rx = a + 3 * k, rw = W - rx - 1;
+  // the day, at the bottom of what's left on the right, centred: as tall as 2 lines, and as
+  // wide as fits (a long name gets narrower letters, never smaller ones)
+  int sy = 2 * k, sx = max(1, min(sy, rw / max(1, (int)day.length() * 6)));
+  int dayH = 8 * sy;
+  gfx->setTextSize(sx, sy);
+  gfx->setTextColor(C_HI);
+  gfx->setCursor(rx + (rw - (int)day.length() * 6 * sx) / 2, H - dayH - 1);
+  gfx->print(day);
+  int mainH = H - top - dayH - 3 * k;
   // the big number: today the temperature now, the other days the highest
-  int rx = a + 4 * k, rw = W - rx - 1;
   String t = deg(idx ? dd.hi : cur.t);
   int ts = fitSize(t + " ", rw, 7 * k);
   ts = max(1, min(ts, (mainH * 55 / 100) / 7));

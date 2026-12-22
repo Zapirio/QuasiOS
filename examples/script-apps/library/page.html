@@ -1,0 +1,178 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="/os/app.css">
+<!-- Library: the page. The shelf, the filters, Add and the reader. Everything is read and
+     made here (f/imp.js, f/lib.js) and kept in /Library on the board's microSD.
+     Copyright 2026 Zapirio. Licensed under the Apache License, Version 2.0. -->
+<style>
+body{--acc:#a78bfa;margin:0}
+[hidden]{display:none!important}
+.card{background:var(--card);border-radius:14px;padding:14px 16px;margin:10px 0}
+.top{display:flex;align-items:center;gap:8px;margin:6px 0 4px}.top h2{flex:1;margin:0;font-size:1.25em}
+.top .sub{font-size:.8em;color:var(--mut);font-weight:400;display:block}
+.secs{display:grid;grid-template-columns:repeat(5,1fr);gap:4px;margin:8px 0}
+.secs button,.seg button{border:1px solid var(--line);background:var(--card);color:inherit;border-radius:12px;padding:7px 2px;font:inherit;font-size:.74em;cursor:pointer;line-height:1.2}
+.secs button span{display:block;font-size:1.45em}
+.secs button.on,.seg button.on{border-color:var(--acc);box-shadow:0 0 0 1px var(--acc) inset;font-weight:600}
+.seg{display:flex;gap:5px}.seg button{flex:1;padding:6px 4px}
+.chips{display:flex;gap:6px;flex-wrap:wrap;padding:2px 0 6px}
+.chips .chip{flex:none;border:1px solid var(--line);background:none;color:inherit;border-radius:99px;padding:5px 11px;font:inherit;font-size:.82em;cursor:pointer;white-space:nowrap}
+.chips .chip.on{background:var(--acc);border-color:var(--acc);color:#111;font-weight:600}
+.chip small{opacity:.7}
+.row{display:flex;gap:6px;align-items:center;margin:6px 0}.row>*{flex:1;min-width:0}
+input[type=search],select,.field input,.field select,.field textarea{width:100%;box-sizing:border-box;font:inherit}
+.field{margin:9px 0}.field>span{display:block;font-size:.82em;color:var(--mut);margin-bottom:3px}
+.hint{font-size:.82em;color:var(--mut);margin:6px 0 0}
+.btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}.btns .btn{flex:1;min-width:6.5em}
+.mini{border:1px solid var(--line);background:none;color:inherit;border-radius:8px;padding:5px 9px;cursor:pointer;font:inherit;font-size:.85em}
+.mini:disabled{opacity:.35}
+.go{width:100%;font-size:1.05em;padding:12px;margin-top:10px}
+.empty{padding:22px 10px;color:var(--mut);text-align:center;font-size:.92em}
+/* the shelf */
+.it{display:flex;gap:11px;padding:10px 4px;border-bottom:1px solid var(--line);cursor:pointer;align-items:flex-start}
+.it:last-child{border-bottom:0}
+.cv{flex:none;width:52px;height:70px;border-radius:6px;background:#ffffff14;display:flex;align-items:center;justify-content:center;font-size:1.7em;overflow:hidden}
+.cv img{width:100%;height:100%;object-fit:cover}
+.it .tx{flex:1;min-width:0}
+.it .tt{font-weight:600;line-height:1.25;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.it .mt{font-size:.8em;color:var(--mut);margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.it .tg{font-size:.74em;margin-top:4px;display:flex;gap:4px;flex-wrap:wrap}
+.it .tg span{background:#ffffff12;border-radius:99px;padding:1px 7px}
+.it .new{color:var(--acc)}
+.prog{height:3px;background:#ffffff18;border-radius:2px;margin-top:6px}.prog i{display:block;height:100%;background:var(--acc);border-radius:2px}
+.star{flex:none;background:none;border:0;color:var(--mut);font-size:1.35em;cursor:pointer;padding:0 2px;line-height:1}
+.star.on{color:#fbbf24}
+/* Add */
+.drop{border:2px dashed var(--line);border-radius:12px;padding:16px;text-align:center;cursor:pointer}
+.drop.over{border-color:var(--acc)}
+#paste{min-height:110px;max-height:45vh;overflow:auto;border:1px solid var(--line);border-radius:10px;padding:8px 10px;background:#0003;font-size:.92em}
+#paste:empty:before{content:attr(data-ph);color:var(--mut)}
+#paste img{max-width:100%}
+details.help{margin:10px 0 0;font-size:.88em}details.help summary{cursor:pointer;color:var(--acc)}
+details.help li{margin:4px 0}
+.jobs .j{display:flex;gap:8px;font-size:.86em;padding:4px 0;border-bottom:1px solid var(--line)}.jobs .j:last-child{border:0}
+.jobs .j .n{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.jobs .ok{color:#4ade80}.jobs .bad{color:#f87171}
+.conv{display:flex;gap:8px;align-items:flex-start;padding:6px 0;border-bottom:1px solid var(--line);font-size:.88em}
+.conv small{display:block;color:var(--mut)}.conv.had{opacity:.5}
+#convs{max-height:55vh;overflow:auto}
+/* the reader */
+.bar{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:6px 0}
+.bar .sp{flex:1}
+#rd{--fs:19px;font-size:var(--fs);line-height:1.62;border-radius:14px;padding:18px 18px 26px;margin:8px 0;overflow-wrap:break-word}
+#rd.dark{background:#15151b;color:#e6e6ea}#rd.sepia{background:#f4ecd8;color:#3b3024}#rd.light{background:#fff;color:#1d1d1f}
+#rd.serif{font-family:Georgia,'Iowan Old Style','Noto Serif',serif}#rd.sans{font-family:system-ui,sans-serif}
+#rd h1.rt{font-size:1.45em;line-height:1.2;margin:0 0 6px}
+#rd .rm{font-size:.7em;opacity:.65;margin:0 0 18px;font-family:system-ui,sans-serif}
+#rd img{max-width:100%;height:auto;display:block;margin:12px auto;border-radius:4px}
+#rd figure{margin:14px 0}#rd figcaption{font-size:.78em;opacity:.7;text-align:center}
+#rd a{color:inherit;text-decoration-color:var(--acc)}
+#rd pre{white-space:pre-wrap;font-size:.8em;background:#0000000f;padding:10px;border-radius:8px;overflow-x:auto}
+#rd.dark pre,#rd.dark code{background:#ffffff10}#rd code{font-size:.88em;border-radius:4px;padding:0 3px}#rd pre code,#rd.dark pre code{background:none;padding:0}
+#rd blockquote{border-left:3px solid var(--acc);margin:12px 0;padding:2px 0 2px 14px;opacity:.9}
+#rd table{border-collapse:collapse;font-size:.82em;display:block;overflow-x:auto;max-width:100%}#rd td,#rd th{border:1px solid #8884;padding:4px 7px}
+#rd hr{border:0;border-top:1px solid #8885;margin:22px 0}
+#rd .msg{margin:14px 0;padding:6px 14px;border-radius:14px;background:#8881}
+#rd .msg.user{background:#a78bfa22;margin-left:12%}
+#rd .who{font:600 .68em system-ui,sans-serif;opacity:.65;margin:6px 0 2px;text-transform:uppercase;letter-spacing:.5px}
+#rd .pg{background:#fff;margin:0 auto 10px;box-shadow:0 1px 6px #0004;position:relative}
+#rd .pg canvas{width:100%;height:100%;display:block}
+#rd .pg span{position:absolute;right:6px;bottom:4px;font:11px system-ui;color:#888}
+#rd.pdf{padding:10px 6px;background:#2a2a30;overflow-x:auto}
+#rd .pic{display:block;max-width:100%;margin:0 auto}
+.chap{display:flex;gap:8px;align-items:center;margin:8px 0}.chap select{flex:1;min-width:0}
+#info .kv{font-size:.85em;color:var(--mut);margin:4px 0;word-break:break-all}
+#link{font-size:.85em;word-break:break-all;margin:6px 0}
+.danger{color:#f87171}
+</style>
+</head><body>
+
+<div id="shelf">
+  <div class="top"><h2>📚 Library<span class="sub" id="sum">Opening…</span></h2><button class="btn" id="addB">＋ Add</button></div>
+
+  <div id="add" class="card" hidden>
+    <b>Add to the library</b>
+    <label class="drop" id="drop"><input type="file" id="files" multiple hidden>
+      <div style="font-size:1.8em">📥</div><div>Choose files</div>
+      <div class="hint">Saved web pages (.mhtml, .webarchive, .html), PDF, EPUB books, AI chat exports (.zip / .json), Markdown, text, pictures, any file</div>
+    </label>
+    <div class="field"><span>Tags for what you add (optional, with commas)</span><input id="addTags" placeholder="e.g. work, invoices 2026" autocomplete="off"></div>
+    <label class="opt" style="display:flex;gap:8px;font-size:.9em;margin:6px 0"><input type="checkbox" id="whole"><span>Keep the <b>whole page</b> of web pages, not only the article<small style="display:block;color:var(--mut)">For pages the clean reader cuts too much</small></span></label>
+    <div class="jobs" id="jobs"></div>
+    <h3>Or paste</h3>
+    <div id="paste" contenteditable="true" data-ph="Paste here an article or a chat with an AI (copied from the page, or as Markdown)…"></div>
+    <div class="row"><input id="pTitle" placeholder="Title (optional)"><select id="pKind"><option value="article">📰 Article</option><option value="chat">💬 AI chat</option><option value="note">📝 Note</option></select></div>
+    <input id="pSrc" placeholder="Address of the page (optional)" style="width:100%;box-sizing:border-box;font:inherit">
+    <div class="btns"><button class="btn" id="pClear">Clear</button><button class="btn pri" id="pSave">Save</button></div>
+    <details class="help"><summary>How do I save a web page with its pictures?</summary><ul>
+      <li><b>Android, Chrome:</b> open the article, ⋮ menu → ⬇ (Download). It saves a <i>.mhtml</i> file in Downloads: choose it here.</li>
+      <li><b>iPhone / iPad, Safari:</b> Share → Options → <i>Web Archive</i> → Save to Files; then choose it here. (Or Share → Print → pinch → a PDF.)</li>
+      <li><b>Computer:</b> Ctrl+S (⌘S) → “Webpage, Single File” (.mhtml). Firefox: the SingleFile add-on.</li>
+      <li>Behind a paywall or a login? Save it when you see it: the file has what you saw.</li>
+    </ul></details>
+    <details class="help"><summary>How do I keep chats with an AI?</summary><ul>
+      <li><b>One chat:</b> save its page like an article (Chrome ⬇, Ctrl+S): ChatGPT, Claude and Gemini become a chat with the questions and the answers. Or copy it and paste it here.</li>
+      <li><b>All of them, ChatGPT:</b> Settings → Data controls → Export data. The mail brings a ZIP: choose it here and pick the chats.</li>
+      <li><b>All of them, Claude:</b> Settings → Privacy → Export data. The same: choose the ZIP here.</li>
+      <li>Chats already in the library are not saved twice: export again later and add only the new ones.</li>
+    </ul></details>
+    <details class="help"><summary>Where are the files?</summary><p class="hint">In the folder <b>Library</b> of the microSD (Articles, PDFs, Books, AI chats, Pictures, Documents). You can also put files there from Files: they appear here, and the name of a folder of your own becomes a tag (e.g. Library/Invoices).</p></details>
+  </div>
+
+  <div id="pick" class="card" hidden>
+    <b id="pickT">Chats</b>
+    <input type="search" id="pickQ" placeholder="Search the chats">
+    <div class="btns"><button class="mini" id="pickAll">All</button><button class="mini" id="pickNone">None</button><span class="hint" id="pickN" style="flex:1;text-align:right"></span></div>
+    <div id="convs"></div>
+    <div class="btns"><button class="btn" id="pickX">Cancel</button><button class="btn pri" id="pickGo">Save</button></div>
+  </div>
+
+  <div class="secs" id="secs">
+    <button data-s="all" class="on"><span>📚</span>All</button>
+    <button data-s="fav"><span>⭐</span>Favourites</button>
+    <button data-s="recent"><span>🕘</span>Recent</button>
+    <button data-s="todo"><span>📖</span>To read</button>
+    <button data-s="done"><span>✅</span>Read</button>
+  </div>
+  <input type="search" id="q" placeholder="🔎 Search titles, sites, tags">
+  <div class="chips" id="kinds" style="margin-top:8px"></div>
+  <div class="row"><select id="when"></select><div class="seg" id="by"><button data-b="a" class="on">Saved</button><button data-b="d">Written</button></div></div>
+  <div class="row"><select id="sort">
+    <option value="new">Newest first</option><option value="old">Oldest first</option><option value="title">Title A–Z</option><option value="opened">Last opened</option>
+  </select></div>
+  <div class="chips" id="tags"></div>
+  <div id="list" class="card" style="padding:4px 12px"></div>
+  <button class="btn" id="more" hidden style="width:100%">Show more</button>
+  <p class="hint" style="text-align:center"><button class="mini" id="rescan">↻ Look again on the microSD</button></p>
+</div>
+
+<div id="reader" hidden>
+  <div class="bar">
+    <button class="btn" id="back">← Shelf</button><span class="sp"></span>
+    <button class="mini star" id="rFav" title="Favourite">☆</button>
+    <button class="mini" id="fsM" title="Smaller">A−</button><button class="mini" id="fsP" title="Bigger">A+</button>
+    <button class="mini" id="theme" title="Colours">◐</button>
+    <button class="mini" id="infoB" title="Details">⋯</button>
+  </div>
+  <div id="info" class="card" hidden>
+    <div class="field"><span>Title</span><input id="eTitle"></div>
+    <div class="row"><label class="field"><span>Date</span><input id="eDate" type="date"></label><label class="field"><span>Font</span><select id="eFont"><option value="serif">Serif</option><option value="sans">Sans</option></select></label></div>
+    <div class="field"><span>Tags (with commas)</span><input id="eTags" autocomplete="off"></div>
+    <div class="chips" id="eTagHint"></div>
+    <div class="kv" id="eKv"></div>
+    <div class="btns"><button class="btn pri" id="eSave">Save</button></div>
+    <div class="btns"><button class="btn" id="eDl">⬇ Download</button><button class="btn" id="eDir">📁 In Files</button><button class="btn danger" id="eDel">🗑 Delete</button></div>
+  </div>
+  <div id="link" class="card" hidden></div>
+  <div class="chap" id="chapT" hidden><button class="mini" id="cPrev">‹</button><select id="cSel"></select><button class="mini" id="cNext">›</button></div>
+  <div class="chap" id="zoomT" hidden><button class="mini" id="zM">−</button><span id="zV" class="hint" style="margin:0">100%</span><button class="mini" id="zP">+</button><span class="sp" style="flex:1"></span><span id="pgN" class="hint" style="margin:0"></span></div>
+  <div id="rd" class="dark serif"></div>
+  <div class="chap" id="chapB" hidden><button class="btn" id="bPrev" style="flex:1">‹ Previous</button><button class="btn" id="bNext" style="flex:1">Next ›</button></div>
+  <div class="btns"><button class="btn" id="back2">← Shelf</button><button class="btn pri" id="doneB">✅ Read</button></div>
+</div>
+
+<script src="/app/qa.js"></script>
+<script src="f/Readability.js"></script>
+<script src="f/imp.js"></script>
+<script src="f/lib.js"></script>
+</body></html>

@@ -31,15 +31,15 @@ namespace autom {
 
 // ---------------------------------------------------------------- the kinds
 enum When : uint8_t { W_TIME, W_EVERY, W_BOOT, W_SPACE, W_DEV_STATUS, W_DEV_VALUE, W_DEV_LOG, W_DEV_FILE, W_DEV_SILENT, W_DEV_BACK,
-                      W_DEV_REPLY, W_HOOK_IN, W_N };
+                      W_DEV_REPLY, W_HOOK_IN, W_HOME, W_N };
 enum Do : uint8_t { D_NOTIFY, D_TRASH, D_CLEAN, D_OPEN, D_HOME, D_SCREEN, D_WAKE, D_LOG,
-                    D_DEV_CMD, D_DEV_ASK, D_HOOK_OUT, D_N };
-enum : uint8_t { CX_NONE, CX_DEV, CX_OUT, CX_IN };   // which connection a kind needs
+                    D_DEV_CMD, D_DEV_ASK, D_HOOK_OUT, D_HOME_SET, D_N };
+enum : uint8_t { CX_NONE, CX_DEV, CX_OUT, CX_IN, CX_HOME, CX_N };   // which connection a kind needs
 struct Kind { const char *id; uint8_t cx; };
 static const Kind WHEN[W_N] = {{"time", 0}, {"every", 0}, {"boot", 0}, {"space", 0}, {"dev-status", 0}, {"dev-value", 0}, {"dev-log", 0},
-                               {"dev-file", 0}, {"dev-silent", 0}, {"dev-back", 0}, {"dev-reply", CX_DEV}, {"hook-in", CX_IN}};
+                               {"dev-file", 0}, {"dev-silent", 0}, {"dev-back", 0}, {"dev-reply", CX_DEV}, {"hook-in", CX_IN}, {"home-state", CX_HOME}};
 static const Kind DO[D_N] = {{"notify", 0}, {"trash", 0}, {"clean", 0}, {"open", 0}, {"home", 0}, {"screen", 0}, {"wake", 0}, {"log", 0},
-                             {"dev-cmd", CX_DEV}, {"dev-ask", CX_DEV}, {"hook-out", CX_OUT}};
+                             {"dev-cmd", CX_DEV}, {"dev-ask", CX_DEV}, {"hook-out", CX_OUT}, {"home-set", CX_HOME}};
 static int whenOf(const String &s) { for (int i = 0; i < W_N; i++) if (s == WHEN[i].id) return i; return -1; }
 static int doOf(const String &s) { for (int i = 0; i < D_N; i++) if (s == DO[i].id) return i; return -1; }
 
@@ -58,19 +58,21 @@ struct Rule {
   bool armed = true;         // thresholds: fires once when crossed, again after going back
   uint32_t everyAt = 0;
   String last;               // result of the last run
+  String lastSrc;            // who started it last (a rule for any home device: each one counts)
 };
 static std::vector<Rule> rules;
 static bool loaded = false;
 
-// The connections (all off until the master turns them on): NVS "auto" dev / out / in, and
-// the key of the incoming address.
-static bool cx[4] = {true, false, false, false};
+// The connections (all off until the master turns them on): NVS "auto" dev / out / in / home,
+// and the key of the incoming address.
+static bool cx[CX_N] = {true, false, false, false, false};
 static String hookKey;
 static void cxLoad() {
   prefs.begin("auto", true);
   cx[CX_DEV] = prefs.getBool("dev", false);
   cx[CX_OUT] = prefs.getBool("out", false);
   cx[CX_IN] = prefs.getBool("in", false);
+  cx[CX_HOME] = prefs.getBool("home", false);
   hookKey = prefs.getString("key", "");
   prefs.end();
 }
@@ -289,6 +291,8 @@ static void callTick() {
   }
 }
 
+#include "autom_home.h"   // the connection "Home": Shelly, Tasmota, WLED on the home network
+
 static String runAct(const Rule &r, const Act &a, const String &src, const String &text) {
   if (!usable(DO[a.d].cx)) return "its connection is off (Connections)";
   switch (a.d) {
@@ -318,6 +322,7 @@ static String runAct(const Rule &r, const Act &a, const String &src, const Strin
       return e.length() ? e : String("");
     }
     case D_HOOK_OUT: return callAdd(r, a, src, text);
+    case D_HOME_SET: return home::act(a.a, a.b, a.c, r.name);
     case D_WAKE: {
       uint8_t m[6];
       if (!lan::parseMac(a.a.c_str(), m)) return "bad MAC address";
@@ -399,9 +404,14 @@ static void onEvent(const Ev &e) {
         break;
       }
       case W_HOOK_IN: hit = !r.b.length() || contains(e.text, r.b); break;
+      case W_HOME:                                           // "for at least N minutes": minute() looks at it
+        if (r.c.toInt() > 0) continue;
+        hit = !r.b.length() || e.text == r.b;
+        break;
       default: hit = true;
     }
-    if (hit && (!r.firedAt || millis() - r.firedAt > 5000)) fire(r, e.src, e.text);   // a chatty device: at most once in 5 s
+    // a chatty device: at most once in 5 s (home devices: each one, so "all off" is seen for all of them)
+    if (hit && (!r.firedAt || millis() - r.firedAt > 5000 || (r.w == W_HOME && r.lastSrc != e.src))) { r.lastSrc = e.src; fire(r, e.src, e.text); }
   }
 }
 
@@ -440,16 +450,28 @@ static void tick() {
     if (loaded) { rules.clear(); rules.shrink_to_fit(); queue.clear(); notes.clear(); notes.shrink_to_fit(); lcdNote = ""; loaded = false; }
     if (devs::mailOn) { devs::mailOn = false; devs::mail.clear(); devs::mail.shrink_to_fit(); }
     calls.clear();
+    if (home::loaded) home::clear();
     return;
   }
   if (!loaded) { if (!afs()) return; load(); cxLoad(); for (auto &r : rules) if (r.w == W_DEV_BACK) r.armed = false; }
   devs::mailOn = cx[CX_DEV];
   if (callSt || calls.size()) callTick();
+  if (cx[CX_HOME]) home::tick();
+  else if (home::loaded) home::clear();
   if (!booted) {                                             // "when the board starts": once, at the first look
     booted = true;
     if (millis() < 300000) for (auto &r : rules) if (r.on && r.w == W_BOOT) fire(r);
   }
   while (queue.size()) { Ev e = queue.front(); queue.erase(queue.begin()); onEvent(e); }
+  if (cx[CX_HOME])                                           // a home device on (or off) for at least N minutes
+    for (auto &r : rules) {
+      if (!r.on || r.w != W_HOME || r.c.toInt() <= 0) continue;
+      home::Dev *d = home::byName(r.a);
+      if (!d || d->on < 0) continue;                         // not known: nothing changes
+      bool now = d->on == (r.b == "off" ? 0 : 1) && d->since && millis() - d->since >= (uint32_t)r.c.toInt() * 60000UL;
+      if (now && r.armed) { r.armed = false; fire(r, d->name, String(d->on ? "on" : "off") + " for " + String((millis() - d->since) / 60000) + " min"); }
+      else if (!now) r.armed = true;
+    }
   for (auto &r : rules)
     if (r.on && r.w == W_EVERY) {
       uint32_t ms = constrain(r.a.toInt(), 1L, 10080L) * 60000UL;
@@ -480,11 +502,13 @@ static String stateJson() {
   for (int i = 0; i < W_N; i++) j += String(i ? "," : "") + "{\"id\":\"" + WHEN[i].id + "\",\"cx\":" + WHEN[i].cx + "}";
   j += "],\"do\":[";
   for (int i = 0; i < D_N; i++) j += String(i ? "," : "") + "{\"id\":\"" + DO[i].id + "\",\"cx\":" + DO[i].cx + "}";
-  j += "],\"cx\":[1," + String(cx[1]) + "," + String(cx[2]) + "," + String(cx[3]) + "],\"key\":" + js(cx[CX_IN] ? hookKey : String("")) +
+  j += "],\"cx\":[1," + String(cx[1]) + "," + String(cx[2]) + "," + String(cx[3]) + "," + String(cx[4]) + "],\"key\":" + js(cx[CX_IN] ? hookKey : String("")) +
        ",\"ip\":" + js((netState == NET_STA ? WiFi.localIP() : WiFi.softAPIP()).toString()) + ",\"esp\":" + (devs::on ? "1" : "0") + ",\"cmdDevs\":[";
   { bool f = true; for (auto &d : devs::list) if (d.perm & devs::PERM_CMD) { j += String(f ? "" : ",") + js(d.name); f = false; } }
   j += "],\"devices\":[";
   for (size_t i = 0; i < devs::list.size(); i++) j += String(i ? "," : "") + js(devs::list[i].name);
+  j += "],\"home\":[";
+  if (cx[CX_HOME]) { if (!home::loaded) home::load(); for (size_t i = 0; i < home::list.size(); i++) j += String(i ? "," : "") + "{\"n\":" + js(home::list[i].name) + ",\"t\":\"" + home::TYPE[home::list[i].type] + "\"}"; }
   return j + "]}";
 }
 static bool okTime(const String &s) { return s.length() == 5 && s[2] == ':' && s.substring(0, 2).toInt() < 24 && s.substring(3).toInt() < 60 && isdigit(s[0]) && isdigit(s[4]); }
@@ -499,12 +523,24 @@ static String check(const Rule &r) {   // "" = fine, else what's wrong
   if ((r.w == W_DEV_SILENT || r.w == W_DEV_BACK) && r.b.toInt() < 1) return "How many minutes of silence";
   if (r.w == W_DEV_LOG && !r.b.length()) return "Which words to look for in the log";
   if (r.w == W_DEV_VALUE && (!r.b.length() || r.c.length() < 2 || !strchr("<>=", r.c[0]))) return "The value is a name (temp) and a condition (>30, <5, =1)";
+  if (r.w == W_HOME) {
+    if (r.a.length() && !home::byName(r.a)) return "No home device with that name";
+    if (r.b.length() && r.b != "on" && r.b != "off") return "The state is on or off";
+    if (r.c.length() && (r.c.toInt() < 1 || r.c.toInt() > 10080)) return "For 1 to 10080 minutes (or empty: at once)";
+    if (r.c.toInt() > 0 && (!r.a.length() || !r.b.length())) return "For a time: choose the device, and on or off";
+  }
   if (!r.nact) return "Add at least one action";
   for (int i = 0; i < r.nact; i++) {
     const Act &a = r.act[i];
     if (!usable(DO[a.d].cx)) return "Turn its connection on first (Connections, below)";
     if ((a.d == D_DEV_CMD || a.d == D_DEV_ASK) && (!a.a.length() || !devs::mailNameOk(a.b))) return "Choose the device, and the name of the command or question (a-z 0-9 - _)";
     if (a.d == D_HOOK_OUT && !okUrl(a.a)) return "The address starts with http:// or https:// (max 200 characters, no spaces)";
+    if (a.d == D_HOME_SET) {
+      if (a.a != "*" && !home::byName(a.a)) return "Choose the home device (or all of them)";
+      if (home::opOf(a.b) == 255) return "Choose what to do: on, off, toggle, brightness, preset";
+      if (a.b == "bri" && (a.c.toInt() < 1 || a.c.toInt() > 100)) return "The brightness is 1 to 100 (%)";
+      if (a.b == "preset" && (a.c.toInt() < 1 || a.c.toInt() > 250)) return "The WLED preset is a number, 1 to 250";
+    }
     if ((a.d == D_NOTIFY || a.d == D_LOG) && !a.a.length()) return "Write the message";
     if (a.d == D_CLEAN && (!a.a.startsWith("/") || a.a.startsWith("/.") || a.b.toInt() < 1)) return "The folder (like /Downloads) and the days";
     if (a.d == D_OPEN && !a.a.length()) return "Choose the app";
@@ -515,6 +551,146 @@ static String check(const Rule &r) {   // "" = fine, else what's wrong
 }
 
 #include "autom_html.h"
+
+// ---------------------------------------------------------------- the page: the home devices
+static String homeJson() {
+  String j = "{\"devs\":[";
+  for (size_t i = 0; i < home::list.size(); i++) {
+    const home::Dev &d = home::list[i];
+    j += String(i ? "," : "") + "{\"n\":" + js(d.name) + ",\"t\":\"" + home::TYPE[d.type] + "\",\"ip\":\"" + home::ipStr(d.ip, d.port) + "\",\"ch\":" + d.ch +
+         ",\"light\":" + (d.light ? 1 : 0) + ",\"on\":" + d.on + ",\"bri\":" + d.bri + ",\"err\":" + js(home::ERR[d.err]) +
+         ",\"since\":" + String(d.since && d.on >= 0 ? (millis() - d.since) / 1000 : 0) + "}";
+  }
+  j += "],\"found\":[";
+  for (size_t i = 0; i < home::found.size(); i++)
+    j += String(i ? "," : "") + "{\"n\":" + js(home::found[i].name) + ",\"t\":\"" + home::TYPE[home::found[i].type] + "\",\"ip\":\"" + home::ipStr(home::found[i].ip, home::found[i].port) + "\"}";
+  return j + "],\"finding\":" + (home::finding ? "1" : "0") + ",\"ident\":" + js(home::identMsg) + ",\"max\":" + home::MAXDEV + "}";
+}
+static bool homeReady() {
+  if (!need(P_ADMIN)) return false;
+  if (!loaded) { load(); cxLoad(); }
+  if (!feat::on(feat::AUTO) || !cx[CX_HOME]) { server.send(403, "text/plain", "Turn on the connection Home first (Q Automate > Connections)"); return false; }
+  home::tick();
+  return true;
+}
+#ifdef HOME_SELFTEST
+// A test build only: the board pretends to be a Shelly Gen2 (2 switches), a Shelly Gen1 dimmer,
+// a Tasmota and a WLED, on its own web server: home devices at its own address call it.
+static bool ftS2[2] = {false, true}, ftS1 = false, ftTa = false, ftWl = true;
+static int ftS1b = 40, ftWlb = 128;
+static void fakeRoutes() {
+  auto J = [](const String &j) { server.send(200, "application/json", j); };
+  auto B = [](bool b) { return b ? "true" : "false"; };
+  server.on("/shelly", [=] { J("{\"name\":\"Fake\",\"gen\":2,\"app\":\"Plus2PM\"}"); });
+  server.on("/rpc/Shelly.GetStatus", [=] { J("{\"switch:0\":{},\"switch:1\":{}}"); });
+  server.on("/rpc/Switch.Set", [=] { int i = server.arg("id").toInt() & 1; ftS2[i] = server.arg("on") == "true"; J("{\"was_on\":false}"); });
+  server.on("/rpc/Switch.Toggle", [=] { int i = server.arg("id").toInt() & 1; ftS2[i] = !ftS2[i]; J("{\"was_on\":false}"); });
+  server.on("/rpc/Switch.GetStatus", [=] { int i = server.arg("id").toInt() & 1; J(String("{\"id\":") + i + ",\"output\":" + B(ftS2[i]) + ",\"apower\":0}"); });
+  server.on("/light/0", [=] {
+    String t = server.arg("turn");
+    if (t == "on") ftS1 = true; else if (t == "off") ftS1 = false; else if (t == "toggle") ftS1 = !ftS1;
+    if (server.hasArg("brightness")) ftS1b = server.arg("brightness").toInt();
+    J(String("{\"ison\":") + B(ftS1) + ",\"brightness\":" + ftS1b + "}");
+  });
+  server.on("/cm", [=] {
+    String c = server.arg("cmnd"); c.toLowerCase();
+    if (c == "power1 on") ftTa = true; else if (c == "power1 off") ftTa = false; else if (c == "power1 toggle") ftTa = !ftTa;
+    J(String("{\"POWER\":\"") + (ftTa ? "ON" : "OFF") + "\"}");
+  });
+  server.on("/json/state", [=] {
+    String b = server.arg("plain");
+    if (b.indexOf("\"on\":true") >= 0) ftWl = true; else if (b.indexOf("\"on\":false") >= 0) ftWl = false; else if (b.indexOf("\"on\":\"t\"") >= 0) ftWl = !ftWl;
+    int k = b.indexOf("\"bri\":"); if (k >= 0) ftWlb = b.substring(k + 6).toInt();
+    J(String("{\"on\":") + B(ftWl) + ",\"bri\":" + ftWlb + ",\"ps\":-1}");
+  });
+}
+#endif
+static void homeRoutes() {
+#ifdef HOME_SELFTEST
+  fakeRoutes();
+#endif
+  server.on("/api/auto/home", HTTP_GET, [] {
+    if (!homeReady()) return;
+    home::pageAt = millis() | 1;
+    server.sendHeader("Cache-Control", "no-store");
+    server.send(200, "application/json", homeJson());
+  });
+  server.on("/api/auto/home/do", HTTP_POST, [] {   // i, op = on | off | toggle | bri | preset, v
+    if (!homeReady()) return;
+    int i = server.arg("i").toInt();
+    if (i < 0 || i >= (int)home::list.size()) { server.send(404, "text/plain", "No such device"); return; }
+    String e = home::act(home::list[i].name, server.arg("op"), server.arg("v"), "");
+    if (e.length()) { server.send(400, "text/plain", e); return; }
+    home::pageAt = millis() | 1;
+    home::pollAt = millis();                        // its answer says the new state: no need to ask at once
+    server.send(200, "application/json", homeJson());
+  });
+  server.on("/api/auto/home/add", HTTP_POST, [] {  // a new device (i = -1) or a change: name, type, ip, ch
+    if (!homeReady()) return;
+    int i = server.hasArg("i") ? server.arg("i").toInt() : -1;
+    bool has = i >= 0 && i < (int)home::list.size();
+    home::Dev d = has ? home::list[i] : home::Dev();
+    String name = clean(server.arg("name"), 24);
+    int t = home::typeOf(server.arg("type"));
+    uint32_t ip;
+    uint16_t port;
+    if (!home::nameOk(name)) { server.send(400, "text/plain", "Give it a name (up to 24 characters)"); return; }
+    home::Dev *other = home::byName(name);
+    if (other && (!has || other != &home::list[i])) { server.send(409, "text/plain", "Another device has this name"); return; }
+    if (t < 0) { server.send(400, "text/plain", "Choose the kind: Shelly, Tasmota or WLED"); return; }
+    if (!home::parseIp(server.arg("ip"), ip, port)) { server.send(400, "text/plain", "The address is one of the home network, like 192.168.1.50"); return; }
+    if (!has && (int)home::list.size() >= home::MAXDEV) { server.send(409, "text/plain", "At most 16 home devices"); return; }
+    String old = d.name;
+    uint8_t ch = constrain(server.arg("ch").toInt(), 0L, 7L);
+    if (!has || d.ip != ip || d.port != port || d.type != t || d.ch != ch) { d.on = -1; d.bri = -1; d.err = 0; d.fails = 0; d.since = 0; d.light = server.arg("light") == "1"; }
+    d.name = name; d.type = t; d.ip = ip; d.port = port; d.ch = ch;
+    if (has) home::list[i] = d; else home::list.push_back(d);
+    for (size_t k = 0; k < home::found.size(); k++) if (home::found[k].ip == ip && home::found[k].port == port) { home::found.erase(home::found.begin() + k); break; }
+    home::gen++;
+    if (!home::save()) { server.send(507, "text/plain", "Can't save the devices"); return; }
+    if (has && old != name) {                       // the rules follow the new name
+      bool ch2 = false;
+      for (auto &r : rules) {
+        if (r.w == W_HOME && r.a == old) { r.a = name; ch2 = true; }
+        for (int k = 0; k < r.nact; k++) if (r.act[k].d == D_HOME_SET && r.act[k].a == old) { r.act[k].a = name; ch2 = true; }
+      }
+      if (ch2) save();
+    }
+    server.send(200, "application/json", homeJson());
+  });
+  server.on("/api/auto/home/del", HTTP_POST, [] {
+    if (!homeReady()) return;
+    int i = server.arg("i").toInt();
+    if (i < 0 || i >= (int)home::list.size()) { server.send(404, "text/plain", "No such device"); return; }
+    for (auto &r : rules) {
+      bool used = r.w == W_HOME && r.a == home::list[i].name;
+      for (int k = 0; k < r.nact; k++) used |= r.act[k].d == D_HOME_SET && r.act[k].a == home::list[i].name;
+      if (used) { server.send(409, "text/plain", "The rule \"" + r.name + "\" uses it: change or remove the rule first"); return; }
+    }
+    home::list.erase(home::list.begin() + i);
+    home::gen++;
+    home::save();
+    server.send(200, "application/json", homeJson());
+  });
+  server.on("/api/auto/home/find", HTTP_POST, [] { // the devices that announce themselves on the network
+    if (!homeReady()) return;
+    if (!home::finding) {
+      home::found.clear();
+      home::finding = home::push(home::OP_FIND, -1);
+      if (!home::finding) { server.send(503, "text/plain", "Busy: try again in a moment"); return; }
+    }
+    server.send(200, "application/json", homeJson());
+  });
+  server.on("/api/auto/home/ident", HTTP_POST, [] { // what answers at this address
+    if (!homeReady()) return;
+    uint32_t ip;
+    uint16_t port;
+    if (!home::parseIp(server.arg("ip"), ip, port)) { server.send(400, "text/plain", "The address is one of the home network, like 192.168.1.50"); return; }
+    if (!home::push(home::OP_IDENT, -1, 0, "", ip, port)) { server.send(503, "text/plain", "Busy: try again in a moment"); return; }
+    home::identMsg = "checking " + home::ipStr(ip, port) + "...";
+    server.send(200, "application/json", homeJson());
+  });
+}
 
 static void routes() {
   server.on("/auto", [] { trackClient(); sendGz("text/html", AUTO_PAGE_GZ, AUTO_PAGE_GZ_LEN); });
@@ -567,10 +743,10 @@ static void routes() {
     if (!loaded) { load(); cxLoad(); }
     String k = server.arg("k");
     prefs.begin("auto", false);
-    if (k == "dev" || k == "out" || k == "in") {
+    if (k == "dev" || k == "out" || k == "in" || k == "home") {
       bool v = server.arg("v") == "1";
       prefs.putBool(k.c_str(), v);
-      cx[k == "dev" ? CX_DEV : k == "out" ? CX_OUT : CX_IN] = v;
+      cx[k == "dev" ? CX_DEV : k == "out" ? CX_OUT : k == "in" ? CX_IN : CX_HOME] = v;
     }
     if (server.arg("newkey") == "1" || (k == "in" && cx[CX_IN] && !hookKey.length())) {
       char b[25];
@@ -583,8 +759,10 @@ static void routes() {
     devs::mailOn = cx[CX_DEV];
     if (!cx[CX_DEV]) { devs::mail.clear(); devs::mail.shrink_to_fit(); }
     if (!cx[CX_OUT]) { calls.clear(); calls.shrink_to_fit(); }
+    if (!cx[CX_HOME] && home::loaded) home::clear();
     server.send(200, "application/json", stateJson());
   });
+  homeRoutes();
   server.on("/api/auto/run", HTTP_POST, [] {       // try a rule now
     if (!need(P_ADMIN)) return;
     int i = server.arg("i").toInt();
