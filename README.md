@@ -14,8 +14,8 @@ on its little screen, price alerts on Telegram (see [BTC etc.](#-btc-etc-bitcoin
 **[Install or update over USB, from the browser → zapirio.github.io/QuasiOS](https://zapirio.github.io/QuasiOS/)**
 · [Installation guide](docs/INSTALL.md) · [Latest release](../../releases/latest)
 
-🛒 **What you need** (the boards, the parts, the 3D-printed case): [the shop](https://www.zapirio.com/esp32-shop/)
-· ❤️ [Support the project](https://brev.link/donation)
+👉 **[Get what you need](https://www.zapirio.com/esp32-shop/)**: the tested boards, the parts, the 3D-printed case
+· ❤️ **[Support the project](https://brev.link/donation)**
 
 ---
 
@@ -190,7 +190,7 @@ See [docs/INSTALL.md](docs/INSTALL.md#6-updating).
 | USB | USB-C, the chip's own USB serial |
 
 Other boards: pins and features live in one profile, [`src/board.h`](src/board.h).
-QuasiPC boards, the parts and the 3D-printed case are at the [shop](https://www.zapirio.com/esp32-shop/).
+👉 **[Get what you need](https://www.zapirio.com/esp32-shop/)**: the boards QuasiOS is tested on, the parts and the 3D-printed case.
 
 ---
 
@@ -274,13 +274,16 @@ shared link protocol
 (`src/nas_link_proto.h`, also usable by any board through
 [`extras/QuasiLink`](extras/QuasiLink)).
 
-## Support the project
+## Tested hardware and support
 
-QuasiOS is free and open source. If you like it:
-- 🛒 get the boards, the parts and the 3D-printed case from [the shop](https://www.zapirio.com/esp32-shop/):
-  buying from its links helps the project at no extra cost to you;
-- ❤️ [make a donation](https://brev.link/donation);
-- ⭐ star the repository and tell a friend.
+QuasiOS is free and open source.
+
+👉 **[Get what you need](https://www.zapirio.com/esp32-shop/)**: the boards QuasiOS is tested on,
+the parts and the 3D-printed case. Buying from its links helps the project at no extra cost to you.
+
+❤️ **[Support the project](https://brev.link/donation)**: a donation keeps it going.
+
+A star on the repository helps others find it too.
 
 ## License
 
