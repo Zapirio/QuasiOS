@@ -1,3 +1,3 @@
-# The "Sponsor" button on GitHub. The link is the maintainer's own short link:
-# where it leads is changed there, not here.
-custom: ["https://brev.link/donation"]
+# The "Sponsor" button on GitHub. The links are the maintainer's own: where they lead
+# is changed there, not here.
+custom: ["https://brev.link/donation", "https://www.zapirio.com/esp32-shop/"]

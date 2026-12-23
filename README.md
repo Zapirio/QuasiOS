@@ -6,7 +6,7 @@ QuasiOS runs on **QuasiPC**: an ESP32-C6 board with a 0.96" screen and a
 microSD slot. Connect your phone to it and open a web page: the board is a
 network drive (NAS) for your files, with a dozen built-in apps, apps written
 by others in Lua and installed from the microSD, games, a home for other ESP32
-boards, and a Bluetooth and Wi-Fi scanner. Nothing to install on the phone.
+boards, and a Bluetooth, Wi-Fi and home-network scanner. Nothing to install on the phone.
 
 It is also a **Bitcoin, crypto and stock price ticker**: live prices and candles
 on its little screen, price alerts on Telegram (see [BTC etc.](#-btc-etc-bitcoin-crypto-and-stock-prices)).
@@ -36,12 +36,13 @@ A desk ticker for the markets you follow, on the board's screen and on your phon
 
 ### ⛅ Weather
 The weather of your town on the board's screen, among the other pages or always:
-the temperature, an icon, what the sky does, today's highest and lowest, the
-next 3 days. From [Open-Meteo](https://open-meteo.com/), free, no account or
-key. On your home Wi-Fi the board asks by itself; on its own hotspot, a phone
-with the NAS open and mobile data gives it the weather. Its calls to the
-internet take turns with BTC etc. and the others, one at a time, and only when
-the board has memory to spare.
+the temperature, an icon, what the sky does, today's highest and lowest, and the
+next 3 days on the page (on the screen today, tomorrow and the day after, one
+at a time). From [Open-Meteo](https://open-meteo.com/), free, no account or key.
+On your home Wi-Fi the board asks by itself; on its own hotspot, a phone with
+the NAS open and mobile data gives it the weather. Its calls to the internet
+take turns with BTC etc. and the others, one at a time, and only when the board
+has memory to spare.
 
 ### 🚦 Traffic
 How long your trip takes now, with the traffic: up to 2 routes (e.g. Home >
@@ -64,7 +65,9 @@ the internet; kept in RAM only.
 ### The NAS (the home screen)
 - **Your files on the network**: browse, upload, download, rename, move from
   the phone's browser; whole folders as ZIP; a trash that keeps deleted files
-  30 days; Shred, for the files nobody must recover.
+  30 days; Shred, for the files nobody must recover. A viewer for photos and
+  videos with a slideshow (3 to 20 seconds a picture), also on the board's
+  screen; any picture can be shown there.
 - **Network drive** (WebDAV): open the board as a drive from Windows, macOS,
   Linux, Android, iOS.
 - **Accounts**: one master, users and guests, with per-folder rules and per-app
@@ -96,7 +99,7 @@ the internet; kept in RAM only.
 | ✅ To Do | Things to do and lists to tick off; optional due dates, reminded on the home and on the screen until done |
 | 📝 Noticine | Little notes with bold, italic, underline, strikethrough |
 | 🧮 Numerini | Simple sums with a tag on every number: money, percentages, dates and times; saved as CSV |
-| 📡 Blue Radar | Bluetooth and Wi-Fi scanner (QuasiOS-BT, loaded from the microSD) |
+| 📡 Blue Radar | Bluetooth LE devices (with an estimated distance) and Wi-Fi networks nearby, and a map of the devices on your home network; logs as CSV (QuasiOS-BT, loaded from the microSD) |
 | 🌉 Wi-Fi Extender | Repeats your home Wi-Fi with the board's hotspot |
 | 📲 Phone to SD | Copies photos, videos and any files from the phone to the microSD, checked one by one |
 | 📦 Backup | The whole microSD in one ZIP, saved on your phone or computer: everything (notes, To Do, Vault and apps included) or only what is new; a download that breaks goes on from where it was; a reminder when the last backup gets old |
@@ -257,6 +260,12 @@ repository named in [`src/release.h`](src/release.h). See
 
 ## Related projects
 
+**[Doom for QuasiOS](https://github.com/Zapirio/QuasiOS-Doom)**, for the **ESP32-S3**
+boards only (tested on the Waveshare ESP32-S3-LCD-1.47): Doom on the phone, held sideways
+between two sticks, and on the board's screen at the same time. It is a script app
+(`doom.zip`, installed with the App Installer; the firmware is not changed). The game's
+data (a `.wad` file, e.g. the free shareware `doom1.wad` or Freedoom) is not included.
+
 **[DogC](https://github.com/Zapirio/DogC)**, a little home-network guard device
 that pairs with QuasiPC over ESP-NOW (NAS Backup) and shows up in QuasiPets, is a
 separate open-source project: install it from the browser at
@@ -264,6 +273,14 @@ separate open-source project: install it from the browser at
 shared link protocol
 (`src/nas_link_proto.h`, also usable by any board through
 [`extras/QuasiLink`](extras/QuasiLink)).
+
+## Support the project
+
+QuasiOS is free and open source. If you like it:
+- 🛒 get the boards, the parts and the 3D-printed case from [the shop](https://www.zapirio.com/esp32-shop/):
+  buying from its links helps the project at no extra cost to you;
+- ❤️ [make a donation](https://brev.link/donation);
+- ⭐ star the repository and tell a friend.
 
 ## License
 
