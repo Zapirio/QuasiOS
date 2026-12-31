@@ -309,7 +309,7 @@ static void pumpLoop(void *) {
   }
 }
 static void tick() {
-  if (!pumpTask) xTaskCreatePinnedToCore(pumpLoop, "audpump", 3072, nullptr, 4, &pumpTask, 1);
+  if (!pumpTask) xTaskCreatePinnedToCore(pumpLoop, "audpump", 3072, nullptr, 4, &pumpTask, portNUM_PROCESSORS - 1);   // the second core where there is one (not on the C6)
   if (!cur) return;
   RingLock l;
   if (cur && millis() - fedAt > 30000) stop();   // the phone (or the radio) went away: free the memory

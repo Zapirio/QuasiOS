@@ -16,60 +16,81 @@ static const char UPDATE_PAGE[] PROGMEM = R"HTML(<!doctype html><html lang="en">
 <div class="top"><a class="home" href="/"><b>&#8592;</b> Home</a></div>
 <div id="m"></div>
 <div class="card"><div class="big">This board</div><div id="cur"></div></div>
-<div class="card hide" id="gh"></div>
-<div class="card" id="pick"><div class="big">Install from a file</div>
- <p class="mut">Choose the update's <b>.zip</b> (quasios-update-&lt;board&gt;.zip: on the release page, or in the project's <code>release</code> folder), or the two files
- quasios.bin and quasios-bt.bin. The board checks them before anything changes: made for this board, whole.</p>
- <input type="file" id="f" accept=".zip,.bin,application/zip,application/octet-stream" multiple>
- <div id="prog" class="hide"><div class="bar"><i id="bi"></i></div><div class="mut" id="pt"></div></div>
-</div>
-<div class="card hide" id="ready"></div>
-<div class="card hide" id="backc"></div>
-<p class="mut" style="font-size:.85em">How it works: the update goes to the microSD, then the board restarts into its loader, which copies it
- (about a minute: don't unplug it). The version you have now stays on the card: you can go back to it here, and the board goes back by
- itself if the new one can't start 3 times in a row. Settings, accounts and files are not touched.</p>
+<div class="card" id="main"><p class="mut">Looking for updates...</p></div>
+<div class="card"><div class="big">&#10084;&#65039; Support QuasiOS</div>
+ <p class="mut">QuasiOS is free and made in spare time. A donation, even a small one, keeps the updates coming.</p>
+ <div class="btns"><a class="btn" href="https://brev.link/donation" target="_blank" rel="noopener">&#9749; Donate</a></div></div>
+<details class="card" id="more"><summary class="mut">Other options</summary>
+ <div id="gh"></div>
+ <div id="pick" style="margin-top:12px"><div class="big">Install from a file</div>
+  <p class="mut">Without internet: choose the update's <b>.zip</b> (quasios-update-&lt;board&gt;.zip, on the release page), or the two files
+  quasios.bin and quasios-bt.bin. The board checks them before anything changes: made for this board, whole.</p>
+  <input type="file" id="f" accept=".zip,.bin,application/zip,application/octet-stream" multiple>
+  <div id="prog" class="hide"><div class="bar"><i id="bi"></i></div><div class="mut" id="pt"></div></div></div>
+ <div id="ready" class="hide" style="margin-top:12px"></div>
+ <div id="backc" class="hide" style="margin-top:12px"></div>
+ <p class="mut" style="font-size:.85em;margin-top:12px">How it works: the update goes to the microSD, then the board restarts into its loader, which copies it
+  (about a minute: don't unplug it). The version you have now stays on the card: you can go back to it here, and the board goes back by
+  itself if the new one can't start 3 times in a row. Settings, accounts and files are not touched.</p>
+</details>
 </div>
 <script src="/os/app.js?1"></script><script>
-let ST={},BUSY=false;
+let ST={},BUSY=false,INST=false,WAIT=false,CHK=false;
 const MON=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 function bld(s){const m=String(s||'').match(/(\w{3})\s+(\d+)\s+(\d{4})\s+(\d+):(\d+)/);if(!m)return s||'?';return `${+m[2]} ${m[1]} ${m[3]}, ${m[4]}:${m[5]}`}
 const bkey=s=>{const m=String(s||'').match(/(\w{3})\s+(\d+)\s+(\d{4})\s+(\d+):(\d+):(\d+)/);return m?Date.UTC(+m[3],MON.indexOf(m[1]),+m[2],+m[4],+m[5],+m[6]):0};
 const MB=n=>(n/1048576).toFixed(2)+' MB';
 const tagTxt=t=>{const m=String(t||'').match(/^b(\d{4})(\d\d)(\d\d)-(\d\d)(\d\d)/);return m?`${+m[3]} ${MON[m[2]-1]} ${m[1]}, ${m[4]}:${m[5]}`:(t||'?')};
+const BIG='<div class="btns"><button class="btn pri" style="flex:1;font-size:1.1em;padding:14px" onclick="%s">&#11014;&#65039; Update and restart</button></div>';
 let POLL=0;
-function drawGh(){const s=ST,g=$('gh');if(!s.repo){g.classList.add('hide');return}g.classList.remove('hide');
- const r=s.rel||{},d=s.dl||{},rp=esc(s.repo),page=r.page||`https://github.com/${s.repo}/releases/latest`;let h='<div class="big">Updates from GitHub</div>';
- if(d.st==1||d.st==2){const p=d.tot?d.got/d.tot:0;h+=`<p>Downloading ${d.st==1?'QuasiOS':'its Bluetooth part'}: ${MB(d.got)} of ${MB(d.tot)}</p><div class="bar"><i style="width:${100*p}%"></i></div><p class="mut">The board downloads it by itself: you can close this page.</p>`;
+// the one button: what it does depends on where the board is
+function drawMain(){const s=ST,r=s.rel||{},d=s.dl||{},g=$('main'),page=r.page||(s.repo?`https://github.com/${s.repo}/releases/latest`:'');let h='';
+ const upNew=s.up&&bkey(s.up.build)>bkey(s.build);
+ if(d.st==1||d.st==2){const p=d.tot?d.got/d.tot:0;
+  h=`<div class="big">${INST?'Updating':'Downloading'}</div><p>${d.st==1?'QuasiOS':'Its Bluetooth part'}: ${MB(d.got)} of ${MB(d.tot)}</p><div class="bar"><i style="width:${100*p}%"></i></div>`+
+   `<p class="mut">${INST?'Then the board restarts with the new version by itself (about a minute). Don\'t unplug it.':'The board downloads it by itself: you can close this page.'}</p>`;
   clearTimeout(POLL);POLL=setTimeout(load,1000)}
- else{if(d.st==-1&&d.err)h+=`<div class="msg bad">${esc(d.err)}</div>`;
-  if(!s.online)h+=`<p>The board is on its own hotspot, without internet: connect it to your home Wi-Fi (Settings &gt; Wi-Fi) to look for updates. Or open <a href="${esc(page)}" target="_blank" rel="noopener">the release page</a> on a phone with internet, download the zip for <b>${esc(s.board)}</b>, and choose it below.</p>`;
-  else if(r.err)h+=`<p class="mut">${esc(r.err)}</p>`;
-  else if(r.done&&r.newer)h+=`<p>&#127881; <b>A new version is out</b>: built ${esc(tagTxt(r.tag))}.</p><div class="btns"><button class="btn pri" onclick="fetchUp()">&#11015;&#65039; Download it</button><a class="btn" href="${esc(page)}" target="_blank" rel="noopener">What's new</a></div>`;
-  else if(r.done)h+=`<p>&#9989; This is the latest version.</p>`;
-  if(s.online)h+=`<div class="btns"><button class="btn" onclick="checkUp()">&#128260; Check now</button></div>`}
- h+=`<div class="field" style="margin-top:10px">Look for new versions by itself<select id="am" onchange="setAuto(this.value)"><option value="0">No</option><option value="1">Once a day, and tell me here</option><option value="2">Once a day, and install them at night (3-5)</option></select></div>
-  <p class="mut" style="font-size:.85em">From <a href="https://github.com/${rp}/releases" target="_blank" rel="noopener">github.com/${rp}</a>, only when the board is on a Wi-Fi with internet. A version that couldn't start is not installed again by itself.</p>`;
- g.innerHTML=h;$('am').value=s.auto}
-async function checkUp(){const r=await fetch('/api/fw/check',{method:'POST'}).catch(()=>null);if(r&&r.ok){ST=await r.json();draw()}else toast('The board is not reachable',1)}
-async function fetchUp(){const r=await fetch('/api/fw/fetch',{method:'POST'}).catch(()=>null);const t=r?await r.text():'The board is not reachable';if(!r||!r.ok)return toast(t,1);load()}
+ else if(upNew)h=`<div class="big">&#127881; A new version is ready</div><p>Built ${esc(bld(s.up.build))}, already on the board.</p>`+BIG.replace('%s','install(0)');
+ else if(s.repo&&s.online&&r.done&&r.newer)h=`<div class="big">&#127881; A new version is out</div><p>Built ${esc(tagTxt(r.tag))}.${page?` <a href="${esc(page)}" target="_blank" rel="noopener">What's new</a>`:''}</p>`+BIG.replace('%s','fetchUp()');
+ else if(s.repo&&s.online&&!r.done)h='<p class="mut">Looking for updates...</p>';
+ else if(s.repo&&s.online&&!r.err)h='<div class="big">&#9989; Up to date</div><p class="mut">This is the latest version of QuasiOS.</p>';
+ else if(s.repo&&!s.online)h=`<div class="big">No internet</div><p class="mut">Connect the board to your home Wi-Fi (Settings &gt; Wi-Fi) to update it from here. Without internet: Other options &gt; Install from a file.</p>`;
+ else h=`<p class="mut">${esc(r.err||'This QuasiOS has no address for updates: install from a file (Other options).')}</p>`;
+ if(d.st==-1&&d.err)h=`<div class="msg bad">${esc(d.err)}</div>`+h;
+ g.innerHTML=h}
+function drawGh(){const s=ST,g=$('gh');if(!s.repo){g.innerHTML='';return}const rp=esc(s.repo);
+ g.innerHTML=`<div class="field" style="margin-top:10px">Look for new versions by itself<select id="am" onchange="setAuto(this.value)"><option value="0">No</option><option value="1">Once a day, and tell me here</option><option value="2">Once a day, and install them at night (3-5)</option></select></div>
+  <p class="mut" style="font-size:.85em">From <a href="https://github.com/${rp}/releases" target="_blank" rel="noopener">github.com/${rp}</a>, only when the board is on a Wi-Fi with internet. A version that couldn't start is not installed again by itself.</p>`+
+  (s.online?`<div class="btns"><button class="btn" onclick="checkUp()">&#128260; Check again</button></div>`:'');
+ $('am').value=s.auto}
+async function checkUp(){$('main').innerHTML='<p class="mut">Looking for updates...</p>';const r=await fetch('/api/fw/check',{method:'POST'}).catch(()=>null);if(r&&r.ok){ST=await r.json();draw()}else toast('The board is not reachable',1)}
+async function fetchUp(){const r0=ST.rel||{};
+ if(!await dlg('Update QuasiOS',`<p>Download and install the version built ${esc(tagTxt(r0.tag))}?</p><p class="mut">The board downloads it (a few minutes), then restarts and copies it: about a minute. Don't unplug it. Settings, accounts and files are not touched.</p>`,'Update'))return;
+ const r=await fetch('/api/fw/fetch?install=1',{method:'POST'}).catch(()=>null);const t=r?await r.text():'The board is not reachable';if(!r||!r.ok)return toast(t,1);
+ INST=ST.build;load()}
 async function setAuto(m){await post('/api/fw/auto?m='+m)}
-async function load(){try{ST=await getj('/api/fw/state')}catch(e){$('cur').innerHTML='<p class="mut">Only the master can update the board: log in (top right).</p>';$('pick').classList.add('hide');return}draw()}
-function draw(){const s=ST;drawGh();
- $('cur').innerHTML=`<div class="kv"><span>Board</span><b>${esc(s.board)}</b></div><div class="kv"><span>Version</span><b>${esc(s.os)}</b></div><div class="kv"><span>Built</span><b>${esc(bld(s.build))}</b></div>`+
-  (s.prev?`<div class="kv"><span>Previous version kept</span><b>${esc(bld(s.prev))}</b></div>`:'');
+async function load(){if(WAIT)return;let n;try{n=await getj('/api/fw/state')}catch(e){
+  if(INST)return waitBack(INST);   // the board went away: it is restarting with the update
+  $('cur').innerHTML='<p class="mut">Only the master can update the board: log in (top right).</p>';$('main').classList.add('hide');$('more').classList.add('hide');return}
+ ST=n;$('main').classList.remove('hide');$('more').classList.remove('hide');
+ if(INST&&(ST.dl||{}).st==-1)INST=false;
+ if(INST&&(ST.dl||{}).st==3)return waitBack(INST);
+ draw();
+ if(!CHK&&ST.repo&&ST.online&&!(ST.rel||{}).done&&!(ST.dl||{}).st){CHK=true;checkUp()}}
+function draw(){const s=ST;drawMain();drawGh();
+ $('cur').innerHTML=`<div class="kv"><span>Board</span><b>${esc(s.board)}</b></div><div class="kv"><span>Version</span><b>${esc(s.os)}</b></div><div class="kv"><span>Built</span><b>${esc(bld(s.build))}</b></div>`;
  const [k,v]=String(s.msg||'').split(/:(.*)/);
  $('m').innerHTML=k=='ok'&&v==s.build?`<div class="msg ok">&#9989; Updated: the board runs the new version (built ${esc(bld(v))}).</div>`:
   k=='rolled'?`<div class="msg bad">&#9888;&#65039; The update couldn't start: the board went back to this version by itself. The other one was removed.</div>`:
   k=='back'?`<div class="msg inf">&#8617;&#65039; Back to the previous version.</div>`:s.pending?`<div class="msg inf">Just updated: checking that it works (a few seconds)...</div>`:'';
  if(k&&!s.pending)$('m').insertAdjacentHTML('beforeend','<div style="text-align:right"><a href="#" class="mut" style="font-size:.85em" onclick="okMsg();return false">OK, hide this</a></div>');
- if(!s.loader){$('pick').innerHTML='<div class="big">Install an update</div><p>This board was set up before updates from the browser: it needs its <b>loader</b>, flashed once from a PC over USB (see the docs, "Updating QuasiOS"). After that, every update goes from here.</p>';return}
- if(!s.sd){$('pick').innerHTML='<div class="big">Install an update</div><p>Put a microSD in the board: the update goes through it.</p>';return}
+ if(!s.loader){$('main').innerHTML='<div class="big">Install an update</div><p>This board was set up before updates from the browser: it needs its <b>loader</b>, flashed once from a PC over USB (see the docs, "Updating QuasiOS"). After that, every update goes from here.</p>';$('more').classList.add('hide');return}
+ if(!s.sd){$('main').innerHTML='<div class="big">Install an update</div><p>Put a microSD in the board: the update goes through it.</p>';$('more').classList.add('hide');return}
  const r=$('ready');if(s.up){r.classList.remove('hide');const newer=bkey(s.up.build)>bkey(s.build),same=s.up.build==s.build;
-  r.innerHTML=`<div class="big">Ready to install</div><div class="kv"><span>QuasiOS</span><b>built ${esc(bld(s.up.build))}</b></div>`+
-   `<div class="kv"><span>Bluetooth part (QuasiOS-BT)</span><b>${s.bt?'built '+esc(bld(s.bt.build)):'not included'}</b></div>`+
+  r.innerHTML=`<div class="big">On the board, ready</div><div class="kv"><span>QuasiOS</span><b>built ${esc(bld(s.up.build))}</b></div>`+
+   `<div class="kv"><span>Bluetooth part (QuasiOS-BT)</span><b>${s.bt?'built '+esc(bld(s.bt.build)):'downloaded by itself after the update'}</b></div>`+
    (same?'<p class="mut">This is the version the board already runs.</p>':newer?'':'<p class="mut" style="color:#fbbf24">&#9888;&#65039; Older than the version the board runs.</p>')+
-   (s.bt?'':'<p class="mut">Without its Bluetooth part, Blue Radar and the Bluetooth apps won\'t open until quasios-bt.bin is installed (Apps &gt; Blue Radar).</p>')+
-   `<div class="btns"><button class="btn" onclick="discard()">Remove</button><button class="btn pri" style="flex:2" onclick="install(0)">Install and restart</button></div>`}
+   `<div class="btns"><button class="btn" onclick="discard()">Remove it</button>${newer?'':'<button class="btn" onclick="install(0)">Install it anyway</button>'}</div>`}
  else r.classList.add('hide');
  const b=$('backc');if(s.prev){b.classList.remove('hide');b.innerHTML=`<div class="big">Go back</div><p class="mut">To the version built ${esc(bld(s.prev))}, the one before the last update.</p><div class="btns"><button class="btn" onclick="install(1)">&#8617; Go back to it</button></div>`}else b.classList.add('hide')}
 // ---- the zip (stored or deflated), opened here
@@ -100,14 +121,15 @@ function send(k,blob,prog){return new Promise((ok,no)=>{const x=new XMLHttpReque
 async function okMsg(){await post('/api/fw/discard?msg=1',1);ST.msg='';draw()}
 async function discard(){await post('/api/fw/discard');load()}
 async function install(back){const s=ST,txt=back?`Go back to the version built ${esc(bld(s.prev))}?`:`Install QuasiOS built ${esc(bld(s.up.build))}?`;
- if(!await dlg(back?'Go back':'Install the update',`<p>${txt}</p><p class="mut">The board restarts and copies it: about a minute. Don't unplug it. Other phones and apps lose the board for that time.</p>`,back?'Go back':'Install'))return;
+ if(!await dlg(back?'Go back':'Update QuasiOS',`<p>${txt}</p><p class="mut">The board restarts and copies it: about a minute. Don't unplug it. Other phones and apps lose the board for that time.</p>`,back?'Go back':'Update'))return;
  const r=await fetch('/api/fw/apply'+(back?'?back=1':''),{method:'POST'}).catch(()=>null);const t=r?await r.text():'The board is not reachable';
  if(!r||!r.ok)return toast(t,1);
- const old=s.build;$('ready').classList.add('hide');$('backc').classList.add('hide');$('pick').classList.add('hide');
+ waitBack(s.build)}
+async function waitBack(old){if(WAIT)return;WAIT=true;clearTimeout(POLL);$('main').classList.add('hide');$('more').classList.add('hide');
  $('m').innerHTML='<div class="msg inf">&#9203; <b>Updating...</b> the board is restarting and copying the new version. This page waits for it.<div class="bar"><i id="wi"></i></div></div>';
  const t0=Date.now();await new Promise(r=>setTimeout(r,8000));
  for(;;){const p=Math.min(95,(Date.now()-t0)/1200);$('wi').style.width=p+'%';
-  try{const n=await getj('/api/fw/state');if(n.build!=old||Date.now()-t0>240000){ST=n;$('pick').classList.remove('hide');draw();if(n.build==old)$('m').innerHTML='<div class="msg bad">The board came back with the same version: the update did not happen. Try again, or look at the board\'s screen.</div>';return}}catch(e){}
+  try{const n=await getj('/api/fw/state');if(n.build!=old||Date.now()-t0>240000){ST=n;WAIT=false;INST=false;$('main').classList.remove('hide');$('more').classList.remove('hide');draw();if(n.build==old)$('m').innerHTML='<div class="msg bad">The board came back with the same version: the update did not happen. Try again, or look at the board\'s screen.</div>';return}}catch(e){}
   await new Promise(r=>setTimeout(r,3000))}}
 window.onLogin=load;shell('Firmware Update').then(load);
 </script></body></html>)HTML";

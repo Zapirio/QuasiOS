@@ -173,7 +173,7 @@ static void osSwitch(const Proc *p, uint32_t delayMs) { switchTo = p; switchAt =
 // released only before setup()), when a process sets up the Wi-Fi itself
 // (the extender), or when the heap is too fragmented for the next one.
 static const uint8_t SD_FILES = 5;   // the same for every process, so a live switch needs no remount
-static bool mdnsOn = false, ntpOn = false;
+static bool mdnsOn = false, ntpOn = false, ntpWant = false;
 #include "term_html.h"
 #include "screen_html.h"
 #ifndef QUASIOS_BT
@@ -197,7 +197,26 @@ static void startServices(uint16_t n) {   // whatever the next process needs (SV
     if (intOk) sysMigrate(LittleFS);
   }
   if ((n & SVC_MDNS) && !mdnsOn && MDNS.begin(hostName.c_str())) { MDNS.addService("http", "tcp", 80); mdnsOn = true; }
-  if ((n & SVC_NTP) && !ntpOn) { configTzTime(tzSaved().c_str(), "pool.ntp.org", "time.google.com"); ntpOn = true; }   // re-synced every hour by itself
+  if (n & SVC_NTP) ntpWant = true;               // started by ntpTick, once on the home Wi-Fi
+}
+// The clock from the internet (re-synced every hour by itself), started only after a first name
+// lookup: the Arduino core's first lookup after getting an address clears lwIP's DNS cache without
+// lwIP's lock, and if SNTP is waiting for its server's address right then, that crashes the board
+// ("Required to lock TCPIP core functionality", seen with an HTTPS call of Weather at the start).
+// Done first, in a small task (it can take seconds), with SNTP not running: nothing to clear.
+static volatile uint8_t ntpPrime = 0;            // 0 not yet, 1 looking up, 2 done
+static void ntpPrimeTask(void *) {
+  IPAddress ip;
+  Network.hostByName("pool.ntp.org", ip);
+  ntpPrime = 2;
+  vTaskDelete(nullptr);
+}
+static void ntpTick() {
+  if (!ntpWant || ntpOn || !WiFi.isConnected()) return;
+  if (ntpPrime == 0) { ntpPrime = 1; if (xTaskCreate(ntpPrimeTask, "ntp1", 4096, nullptr, 1, nullptr) != pdPASS) ntpPrime = 2; return; }
+  if (ntpPrime != 2) return;
+  configTzTime(tzSaved().c_str(), "pool.ntp.org", "time.google.com");
+  ntpOn = true;
 }
 // Hardware the process needs and the board doesn't have (nullptr = all there).
 static const char *missingHw(const Proc &p) {
@@ -1673,6 +1692,7 @@ static void osTick() {
   if (rebootAt && (int32_t)(millis() - rebootAt) >= 0) ESP.restart();
   if (dnsOn) SYS_TIME("dns", dns.processNextRequest());
   SYS_TIME("net", netTick());
+  ntpTick();
   osButton();
 
   static uint32_t lastSec = 0;

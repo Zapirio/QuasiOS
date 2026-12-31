@@ -171,6 +171,18 @@ static void dlClose() {
 static void dlFail(const String &e) {
   dlClose();
   SD.remove(String(pathOf(dl == 2 ? 1 : 0)) + ".part");
+  Serial.printf("update: download of %s failed: %s (heap %u, largest %u)\n", dl == 2 ? "quasios-bt.bin" : "quasios.bin", e.c_str(),
+                (unsigned)ESP.getFreeHeap(), (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_8BIT));
+  if (dl == 2 && !heal && upOk[0]) {             // only the Bluetooth part: QuasiOS is ready all the same, and after the
+    dl = 3;                                      // restart the board downloads its Bluetooth part by itself (healTick)
+    if (dInstall) {
+      dInstall = false;
+      String r = rt::applyUpdate();
+      if (r.length()) { dErr = r; dl = -1; return; }
+      goAt = millis() + 1000;
+    }
+    return;
+  }
   dErr = e;
   dl = -1;
   dInstall = false;
@@ -227,7 +239,12 @@ static void dlTick() {
     }
     int k = st->read(b, min((uint32_t)min(a, (int)sizeof b), dTot - dGot));
     if (k <= 0) break;
-    if (df.write(b, k) != (size_t)k) return dlFail("The microSD is full");
+    size_t w = df.write(b, k);
+    if (w != (size_t)k) {                       // once more, for what didn't go (a busy card, a buffer it couldn't get)
+      delay(20);
+      w += df.write(b + w, k - w);
+      if (w != (size_t)k) return dlFail(storeRoom(0, dTot - dGot) ? "Can't write on the microSD: try again" : "The microSD is full");
+    }
     dGot += k; dLast = millis();
   }
   if (dGot < dTot) return;
@@ -339,7 +356,7 @@ static void routes() {
   });
   server.on("/api/fw/fetch", HTTP_POST, [] {   // downloads the latest version (then "Install", as for a file chosen by hand)
     if (!need(P_ADMIN)) return;
-    String e = dlStart(false);
+    String e = dlStart(server.arg("install") == "1");   // install=1: installs it as soon as it is downloaded
     server.send(e.length() ? 409 : 200, "text/plain", e.length() ? e : String("Downloading"));
   });
   server.on("/api/fw/auto", HTTP_POST, [] {
