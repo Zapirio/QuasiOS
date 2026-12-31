@@ -50,7 +50,7 @@ static void screenInit() {
   int8_t bl = prefs.isKey("blp") ? prefs.getChar("blp", -1) : BL_PIN;   // before QuasiOS's first start: the board's own
   bool blLow = prefs.getBool("bla", false);
   prefs.end();
-  if (scr == 2) return;   // the owner said: no screen
+  if (scr == 2 || c.drv == 2) return;   // the owner said: no screen; e-ink: QuasiOS draws it, not the loader
   if (bl >= 0) { pinMode(bl, OUTPUT); digitalWrite(bl, blLow ? LOW : HIGH); }
   Arduino_DataBus *bus = new Arduino_HWSPI(LCD_DC, LCD_CS, PIN_SCK, PIN_MOSI, PIN_MISO, &SPI);
   if (c.drv == 1) gfx = new Arduino_ST7789(bus, LCD_RST, c.rot, c.ips, c.w, c.h, c.c1, c.r1, c.c2, c.r2);

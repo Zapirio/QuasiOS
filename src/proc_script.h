@@ -27,6 +27,15 @@
 #include "lualib.h"
 #include "lan.h"         // lan.*: wake a PC, is a device on, its MAC
 #include "nasdata.h"     // nas.*: the place of Weather, the symbols of BTC etc., prices
+#ifndef QUASIOS_BT
+#include "audio.h"       // the board's microphone (/app/mic) and speaker, if set up
+#else
+namespace aud {          // QuasiOS-BT: no audio (its IRAM is full with Bluetooth; apps with the mic run in QuasiOS)
+static bool micPresent() { return false; }
+static bool speakerPresent() { return false; }
+static void sendMicWav(WebServer &s, int) { s.send(409, "text/plain", "No microphone in QuasiOS-BT"); }
+}
+#endif
 #include <hal/gpio_ll.h>   // pins.spiwrite: straight to the GPIO registers (the driver call is ~10x slower)
 #ifdef QUASIOS_BT
 #include <BLEDevice.h>
@@ -38,6 +47,7 @@
 namespace qs {
 
 static const char *ROOT = "/.sys/apps";
+static String launchArg;                         // qa.openApp(id, arg): handed to that app's page once (/app/info)
 static const int API = 1;                        // version of the functions offered to scripts
 static const size_t MEM_LIMIT = 96 * 1024;
 static const uint32_t DATA_QUOTA = 8UL << 20;    // the app's data/ folder
@@ -45,15 +55,16 @@ static const size_t APP_FILE_MAX = 16 * 1024 * 1024, APP_TOTAL_MAX = 32 * 1024 *
 static const int APP_FILES_MAX = 64;
 
 // ---------- permissions ----------
-enum : uint16_t { PM_SCREEN = 1, PM_BUTTON = 2, PM_WEB = 4, PM_STORAGE = 8, PM_WIFISCAN = 16, PM_BLUETOOTH = 32, PM_PINS = 64, PM_FILES = 128, PM_LAN = 256, PM_NAS = 512 };
-static const char *const PERM_ID[] = {"screen", "button", "web", "storage", "wifi-scan", "bluetooth", "pins", "files", "lan", "nas"};
+enum : uint16_t { PM_SCREEN = 1, PM_BUTTON = 2, PM_WEB = 4, PM_STORAGE = 8, PM_WIFISCAN = 16, PM_BLUETOOTH = 32, PM_PINS = 64, PM_FILES = 128, PM_LAN = 256, PM_NAS = 512, PM_MIC = 1024 };
+static const char *const PERM_ID[] = {"screen", "button", "web", "storage", "wifi-scan", "bluetooth", "pins", "files", "lan", "nas", "microphone"};
 static const char *const PERM_WORDS[] = {"draw on the board's screen", "use the board's button", "have a page on your phone",
                                          "keep its own files on the microSD", "scan the Wi-Fi networks nearby", "use Bluetooth: see the devices nearby and act as a beacon (it opens in about 20 seconds)",
                                          "use the board's free pins: buttons, sensors, motors, touch screens (I2C)",
                                          "read and change your files on the microSD from its page (not the system's, nor the Vault)",
                                          "wake the computers of your home network and see which devices are on",
-                                         "read the place of Weather and the symbols of BTC etc., and ask their prices (no keys or passwords)"};
-static const int NPERM = 10;
+                                         "read the place of Weather and the symbols of BTC etc., and ask their prices (no keys or passwords)",
+                                         "listen with the board's microphone, when you ask it from its page"};
+static const int NPERM = 11;
 
 // ---------- a small JSON reader (app.json here, json.decode for scripts below) ----------
 struct JReader {
@@ -208,7 +219,11 @@ static bool parseManifest(const String &json, const String &folder, Manifest &m)
         if (r.p < r.end && *r.p == ']') { r.p++; break; }
         if (!r.str(s)) break;
         if (key == "hardware") {
-          if (s == "screen") m.hw |= HW_SCREEN; else if (s == "sdcard") m.hw |= HW_SDCARD;
+          // "screen": a screen it can draw on, which for a script app is an LCD (on an e-ink it
+          // would show only its name); without it the app must work on its page alone.
+          if (s == "screen" || s == "lcd") m.hw |= HW_SCREEN; else if (s == "sdcard") m.hw |= HW_SDCARD;
+          else if (s == "microphone") m.hw |= HW_MIC; else if (s == "speaker") m.hw |= HW_SPEAKER;
+          else if (s == "rgb-led") m.hw |= HW_RGBLED;
           else if (!m.err.length()) m.err = "it needs hardware QuasiOS doesn't know: " + s;
         } else {
           int k = 0;
@@ -444,6 +459,20 @@ static int sShow(lua_State *l) {
   return 0;
 }
 static uint16_t colorArg(lua_State *l, int i, uint16_t def) { return lua_isnoneornil(l, i) ? def : (uint16_t)luaL_checkinteger(l, i); }
+// screen.paper(title, line [, bits, w, h]): on an e-ink screen, what the app shows instead of its
+// name (a picture of 1 bit a pixel, rows of (w+7)/8 bytes, set = black; then the title and the line).
+// -> true if shown (an e-ink), false elsewhere (an LCD: draw as usual).
+static int sPaper(lua_State *l) {
+  String t = String(luaL_optstring(l, 1, "")).substring(0, 40), s = String(luaL_optstring(l, 2, "")).substring(0, 60);
+  size_t n = 0;
+  const char *b = luaL_optlstring(l, 3, nullptr, &n);
+  int w = (int)luaL_optinteger(l, 4, 0), h = (int)luaL_optinteger(l, 5, 0);
+  if (b && (w <= 0 || h <= 0 || w > 400 || h > 400 || n < (size_t)((w + 7) / 8) * h)) luaL_error(l, "screen.paper: the picture needs (w+7)/8*h bytes");
+  bool ok = einkMode && isMine(osProc);
+  if (ok) eink::paper(t, s, (const uint8_t *)b, w, h);
+  lua_pushboolean(l, ok);
+  return 1;
+}
 static int sClear(lua_State *l) { uint16_t c = colorArg(l, 1, RGB565_BLACK); if (canDraw()) G()->fillScreen(c); drew = true; return 0; }
 static int sText(lua_State *l) {
   size_t n;
@@ -559,7 +588,10 @@ static int screenColors(lua_State *l) {   // the theme's colours (they change wi
   for (int i = 0; i < 6; i++) { lua_pushinteger(l, v[i]); lua_setfield(l, -2, names[i]); }
   lua_pushinteger(l, W); lua_setfield(l, -2, "width");
   lua_pushinteger(l, H); lua_setfield(l, -2, "height");
-  lua_pushboolean(l, hasScreen); lua_setfield(l, -2, "present");   // false: a board with no screen (the page can be the screen)
+  // present: the app can draw on the board's screen. False with no screen, and with an e-ink one
+  // (script apps show only their name there): the page is the screen then. kind says which.
+  lua_pushboolean(l, hasScreen && !einkMode); lua_setfield(l, -2, "present");
+  lua_pushstring(l, !hasScreen ? "none" : einkMode ? "eink" : "lcd"); lua_setfield(l, -2, "kind");
   return 0;
 }
 
@@ -722,6 +754,49 @@ static int jDecode(lua_State *l) {
   return 1;
 }
 
+// companion: a piece of Lua run on the QuasiOS Companion (another ESP32 wired to this board,
+// companion.h), while the app goes on. No permission: it runs in the same cage over there.
+//   id = companion.run(code, input, secs)   code: a Lua chunk, its input arrives as ... and what it
+//                                            returns is the result; input/result: JSON-able values
+//   done, value, ms = companion.result(id)   nil while it runs; true + the result, or false + the error
+//   companion.cancel(id), companion.available()
+#if defined(COMPANION_TX) && !defined(QUASIOS_BT)
+static int cAvailable(lua_State *l) { lua_pushboolean(l, cmp::present()); return 1; }
+static int cRun(lua_State *l) {
+  size_t n;
+  const char *code = luaL_checklstring(l, 1, &n);
+  String in;
+  if (!lua_isnoneornil(l, 2)) jsonOut(l, 2, in, 0);
+  int secs = constrain((int)luaL_optinteger(l, 3, 10), 1, 300);
+  String e;
+  uint16_t id = cmp::run(String(code, n), in, secs, e);
+  if (!id) { lua_pushnil(l); lua_pushstring(l, e.c_str()); return 2; }
+  lua_pushinteger(l, id);
+  return 1;
+}
+static int cResult(lua_State *l) {
+  bool ok; String o; uint32_t ms = 0;
+  int r = cmp::result((uint16_t)luaL_checkinteger(l, 1), ok, o, ms);
+  if (r == 0) { lua_pushnil(l); return 1; }
+  if (r < 0) { lua_pushboolean(l, 0); lua_pushstring(l, "no such job (its result was taken already?)"); return 2; }
+  lua_pushboolean(l, ok);
+  if (!ok) lua_pushlstring(l, o.c_str(), o.length());
+  else {
+    int top = lua_gettop(l);
+    JReader jr(o.c_str(), o.length());
+    if (!jsonIn(l, jr)) { lua_settop(l, top - 1); lua_pushboolean(l, 0); lua_pushstring(l, "the result could not be read"); }
+  }
+  lua_pushinteger(l, ms);
+  return 3;
+}
+static int cCancel(lua_State *l) { cmp::cancel((uint16_t)luaL_checkinteger(l, 1)); return 0; }
+#else
+static int cAvailable(lua_State *l) { lua_pushboolean(l, 0); return 1; }
+static int cRun(lua_State *l) { lua_pushnil(l); lua_pushstring(l, "no QuasiOS Companion on this board"); return 2; }
+static int cResult(lua_State *l) { lua_pushboolean(l, 0); lua_pushstring(l, "no QuasiOS Companion on this board"); return 2; }
+static int cCancel(lua_State *) { return 0; }
+#endif
+
 // time, log, include
 static int tNow(lua_State *l) { if (clockValid()) lua_pushinteger(l, (lua_Integer)time(nullptr)); else lua_pushnil(l); return 1; }
 static int tMillis(lua_State *l) { lua_pushinteger(l, (lua_Integer)(millis() & 0x7FFFFFFF)); return 1; }
@@ -874,7 +949,7 @@ static int sysInfo(lua_State *l) {
   lua_pushinteger(l, home ? WiFi.RSSI() : 0); lua_setfield(l, -2, "rssi");
   lua_pushnumber(l, sdOk ? (double)usageTot[0] : 0); lua_setfield(l, -2, "sdtotal");
   lua_pushnumber(l, sdOk ? (double)usageUsed[0] : 0); lua_setfield(l, -2, "sdused");
-  lua_pushboolean(l, false); lua_setfield(l, -2, "mic");   // no microphone on the board (yet)
+  lua_pushboolean(l, aud::micPresent() && (man.perms & PM_MIC)); lua_setfield(l, -2, "mic");   // a microphone this app may use (its page: qa.boardMic)
   return 1;
 }
 static int nInfo(lua_State *l) {
@@ -1179,6 +1254,96 @@ static void pinsRelease() {
   pinsUsed = pinsPwm = 0;
 }
 
+// ---------- led: the board's RGB LED (RGB_LED_PINS in board.h), if it has one ----------
+// led.available()  led.set(r, g, b)  led.fade(r, g, b, ms)  led.get() -> r, g, b  led.off()
+// A fade runs here, at 50 Hz, whatever the script does meanwhile. Off when the app stops.
+static uint8_t ledNow[3] = {0, 0, 0}, ledFrom[3], ledTo[3];
+static uint32_t ledFadeAt = 0, ledFadeMs = 0;
+static void ledWrite(const uint8_t *c) {
+#ifdef RGB_LED_PINS
+  for (int p : std::initializer_list<int> RGB_LED_PINS) rgbLedWrite(p, c[0], c[1], c[2]);
+#endif
+  memcpy(ledNow, c, 3);
+}
+static void ledTick() {
+  if (!ledFadeMs) return;
+  static uint32_t at = 0;
+  uint32_t now = millis();
+  if (now - at < 20) return;
+  at = now;
+  uint32_t t = now - ledFadeAt;
+  uint8_t c[3];
+  if (t >= ledFadeMs) { memcpy(c, ledTo, 3); ledFadeMs = 0; }
+  else for (int i = 0; i < 3; i++) c[i] = ledFrom[i] + ((int)ledTo[i] - ledFrom[i]) * (int32_t)t / (int32_t)ledFadeMs;
+  if (memcmp(c, ledNow, 3)) ledWrite(c);
+}
+static int ledArg(lua_State *L, int i) { return constrain((int)luaL_checkinteger(L, i), 0, 255); }
+static int ledAvailable(lua_State *L) {
+#ifdef RGB_LED_PINS
+  lua_pushboolean(L, 1);
+#else
+  lua_pushboolean(L, 0);
+#endif
+  return 1;
+}
+static int ledSet(lua_State *L) { uint8_t c[3] = {(uint8_t)ledArg(L, 1), (uint8_t)ledArg(L, 2), (uint8_t)ledArg(L, 3)}; ledFadeMs = 0; ledWrite(c); return 0; }
+static int ledFade(lua_State *L) {
+  uint8_t c[3] = {(uint8_t)ledArg(L, 1), (uint8_t)ledArg(L, 2), (uint8_t)ledArg(L, 3)};
+  uint32_t ms = constrain((int)luaL_optinteger(L, 4, 500), 0, 600000);
+  if (!ms) { ledFadeMs = 0; ledWrite(c); return 0; }
+  memcpy(ledFrom, ledNow, 3); memcpy(ledTo, c, 3); ledFadeAt = millis(); ledFadeMs = ms;
+  return 0;
+}
+static int ledGet(lua_State *L) { for (int i = 0; i < 3; i++) lua_pushinteger(L, ledNow[i]); return 3; }
+static int ledOff(lua_State *L) { uint8_t c[3] = {0, 0, 0}; ledFadeMs = 0; ledWrite(c); return 0; }
+// ---------- sound: what the board plays now, for the sound waves on the screen ----------
+// sound.style() -> "bars" | "line" | "off" (Settings > Screen > Sound waves)
+// sound.level() -> 0-100, or nil when the board plays nothing (the phone plays: draw your own)
+// sound.wave([n 8-128, default 64]) -> n samples -100..100 (the last 16-32 ms), or nil
+// sound.bars([n 4-32, default 12]) -> n peaks 0-100 over the last 64 ms, oldest first, or nil
+static int sndStyle(lua_State *L) { static const char *S[] = {"bars", "line", "off"}; lua_pushstring(L, S[audioViz % 3]); return 1; }
+#ifdef QUASIOS_BT                                  // QuasiOS-BT: no output for the sound
+static int sndLevel(lua_State *L) { lua_pushnil(L); return 1; }
+static int sndWave(lua_State *L) { lua_pushnil(L); return 1; }
+static int sndBars(lua_State *L) { lua_pushnil(L); return 1; }
+#else
+static int sndLevel(lua_State *L) {
+  if (!aud::scopeLive()) { lua_pushnil(L); return 1; }
+  uint32_t at = aud::scopeAt; int64_t sum = 0;
+  for (int i = 1; i <= 64; i++) { int32_t v = aud::scope[(at - i) & 255]; sum += v * v; }
+  int rms = (int)sqrtf((float)(sum / 64));
+  lua_pushinteger(L, constrain(rms * 300 / 32768, 0, 100));   // speech and music: ~10-30% of full scale
+  return 1;
+}
+static int sndWave(lua_State *L) {
+  int n = constrain((int)luaL_optinteger(L, 1, 64), 8, 128);
+  if (!aud::scopeLive()) { lua_pushnil(L); return 1; }
+  uint32_t at = aud::scopeAt;
+  lua_createtable(L, n, 0);
+  for (int i = 0; i < n; i++) {
+    int32_t v = aud::scope[(at - n + i) & 255];
+    lua_pushinteger(L, constrain(v * 300 / 32768, -100, 100));
+    lua_rawseti(L, -2, i + 1);
+  }
+  return 1;
+}
+static int sndBars(lua_State *L) {
+  int n = constrain((int)luaL_optinteger(L, 1, 12), 4, 32);
+  if (!aud::scopeLive()) { lua_pushnil(L); return 1; }
+  uint32_t at = aud::scopeAt;
+  int per = 256 / n;
+  lua_createtable(L, n, 0);
+  for (int b = 0; b < n; b++) {
+    int pk = 0;
+    for (int i = 0; i < per; i++) { int v = abs((int)aud::scope[(at - 256 + b * per + i) & 255]); if (v > pk) pk = v; }
+    lua_pushinteger(L, constrain(pk * 150 / 32768, 0, 100));
+    lua_rawseti(L, -2, b + 1);
+  }
+  return 1;
+}
+#endif
+static void ledStop() { uint8_t c[3] = {0, 0, 0}; ledFadeMs = 0; if (ledNow[0] || ledNow[1] || ledNow[2]) ledWrite(c); }
+
 static void lib(lua_State *L, const char *name, const luaL_Reg *fns) { luaL_newlib(L, fns); lua_setglobal(L, name); }
 static int openLibs(lua_State *L) {
   static const struct { const char *n; lua_CFunction f; } LIBS[] = {
@@ -1198,11 +1363,17 @@ static int openLibs(lua_State *L) {
   lib(L, "time", TIME);
   static const luaL_Reg SYS[] = {{"info", sysInfo}, {nullptr, nullptr}};
   lib(L, "sys", SYS);
+  static const luaL_Reg CMP[] = {{"available", cAvailable}, {"run", cRun}, {"result", cResult}, {"cancel", cCancel}, {nullptr, nullptr}};
+  lib(L, "companion", CMP);
+  static const luaL_Reg LED[] = {{"available", ledAvailable}, {"set", ledSet}, {"fade", ledFade}, {"get", ledGet}, {"off", ledOff}, {nullptr, nullptr}};
+  lib(L, "led", LED);
+  static const luaL_Reg SND[] = {{"style", sndStyle}, {"level", sndLevel}, {"wave", sndWave}, {"bars", sndBars}, {nullptr, nullptr}};
+  lib(L, "sound", SND);
   if (man.perms & PM_SCREEN) {
     static const luaL_Reg S[] = {{"clear", sClear}, {"text", sText}, {"textwidth", sTextWidth}, {"fill", sFill}, {"rect", sRect},
                                  {"line", sLine}, {"pixel", sPixel}, {"circle", sCircle}, {"rgb", sRgb}, {"on", sOn},
                                  {"light", sLight}, {"power", sPower}, {"frame", sFrame}, {"show", sShow},
-                                 {"tri", sTri}, {"sprite", sSprite}, {nullptr, nullptr}};
+                                 {"tri", sTri}, {"sprite", sSprite}, {"paper", sPaper}, {nullptr, nullptr}};
     lib(L, "screen", S);
     screenColors(L);
   }
@@ -1445,6 +1616,39 @@ static void fsCall(const String &op) {
     server.send(SD.remove(p) ? 200 : 500, "text/plain", "");
   } else server.send(404, "text/plain", "Unknown");
 }
+#ifndef QUASIOS_BT
+// The sound of the app's page on the board's output (Settings > Sound): PCM from the page,
+// POST /app/snd/pcm/<token>, as Music does (no Content-Type: no CORS preflight).
+class SndPut : public RequestHandler {
+  size_t took = 0;
+  bool ok = false, started = false;
+  uint8_t carry[4];
+  size_t nc = 0;
+ public:
+  bool canHandle(WebServer &, HTTPMethod m, const String &uri) override { return m == HTTP_POST && uri.startsWith("/app/snd/pcm/"); }
+  bool canRaw(WebServer &s, const String &uri) override { return s.method() == HTTP_POST && uri.startsWith("/app/snd/pcm/"); }
+  void raw(WebServer &, const String &uri, HTTPRaw &r) override {
+    if (r.status == RAW_START) { started = true; took = 0; nc = 0; ok = tokenLevel(uri.substring(13)) >= P_READ && aud::cur; }
+    else if (r.status == RAW_WRITE && ok) {
+      const uint8_t *p = r.buf;
+      size_t n = r.currentSize;
+      while (nc && n) { carry[nc++] = *p++; n--; if (nc == 4) { took += aud::feed(carry, 4); nc = 0; } }
+      size_t whole = n & ~(size_t)3;
+      took += aud::feed(p, whole);
+      for (size_t i = whole; i < n; i++) carry[nc++] = p[i];
+      aud::tick();
+    }
+  }
+  bool handle(WebServer &s, HTTPMethod, const String &) override {
+    secureHeaders();
+    if (!started) { s.send(400, "text/plain", "No data"); return true; }
+    started = false;
+    if (!ok) { s.send(409, "text/plain", "The board's output is off"); return true; }
+    s.send(200, "application/json", "{\"took\":" + String(took) + ",\"fill\":" + String(aud::fill) + ",\"size\":" + String(aud::ringN) + "}");
+    return true;
+  }
+};
+#endif
 class FsPutHandler : public RequestHandler {    // POST /app/fs/put/<token>/<size>/<overwrite>/<path>
   int code = 0;
   String msg, path, part;
@@ -1531,6 +1735,7 @@ static void routes() {
                "\",\"color\":\"" + man.color + "\",\"page\":" + ((man.perms & PM_WEB) && SD.exists(appPath(appId) + "/page.html") ? "true" : "false") +
                ",\"author\":\"" + jsonEsc(man.author) + "\",\"version\":\"" + jsonEsc(man.version) + "\",\"err\":\"" + jsonEsc(err) +
                "\",\"admin\":" + (isMasterReq() ? "true" : "false");
+    if (see && launchArg.length()) { j += ",\"arg\":\"" + jsonEsc(launchArg) + "\""; launchArg = ""; }   // once: a reload doesn't do it again
     if (see) {
       j += ",\"mem\":" + String(memUsed) + ",\"peak\":" + String(memPeak) + ",\"limit\":" + String(MEM_LIMIT) + ",\"log\":[";
       for (size_t i = 0; i < logLines.size(); i++) j += String(i ? "," : "") + "\"" + jsonEsc(logLines[i]) + "\"";
@@ -1549,6 +1754,115 @@ static void routes() {
     tokens.push_back({randHex(12), authAcc ? authAcc->name : String(""), millis()});
     server.send(200, "application/json", "{\"t\":\"" + tokens.back().t + "\"}");
   });
+  // The board's microphone, for the page of an app with the "microphone" permission: a WAV of
+  // s seconds (1-10, 16 kHz mono), recorded while it is sent. qa.boardMic(s) in the page.
+  server.on("/app/mic", HTTP_GET, [] {
+    secureHeaders();
+    int lvl = tokenLevel(server.arg("t"), nullptr);
+    if (lvl == -2) { server.send(403, "text/plain", "You may not use this app: ask the master"); return; }
+    if (lvl < P_READ) { server.send(401, "text/plain", "Log in on the board's page first"); return; }
+    if (!L || !(man.perms & PM_MIC)) { server.send(403, "text/plain", "This app may not use the microphone"); return; }
+    aud::sendMicWav(server, constrain((int)server.arg("s").toInt(), 1, 10));
+  });
+#ifndef QUASIOS_BT
+  // The board's output for the sound of the page (Settings > Sound): qa.sound in the page.
+  // "phone" while the phone plays: then the page plays as it always did, the board does nothing.
+  server.addHandler(new SndPut());
+  // qa.img(url): a picture from the internet through the board (at most 64 KB), with CORS: the page
+  // can read its pixels (e.g. Radio turns the station's logo into black and white for the e-ink)
+  server.on("/app/img", HTTP_GET, [] {
+    secureHeaders();
+    if (tokenLevel(server.arg("t")) < P_READ) { server.send(401, "text/plain", "Log in on the board's page first"); return; }
+    String u = server.arg("u");
+    if (!(u.startsWith("http://") || u.startsWith("https://")) || u.length() > 400 || !aud::publicHost(u)) { server.send(400, "text/plain", "Not a picture on the internet"); return; }
+    if (ESP.getFreeHeap() < 70000) { server.send(503, "text/plain", "Not enough memory on the board"); return; }
+    HTTPClient h;
+    NetworkClient plain;
+    NetworkClientSecure sec;
+    bool ok;
+    if (u.startsWith("https://")) { sec.useBuiltinCACertBundle(); ok = h.begin(sec, u); } else ok = h.begin(plain, u);
+    if (!ok) { server.send(400, "text/plain", "Bad address"); return; }
+    h.setFollowRedirects(HTTPC_STRICT_FOLLOW_REDIRECTS);
+    h.setRedirectLimit(4);
+    h.setUserAgent("QuasiOS");
+    h.setTimeout(5000);
+    const char *keys[] = {"Content-Type"};
+    h.collectHeaders(keys, 1);
+    int code = h.GET();
+    String ct = h.header("Content-Type");
+    int len = h.getSize();
+    if (code != 200 || !(ct.startsWith("image/") || ct.startsWith("application/octet-stream"))) { h.end(); server.send(502, "text/plain", "Not a picture"); return; }
+    if (len > 65536) { h.end(); server.send(413, "text/plain", "The picture is too big"); return; }
+    const size_t MAXB = 65536;
+    uint8_t *buf = (uint8_t *)(psramFound() ? heap_caps_malloc(MAXB, MALLOC_CAP_SPIRAM) : malloc(MAXB));
+    if (!buf) { h.end(); server.send(503, "text/plain", "Not enough memory on the board"); return; }
+    NetworkClient *st = h.getStreamPtr();
+    size_t got = 0;
+    uint32_t last = millis();
+    while (st && got < MAXB && (len < 0 || got < (size_t)len) && millis() - last < 5000) {
+      int a = st->available();
+      if (a <= 0) { if (!st->connected()) break; delay(2); continue; }
+      int r = st->read(buf + got, min((size_t)a, MAXB - got));
+      if (r > 0) { got += r; last = millis(); }
+    }
+    h.end();
+    if (got >= MAXB && len < 0) { free(buf); server.send(413, "text/plain", "The picture is too big"); return; }
+    server.sendHeader("Cache-Control", "max-age=3600");
+    server.send_P(200, ct.length() ? ct.c_str() : "application/octet-stream", (const char *)buf, got);
+    free(buf);
+  });
+  server.on("/app/snd", HTTP_GET, [] {
+    secureHeaders();
+    aud::Sink *k = tokenLevel(server.arg("t")) >= P_READ ? aud::defSink() : nullptr;
+    server.send(200, "application/json", "{\"out\":\"" + String(k ? k->id : "phone") + "\",\"name\":\"" + jsonEsc(k ? k->name() : String("This phone")) +
+                "\",\"rate\":" + String(aud::RATE) + ",\"on\":" + (aud::cur ? "true" : "false") +
+#ifdef BOARD_RADIO
+                ",\"radio\":true" +
+#endif
+                "}");
+  });
+  server.on("/app/snd/on", HTTP_POST, [] {
+    secureHeaders();
+    if (tokenLevel(server.arg("t")) < P_READ) { server.send(401, "text/plain", "Log in on the board's page first"); return; }
+    aud::Sink *k = aud::defSink();
+    if (!k) { server.send(409, "text/plain", "The phone plays"); return; }
+    if (aud::cur != k) { String e = aud::start(k->id); if (e.length()) { server.send(409, "text/plain", "The board's output: " + e); return; } }
+    if (server.hasArg("v")) aud::vol = constrain(server.arg("v").toInt(), 0, 100);
+    server.send(200, "text/plain", k->name());
+  });
+  server.on("/app/snd/vol", HTTP_POST, [] {
+    secureHeaders();
+    if (tokenLevel(server.arg("t")) < P_READ) { server.send(401, "text/plain", ""); return; }
+    aud::vol = constrain(server.arg("v").toInt(), 0, 100);
+    server.send(200, "text/plain", "");
+  });
+  server.on("/app/snd/off", HTTP_POST, [] {
+    secureHeaders();
+    if (tokenLevel(server.arg("t")) < P_READ) { server.send(401, "text/plain", ""); return; }
+    aud::relayStop();
+    aud::radioStop();
+    aud::stop();
+    server.send(200, "text/plain", "");
+  });
+#ifdef BOARD_RADIO
+  // The board plays the radio itself (MP3): the page only says which. Then /app/snd/state.
+  server.on("/app/snd/play", HTTP_POST, [] {
+    secureHeaders();
+    if (tokenLevel(server.arg("t")) < P_READ) { server.send(401, "text/plain", "Log in on the board's page first"); return; }
+    aud::relayStop();
+    if (server.hasArg("v")) aud::vol = constrain(server.arg("v").toInt(), 0, 100);
+    String e = aud::radioPlay(server.arg("u"));
+    server.send(e.length() ? 409 : 200, "text/plain", e.length() ? e : String("tuning"));
+  });
+  server.on("/app/snd/state", HTTP_GET, [] { secureHeaders(); server.send(200, "application/json", aud::radioState()); });
+#endif
+  server.on("/app/snd/radio", HTTP_GET, [] {   // the stream through the board, only while a board output is chosen
+    if (tokenLevel(server.arg("t")) < P_READ) { secureHeaders(); server.send(401, "text/plain", "Log in on the board's page first"); return; }
+    aud::radioStop();
+    if (!aud::defSink()) { secureHeaders(); server.send(409, "text/plain", "The phone plays"); return; }
+    aud::relayStart(server, server.arg("u"));
+  });
+#endif
   server.on("/app/reload", HTTP_POST, [] {
     if (!need(P_ADMIN)) return;
     if (L) { callGlobal("stop", 500); closeState(); }
@@ -1582,6 +1896,10 @@ static void start() {
   boot();
 }
 static void tick() {
+#ifndef QUASIOS_BT
+  aud::tick();                           // the page's sound on the board's output, if it plays there
+#endif
+  ledTick();
   if (!L) return;
   uint32_t now = millis();
   if (now - tickAt < 20) return;
@@ -1596,6 +1914,15 @@ static void stop() {
   if (scanState) { WiFi.scanDelete(); scanState = 0; if (netState == NET_AP) WiFi.mode(WIFI_AP); }
   lan::stop();
   nasd::stop();
+  ledStop();                             // the RGB LED off
+#ifndef QUASIOS_BT
+  aud::relayStop();                      // the page's sound on the board
+  aud::radioStop();
+  aud::stop();
+#endif
+#if defined(COMPANION_TX) && !defined(QUASIOS_BT)
+  cmp::cancelAll();                      // its jobs on the Companion
+#endif
 #ifdef QUASIOS_BT
   bleStopAll();
 #endif
@@ -1798,6 +2125,18 @@ static void adminRoutes() {
   });
 }
 
+// Hardware an app needs and the board doesn't have ("" = all there); as os.h missingHw, for
+// a script app (no PF_EINK: an e-ink screen doesn't count).
+static String hwMiss(uint8_t hw) {
+  if ((hw & HW_SCREEN) && !hasScreen) return "it needs the board's screen, and no screen is connected";
+  if ((hw & HW_SCREEN) && einkMode) return "it needs a colour screen (LCD): it can't draw on this board's e-ink";
+  if ((hw & HW_MIC) && !aud::micPresent()) return "it needs a microphone on the board (Settings > Advanced settings > Board audio)";
+  if ((hw & HW_SPEAKER) && !aud::speakerPresent()) return "it needs a speaker on the board (Settings > Advanced settings > Board audio)";
+#ifndef RGB_LED_PINS
+  if (hw & HW_RGBLED) return "it needs an RGB LED on the board (a WS2812, as on the ESP32-S3 DevKit): this board has none";
+#endif
+  return "";
+}
 // The installed script apps, for /os/procs (same fields as the built-in ones).
 static String listJson(bool masterView) {
   String j;
@@ -1813,7 +2152,7 @@ static String listJson(bool masterView) {
     if (!m.id.length()) m.id = id;
     j += String(",{\"id\":\"@") + jsonEsc(id) + "\",\"name\":\"" + jsonEsc(m.name.length() ? m.name : id) + "\",\"icon\":\"" + m.icon +
          "\",\"desc\":\"" + jsonEsc(m.desc) + "\",\"color\":\"" + m.color + "\",\"default\":false,\"dir\":\"" + (m.perms & PM_STORAGE ? appPath(id) + "/data" : String("")) +
-         "\",\"cat\":\"" + jsonEsc(m.cat) + "\",\"boot\":" + ((m.perms & PM_BLUETOOTH) ? "true,\"bt\":true" : "false") + ",\"miss\":\"" + jsonEsc(ok ? String((m.hw & HW_SCREEN) && !hasScreen ? "it needs the board's screen, and no screen is connected" : "") : m.err) +
+         "\",\"cat\":\"" + jsonEsc(m.cat) + "\",\"boot\":" + ((m.perms & PM_BLUETOOTH) ? "true,\"bt\":true" : "false") + ",\"miss\":\"" + jsonEsc(ok ? hwMiss(m.hw) : m.err) +
          "\",\"s\":0,\"script\":true,\"author\":\"" + jsonEsc(m.author) + "\",\"ver\":\"" + jsonEsc(m.version) +
          "\",\"perm\":" + permWords(m.perms) + ",\"img\":\"" + imgUrl(m) + "\",\"ok\":" + (ok && approved(m) ? "true" : "false") + "}";
     n++;

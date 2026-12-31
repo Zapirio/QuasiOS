@@ -68,7 +68,9 @@
   apps installed (the web installer does the same; an update adds the missing ones).
   Other boards (src/board.h): the same with the board's suffix, e.g. the
   Waveshare ESP32-S3-LCD-1.47: -e loader_s3, -e quasios_s3 (16 MB layout:
-  partitions_quasi_s3.csv), python3 tools/sd_setup.py --board s3. Where each
+  partitions_quasi_s3.csv), python3 tools/sd_setup.py --board s3; the classic
+  ESP32 DevKit (wired e-ink and microSD): -e loader_esp32, -e quasios_esp32,
+  python3 tools/sd_setup.py --board esp32 (slower: a 115200 baud USB-serial). Where each
   board's files go: tools/boards.py.
 
   HOW IT WORKS
@@ -97,7 +99,7 @@
 
   Screen light: which GPIO really turns it off depends on the board, the
   screen and the wiring (QuasiPC's board: GPIO3, active high). On other
-  hardware, try the free pins in Screen & board > Backlight pin: see the memo
+  hardware, try the free pins in Settings > Screen > Backlight pin: see the memo
   at blPin in kernel.h. The screen turns itself off after a while (Screen >
   Turn off after; Auto = never with a computer on the USB, 1 min otherwise).
 

@@ -30,7 +30,7 @@
 #pragma once
 #include <stdint.h>
 
-#if !defined(BOARD_QUASIPC_C6) && !defined(BOARD_WAVESHARE_S3_LCD147)
+#if !defined(BOARD_QUASIPC_C6) && !defined(BOARD_WAVESHARE_S3_LCD147) && !defined(BOARD_ESP32_DEVKIT) && !defined(BOARD_S3_DEVKIT)
 #define BOARD_QUASIPC_C6        // the default board
 #endif
 
@@ -74,6 +74,8 @@ static const bool SCREEN_ON_BOARD = false;
 //   #define AUDIO_I2S_BCLK 26      // its I2S pins: then "Speaker on the board" is there
 //   #define AUDIO_I2S_WS   25      // by default (the pins can still be changed)
 //   #define AUDIO_I2S_DOUT 22
+//   #define AUDIO_I2S_DIN  34      // a microphone on the same clock (INMP441...)
+// (AUDIO_SUG_* instead: only the pins the form offers first, nothing on by default)
 // and, for the outputs audio.h only marks today, an ESP32 with Bluetooth Classic or
 // a chip with USB OTG adds its sink to aud::SINKS[].
 
@@ -92,6 +94,7 @@ static const bool SCREEN_ON_BOARD = false;
 //    reliably only on its own bus.)
 [[maybe_unused]] static const char *BOARD_NAME = "Waveshare ESP32-S3-LCD-1.47";
 #define BOARD_ID "ws-s3-lcd147"
+#define BOARD_RADIO   // the board decodes internet radios itself (MP3, audio.h): room and PSRAM for it
 static const int PIN_SCK = 40, PIN_MOSI = 45, PIN_MISO = -1;   // the screen's SPI bus
 static const int LCD_CS = 42, LCD_DC = 41, LCD_RST = 39;
 static const int SD_SCK = 14, SD_MOSI = 15, SD_MISO = 16;      // CLK, CMD, D0
@@ -117,15 +120,123 @@ static const bool SCREEN_ON_BOARD = true;
 [[maybe_unused]] static const uint8_t FREE_PINS[] = {1, 2, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13};
 // Audio: no speaker on this board (an I2S module on three free pins, as on QuasiPC).
 
+#elif defined(BOARD_ESP32_DEVKIT)
+// ESP32 DevKit (the classic ESP32, ESP-WROOM-32 / ESP-32D, 38 pins, e.g. HW-394): dual core
+// Xtensa 240 MHz, 520 KB RAM, no PSRAM, 4 MB flash, USB through a CH340 / CP2102 chip (UART0).
+// No screen and no microSD on the board: here wired to a WeAct 1.54" e-ink 200x200 with
+// four colours (GDEM0154F51H, controller JD79660) and an SD breakout, on one SPI bus.
+//  - USB: a USB-serial chip on UART0 (no USB of the chip's own): the console and the
+//    USB Transfer page work as on QuasiPC, at the serial port's speed.
+//  - Bluetooth (Classic and LE): the same way as QuasiPC (QuasiOS-BT on the microSD,
+//    copied in by the loader): QuasiOS and Bluetooth don't fit together in 4 MB.
+//  - Strapping pins left alone: 0 (BOOT), 2 (LED), 5 (here the e-ink's CS: it idles high,
+//    as it must at boot), 12 (flash voltage: never pulled up), 15.
+[[maybe_unused]] static const char *BOARD_NAME = "ESP32 DevKit";
+#define BOARD_ID "esp32-devkit"
+static const int PIN_SCK = 18, PIN_MOSI = 23, PIN_MISO = 19;   // VSPI: screen + microSD
+static const int LCD_CS = 5, LCD_DC = 16, LCD_RST = 17;        // the e-ink (BUSY: 4, below)
+static const int SD_SCK = PIN_SCK, SD_MOSI = PIN_MOSI, SD_MISO = PIN_MISO;   // the screen's bus
+static const int SD_CS = 13;
+#define SD_NATIVE 0
+static const int PIN_BOOT = 0;
+[[maybe_unused]] static const int8_t BL_PIN = -1;              // e-ink: no backlight
+[[maybe_unused]] static const bool BL_ACTIVE_LOW = false;
+static const bool SCREEN_ON_BOARD = false;
+// The e-ink until the user changes it: 200x200, four colours (red and yellow), BUSY on 4
+#define LCD_DEF_DRV 2
+#define LCD_DEF_W 200
+#define LCD_DEF_H 200
+#define LCD_DEF_C1 0
+#define LCD_DEF_R1 0
+#define LCD_DEF_C2 0
+#define LCD_DEF_R2 0
+#define LCD_DEF_ROT 1
+#define LCD_DEF_EBSY 4
+#define LCD_DEF_EIK 3
+// Free for the user: not the bus and the screen (4, 5, 13, 16-19, 23), the serial console
+// (1, 3), the flash (6-11), the strapping pins (0, 2, 12, 15); 34-39 are inputs only.
+[[maybe_unused]] static const uint8_t FREE_PINS[] = {14, 21, 22, 25, 26, 27, 32, 33};
+// Audio: none on the board, and off until the master sets it up (Music > Board audio): a
+// speaker and a microphone are only for the apps that use them. The pins the form offers
+// first, as wired on the test board: MAX98357A (BCLK 26, LRC 25, DIN 22) and INMP441 on the
+// same clock (SCK 26, WS 25, SD 34: an input-only pin is enough for the mic's data).
+// The classic ESP32 has Bluetooth Classic (A2DP speakers): not used yet.
+#define AUDIO_SUG_BCLK 26
+#define AUDIO_SUG_WS 25
+#define AUDIO_SUG_DOUT 22
+#define AUDIO_SUG_DIN 34
+#define IN_ONLY_PINS {34, 35, 36, 39}   // inputs only: offered for a microphone's data
+
+#elif defined(BOARD_S3_DEVKIT)
+// ESP32-S3 DevKitC-1 (and its clones) with an ESP32-S3-N16R8: dual core 240 MHz, 512 KB RAM
+// + 8 MB octal PSRAM, 16 MB flash, two USB-C (USB: the chip's own; COM: a USB-serial chip).
+// No screen and no microSD on the board: here a WeAct 1.54" e-ink 200x200 four colours
+// (JD79660) and an SD breakout on one SPI bus, the pins in a row on the board's lower edge.
+//  - USB: the chip's USB-Serial-JTAG on the "USB" connector, as on the Waveshare S3.
+//  - Bluetooth: as on the other boards (QuasiOS-BT on the microSD, the loader).
+//  - Not used: the octal PSRAM (35-37), USB (19, 20), the serial console (43, 44),
+//    BOOT (0) and the strapping pins (3, 45, 46). 38 or 48 is the RGB LED on some boards.
+[[maybe_unused]] static const char *BOARD_NAME = "ESP32-S3 DevKit";
+#define BOARD_ID "esp32s3-devkit"
+#define BOARD_RADIO   // the board decodes internet radios itself (MP3, audio.h): room and PSRAM for it
+static const int PIN_SCK = 12, PIN_MOSI = 11, PIN_MISO = 13;   // screen + microSD
+static const int LCD_CS = 10, LCD_DC = 9, LCD_RST = 8;         // the e-ink (BUSY: 18, below)
+static const int SD_SCK = PIN_SCK, SD_MOSI = PIN_MOSI, SD_MISO = PIN_MISO;   // the screen's bus
+static const int SD_CS = 17;
+#define SD_NATIVE 0
+static const int PIN_BOOT = 0;
+[[maybe_unused]] static const int8_t BL_PIN = -1;              // e-ink: no backlight
+[[maybe_unused]] static const bool BL_ACTIVE_LOW = false;
+static const bool SCREEN_ON_BOARD = false;
+#define LCD_DEF_DRV 2
+#define LCD_DEF_W 200
+#define LCD_DEF_H 200
+#define LCD_DEF_C1 0
+#define LCD_DEF_R1 0
+#define LCD_DEF_C2 0
+#define LCD_DEF_R2 0
+#define LCD_DEF_ROT 1
+#define LCD_DEF_EBSY 18
+#define LCD_DEF_EIK 3
+// Free for the user (the plan of this build: audio 4-7, the P4 on 39/40, the battery on 1, 2 and 42).
+[[maybe_unused]] static const uint8_t FREE_PINS[] = {1, 2, 4, 5, 6, 7, 21, 38, 39, 40, 41, 42, 47, 48};
+// A QuasiOS Companion (a classic ESP32, companion.h): its RX2 (16) on our 15, its TX2 (17) on our 16;
+// for Bluetooth speakers it also listens to the audio clock (BCLK 4, LRC 5) and to a data pin of
+// its own, 14 (its GPIO35): while the Bluetooth speaker plays, the board's speaker stays quiet.
+#define COMPANION_TX 15
+#define COMPANION_RX 16
+#define COMPANION_I2S 14
+// The RGB LED on the board (a WS2812): GPIO48 on this DevKitC-1 (v1.0; GPIO38 on v1.1)
+#define RGB_LED_PINS {48}
+// One USB port feeds the S3, the e-ink, the amplifier and the Companion: Wi-Fi at 15 dBm
+// (not ~20), so its peaks don't make the 5 V sag. Still: a 470-1000 uF capacitor on 5V-GND.
+#define WIFI_TX_POWER WIFI_POWER_15dBm
+// Audio: off until set up (Settings > Board audio); the pins offered first: MAX98357A
+// (BCLK 4, LRC 5, DIN 6) and INMP441 on the same clock (SD 7).
+#define AUDIO_SUG_BCLK 4
+#define AUDIO_SUG_WS 5
+#define AUDIO_SUG_DOUT 6
+#define AUDIO_SUG_DIN 7
+
 #else
 #error "Unknown board: add its block to src/board.h"
+#endif
+
+#ifndef IN_ONLY_PINS
+#define IN_ONLY_PINS {}   // pins that can only read (offered for a microphone's data, not as outputs)
+#endif
+#ifndef LCD_DEF_EBSY
+#define LCD_DEF_EBSY -1   // e-ink BUSY pin until the user picks one (-1: none)
+#endif
+#ifndef LCD_DEF_EIK
+#define LCD_DEF_EIK 0     // e-ink inks besides black: bit 0 red, bit 1 yellow
 #endif
 
 // The screen's settings (Settings > Screen, saved in NVS "lcd"/"cfg2"): the same layout
 // for QuasiOS and the loader. w/h are the native (portrait) size; offsets shift the
 // visible window inside the controller RAM.
 struct LcdCfg {
-  uint8_t drv = LCD_DEF_DRV;   // 0 = ST7735, 1 = ST7789, 2 = e-ink (SSD1680, eink.h)
+  uint8_t drv = LCD_DEF_DRV;   // 0 = ST7735, 1 = ST7789, 2 = e-ink (SSD1680 or JD79660, eink.h)
   uint16_t w = LCD_DEF_W, h = LCD_DEF_H;
   uint8_t c1 = LCD_DEF_C1, r1 = LCD_DEF_R1, c2 = LCD_DEF_C2, r2 = LCD_DEF_R2;
   uint8_t rot = LCD_DEF_ROT;   // landscape: 1 or 3 (upside down)
@@ -143,12 +254,9 @@ struct LcdCfg {
 // second controller of the chip.
 static const bool SD_OWN_BUS = SD_SCK != PIN_SCK || SD_MOSI != PIN_MOSI || SD_MISO != PIN_MISO;
 [[maybe_unused]] static SPIClass &sdSpi() {
-#if defined(BOARD_QUASIPC_C6)
-  return SPI;
-#else
+  if (!SD_OWN_BUS) return SPI;
   static SPIClass bus(HSPI);
   return bus;
-#endif
 }
 // Starts the bus(es): the screen's, and the microSD's if it has its own
 [[maybe_unused]] static void boardSpiBegin() {
@@ -166,7 +274,30 @@ static const bool SD_OWN_BUS = SD_SCK != PIN_SCK || SD_MOSI != PIN_MOSI || SD_MI
 #else
   if (SD.begin(SD_CS, sdSpi(), hz, mp, files)) return true;
   SD.end();
-  return SD.begin(SD_CS, sdSpi(), 4000000, mp, files);                    // some cards only answer slower
+  if (SD.begin(SD_CS, sdSpi(), 4000000, mp, files)) return true;          // some cards only answer slower
+  // A reset that didn't cut the power (a flash, the watchdog, the reset button) can leave the
+  // card in the middle of a transfer: it doesn't answer until it is woken. Slowly: a long run
+  // of clocks (it finishes what it was sending), STOP_TRANSMISSION, then the card is tried again.
+  for (int attempt = 0; attempt < 3; attempt++) {
+    SD.end();
+    pinMode(LCD_CS, OUTPUT); digitalWrite(LCD_CS, HIGH);                  // the screen, on the same bus: away
+    pinMode(SD_CS, OUTPUT);
+    SPIClass &b = sdSpi();
+    b.beginTransaction(SPISettings(400000, MSBFIRST, SPI_MODE0));
+    digitalWrite(SD_CS, HIGH);
+    for (int i = 0; i < 20; i++) b.transfer(0xFF);
+    digitalWrite(SD_CS, LOW);
+    for (int i = 0; i < 2048; i++) b.transfer(0xFF);
+    const uint8_t stop[] = {0x4C, 0, 0, 0, 0, 0x61};                    // CMD12
+    for (uint8_t c : stop) b.transfer(c);
+    for (int i = 0; i < 64 && b.transfer(0xFF) != 0xFF; i++) {}
+    digitalWrite(SD_CS, HIGH);
+    for (int i = 0; i < 20; i++) b.transfer(0xFF);
+    b.endTransaction();
+    delay(50 + attempt * 100);
+    if (SD.begin(SD_CS, sdSpi(), 4000000, mp, files)) { Serial.printf("microSD: woken (try %d)\n", attempt + 1); return true; }
+  }
+  return false;
 #endif
 }
 #endif

@@ -205,6 +205,9 @@ static const char *missingHw(const Proc &p) {
   if (!strcmp(p.id, "blueradar")) { if (!sdOk) startServices(SVC_SD); if (const char *m = rt::btMissing()) return m; }
 #endif
   if ((p.hw & HW_SCREEN) && !hasScreen) return "it needs the board's screen, and no screen is connected";
+  if ((p.hw & HW_SCREEN) && einkMode && !(p.flags & PF_EINK)) return "it needs a colour screen (LCD): it can't draw on this board's e-ink";
+  if ((p.hw & HW_MIC) && !aud::micPresent()) return "it needs a microphone on the board (Settings > Advanced settings > Board audio)";
+  if ((p.hw & HW_SPEAKER) && !aud::speakerPresent()) return "it needs a speaker on the board (Settings > Advanced settings > Board audio)";
   if ((p.hw & HW_SDCARD) && !sdOk) {
     startServices(SVC_SD);                     // maybe the card is there but this process didn't mount it
     if (!sdOk) return "it needs a microSD card in the board";
@@ -345,7 +348,7 @@ class AppGate : public RequestHandler {
   bool pick = false;                           // this request gets the question
   static bool open(const String &uri) {
     return uri.startsWith("/os/") || uri.startsWith("/dev/") || uri == "/dav" || uri.startsWith("/dav/") || uri == "/dl" || uri == "/raw" ||
-           uri.startsWith("/app/api/") || uri.startsWith("/app/fs/") || uri == "/usb.html" ||
+           uri.startsWith("/app/api/") || uri.startsWith("/app/fs/") || uri == "/app/mic" || uri == "/usb.html" ||
            uri == "/favicon.ico" || uri.startsWith("/apple-touch-icon");   // the browser's icons, whatever runs
   }
   bool shut(const String &uri) {
@@ -387,7 +390,7 @@ class AppGate : public RequestHandler {
         "$('t').textContent=N+' is open';$('m').textContent='It was opened on another device'+(I?', not used for '+(I<60?I+' min':Math.floor(I/60)+' h'):'')+'.';"
         "$('keep').textContent='Use '+N+' here';$('keep').onclick=()=>location.replace('/?stay=1');"
         "$('nas').onclick=async()=>{if(await post('/os/exit',1)==null)return;$('bye').classList.remove('hide');"
-        "setTimeout(function poll(){fetch('/os/ping',{cache:'no-store'}).then(r=>r.json()).then(j=>j.proc=='nas'?location.replace('/'):setTimeout(poll,700)).catch(()=>setTimeout(poll,1200))},1500)};"
+        "setTimeout(function poll(){fetch('/os/ping',{cache:'no-store',signal:AbortSignal.timeout?AbortSignal.timeout(2500):null}).then(r=>r.json()).then(j=>j.proc=='nas'?location.replace('/'):setTimeout(poll,700)).catch(()=>setTimeout(poll,1200))},1500)};"
         "shell(N)</script></body></html>");
       return true;
     }
@@ -557,6 +560,7 @@ static void osRoutes() {
     if (const char *m = missingHw(*p)) { server.send(409, "text/plain", String(p->name) + " can't open: " + m); return; }
     carrySession();
     rt::err = "";
+    qs::launchArg = server.arg("arg").substring(0, 300);   // qa.openApp: what the app is asked to do ("" = just open)
     osSwitch(p, 300);   // let the reply reach the browser first
     server.send(200, "text/plain", String("Launching ") + p->name);
   });
@@ -758,6 +762,10 @@ static void sysRoutes() {
 static void osSettingsRoutes() {
 #ifndef QUASIOS_BT
   sysRoutes();
+  aud::sysRoutes();          // Settings > Board audio
+#ifdef COMPANION_TX
+  cmp::routes();             // Settings > Board audio: the Bluetooth speaker (QuasiOS Companion)
+#endif
 #endif
   server.on("/api/bgfiles", HTTP_GET, [] {
     String a;
@@ -786,7 +794,7 @@ static void osSettingsRoutes() {
     server.send(200, "application/json", "{\"bri\":" + String(brightness) + ",\"on\":" + (screenOn ? "1" : "0") +
                 ",\"flt\":" + String(filterMode) + ",\"thm\":" + String(theme) + ",\"blp\":" + String(blPin) +
                 ",\"bla\":" + (blActiveLow ? "1" : "0") + ",\"aof\":" + String(autoOff) + ",\"usb\":" + (usbHost() ? "1" : "0") + ",\"eink\":" + (einkMode ? "1" : "0") +
-                ",\"clk\":" + (dashClock ? "1" : "0") + ",\"now\":\"" + clockText(true) + " " + clockText(false) + "\"}");
+                ",\"clk\":" + (dashClock ? "1" : "0") + ",\"viz\":" + String(audioViz) + ",\"now\":\"" + clockText(true) + " " + clockText(false) + "\"}");
   });
   server.on("/api/screen", HTTP_POST, [] {
     // changing the board screen affects everybody: needs "can edit" (the pin: the master)
@@ -806,6 +814,7 @@ static void osSettingsRoutes() {
     if (server.hasArg("aof")) { autoOff = constrain(server.arg("aof").toInt(), 0, 6); screenKeep(); }
     if (server.hasArg("on")) setScreen(server.arg("on") == "1");
     if (server.hasArg("clk")) dashClock = server.arg("clk") == "1";
+    if (server.hasArg("viz")) audioViz = constrain(server.arg("viz").toInt(), 0, 2);
     saveDisplayPrefs();
     server.send(200, "text/plain", screenOn ? "Screen on, brightness " + String(brightness) + "%" : String("Screen off"));
   });
@@ -824,7 +833,7 @@ static void osSettingsRoutes() {
     if (!need(P_READ)) return;
     char j[240];
     prefs.begin("lcd", true);
-    int ebsy = prefs.getChar("ebsy", -1), eik = prefs.getUChar("eik", 0);
+    int ebsy = prefs.getChar("ebsy", LCD_DEF_EBSY), eik = prefs.getUChar("eik", LCD_DEF_EIK);
     prefs.end();
     snprintf(j, sizeof j, "{\"drv\":%d,\"w\":%d,\"h\":%d,\"c1\":%d,\"r1\":%d,\"c2\":%d,\"r2\":%d,\"rot\":%d,\"ips\":%d,\"bgr\":%d,\"sw\":%d,\"sh\":%d,\"ebsy\":%d,\"eik\":%d}",
              lcd.drv, lcd.w, lcd.h, lcd.c1, lcd.r1, lcd.c2, lcd.r2, lcd.rot, lcd.ips, lcd.bgr, W, H, ebsy, eik);
@@ -850,7 +859,7 @@ static void osSettingsRoutes() {
     saveLcdCfg();
     if (server.hasArg("ebsy")) {
       prefs.begin("lcd", false);
-      prefs.putChar("ebsy", constrain(server.arg("ebsy").toInt(), -1, 23));
+      prefs.putChar("ebsy", constrain(server.arg("ebsy").toInt(), -1, 48));
       prefs.putUChar("eik", server.arg("eik").toInt() & 3);
       prefs.end();
     }
@@ -1097,6 +1106,8 @@ static const char *TERM_HELP =
   "          echo <text> > file   echo <text> >> file   (/sd = microSD, /int = internal)\n"
   "system    df   mem   uptime   date [unix time|clear]   wifi   ver   whoami   (ls -l: with dates)\n"
   "apps      ps   run <id>   exit   reboot\n"
+  "audio     audio [sug | off | <bclk> <lrc> <din> <mic>]   the speaker and microphone pins (-1 = none)\n"
+  "          companion [status | scan | found | connect <name|mac> | disconnect | forget | run <lua>]   QuasiOS Companion\n"
   "other     devices   pet [...]   auto [on|off|run <n>|ev <dev> <state>|cx dev|out|in on|off|cmd|ask <dev> <name>|ans <dev> <id> <text>]   clear   (USB only: rx <path> <size> <crc32>)\n"
   "install   appinst begin <id>, rx the files into /.sys/apps/.inst-<id>/, appinst commit <id>\n"
   "update    update check | apply | back   (USB only; the files: rx /.sys/runtime/update.bin, update-bt.bin)\n";
@@ -1200,6 +1211,49 @@ static void runCommand(const String &raw, String &cwd, bool web) {
     }
   } else if (c == "logo" && a.size() > 1) {   // plays an intro now: logo <n> (0-4 built in, then the card's, by name)
     nas::playLogo(a[1].toInt());
+#endif
+#ifndef QUASIOS_BT
+  } else if (c == "audio") {
+    aud::console(*con, a);
+#ifdef COMPANION_TX
+  } else if (c == "companion") {
+    cmp::console(*con, a);
+#endif
+#endif
+#ifdef RGB_LED_PINS
+  } else if (c == "led") {              // the board's RGB LED: led <r> <g> <b> (0-255) | off | <pin> <r> <g> <b>
+    int pin = -1, k = 1;
+    if (a.size() == 5) { pin = a[1].toInt(); k = 2; }
+    int r = 0, g = 0, b = 0;
+    if (a.size() >= (size_t)k + 3) { r = constrain(a[k].toInt(), 0, 255); g = constrain(a[k + 1].toInt(), 0, 255); b = constrain(a[k + 2].toInt(), 0, 255); }
+    else if (!(a.size() == 2 && a[1] == "off")) { con->println("led <r> <g> <b> (0-255) | led off | led <pin> <r> <g> <b>"); return; }
+    for (int p : std::initializer_list<int> RGB_LED_PINS) if (pin < 0 || pin == p) rgbLedWrite(p, r, g, b);
+    con->printf("led: %d %d %d\n", r, g, b);
+#endif
+#if !SD_NATIVE
+  } else if (c == "sdprobe") {          // the microSD's answer to CMD0, raw (wiring check): 01 = it is there
+    if (sdOk) { con->println("sdprobe: the microSD is mounted: nothing to do"); return; }
+    SD.end();
+    pinMode(LCD_CS, OUTPUT); digitalWrite(LCD_CS, HIGH);
+    pinMode(SD_CS, OUTPUT);
+    SPIClass &b = sdSpi();
+    b.beginTransaction(SPISettings(400000, MSBFIRST, SPI_MODE0));
+    digitalWrite(SD_CS, HIGH);
+    for (int i = 0; i < 20; i++) b.transfer(0xFF);
+    String r;
+    for (int t = 0; t < 3; t++) {
+      digitalWrite(SD_CS, LOW);
+      const uint8_t c0[] = {0x40, 0, 0, 0, 0, 0x95};
+      for (uint8_t x : c0) b.transfer(x);
+      for (int i = 0; i < 10; i++) { uint8_t v = b.transfer(0xFF); char h[4]; snprintf(h, sizeof h, "%02X ", v); r += h; }
+      digitalWrite(SD_CS, HIGH);
+      b.transfer(0xFF);
+      r += "| ";
+    }
+    b.endTransaction();
+    con->println("sdprobe: CMD0 -> " + r + " (01 = the card answers; all FF = no answer: wires, power; 00 = MISO held low)");
+    bool ok = sdMount(4000000, "/sd", SD_FILES);
+    if (ok) { sdOk = true; con->println("sdprobe: mounted now"); } else con->println("sdprobe: still not mounted");
 #endif
   } else if (c == "df") {               // used space: microSD and internal memory
     for (int st = 0; st < 2; st++) {
@@ -1582,6 +1636,9 @@ static void osBoot() {
   osRoutes();
   osServices();
   memMark("devices");
+#if defined(COMPANION_TX) && !defined(QUASIOS_BT)
+  cmp::begin();                                // a QuasiOS Companion, if one is wired (companion.h)
+#endif
   if (einkMode) eink::procChanged();
   osProc->start();
   server.begin();
@@ -1609,6 +1666,9 @@ static void osTick() {
   rt::updTick();
 #endif
   if (einkMode) eink::tick();
+#if defined(COMPANION_TX) && !defined(QUASIOS_BT)
+  SYS_TIME("companion", cmp::tick());
+#endif
   SYS_TIME("screencap", scap::tick());
   if (rebootAt && (int32_t)(millis() - rebootAt) >= 0) ESP.restart();
   if (dnsOn) SYS_TIME("dns", dns.processNextRequest());

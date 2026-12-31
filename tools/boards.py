@@ -1,6 +1,7 @@
 # Where each board's build files go. The environments of a board share a suffix
 # (platformio.ini): quasios / bt / loader for QuasiPC (ESP32-C6, the default board),
-# quasios_s3 / bt_s3 / loader_s3 for the Waveshare ESP32-S3-LCD-1.47, and so on.
+# quasios_s3 / bt_s3 / loader_s3 for the Waveshare ESP32-S3-LCD-1.47, quasios_esp32 /
+# bt_esp32 / loader_esp32 for the classic ESP32 DevKit, and so on.
 #
 # QuasiPC keeps the places it always had (sd-card/, release/, src/bt_hash.cpp). Every
 # other board gets its own, so building one board never overwrites another's files:
@@ -12,8 +13,9 @@
 import os, re
 
 PREFIXES = ("quasios", "bt", "loader")
-FLAGS = {"": "BOARD_QUASIPC_C6", "_s3": "BOARD_WAVESHARE_S3_LCD147"}   # suffix -> board.h block
-CHIPS = {"": "esp32c6", "_s3": "esp32s3"}
+FLAGS = {"": "BOARD_QUASIPC_C6", "_s3": "BOARD_WAVESHARE_S3_LCD147",   # suffix -> board.h block
+         "_esp32": "BOARD_ESP32_DEVKIT", "_s3dk": "BOARD_S3_DEVKIT"}
+CHIPS = {"": "esp32c6", "_s3": "esp32s3", "_esp32": "esp32", "_s3dk": "esp32s3"}
 
 
 def suffix(env_name):

@@ -1,0 +1,19 @@
+{
+  "api": 1,
+  "id": "voice-notes",
+  "name": "Voice Notes",
+  "version": "1.0",
+  "author": "Zapirio",
+  "icon": "🎤",
+  "color": "#14b8a6",
+  "category": "File and Media",
+  "description": "Record voice notes and listen to them again: with the phone's microphone, an audio file, or the QuasiPC's own microphone. They are saved on the microSD, in the folder \"Voice notes\", where the NAS sees them too.",
+  "hardware": ["sdcard"],
+  "permissions": [
+    "screen",
+    "button",
+    "web",
+    "files",
+    "microphone"
+  ]
+}

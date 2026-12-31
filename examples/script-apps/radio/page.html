@@ -1,0 +1,150 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>Radio</title>
+<link rel="stylesheet" href="/os/app.css?1"><style>
+body{margin:0;--acc:#f97316}.wrap{padding-top:4px}*{box-sizing:border-box}
+.pl{background:var(--card);border-radius:16px;padding:14px;margin:8px 0;position:sticky;top:0;z-index:2;box-shadow:0 4px 14px #0006}
+.pl .row{display:flex;gap:12px;align-items:center}.pl .nm{font-weight:700;font-size:1.1em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pl small,.st small{color:var(--mut);display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.big{width:56px;height:56px;border-radius:50%;border:0;background:var(--acc);color:#fff;font-size:1.6em;cursor:pointer;flex:none}
+.ic{width:44px;height:44px;border-radius:10px;object-fit:cover;background:var(--line);flex:none;display:flex;align-items:center;justify-content:center;font-size:1.3em}
+.st{display:flex;gap:10px;align-items:center;padding:8px 4px;border-bottom:1px solid var(--line)}.st:last-child{border:0}.st>div{flex:1;min-width:0}
+.st.on .nm{color:var(--acc)}.nm{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ib{background:none;border:0;color:var(--fg);font-size:1.25em;cursor:pointer;padding:4px 6px;flex:none}.ib.y{color:#facc15}
+.ctl{display:flex;gap:10px;align-items:center;margin-top:10px;flex-wrap:wrap}.ctl input[type=range]{flex:1;min-width:120px}
+.srch{display:flex;gap:6px;flex-wrap:wrap}.srch input{flex:2 1 140px;min-width:0}.srch select{flex:1 1 120px;width:0;min-width:0}
+.st>.ic,.pl .row>.ic{flex:none}html,body{overflow-x:hidden}
+.hint{font-size:.8em;color:var(--mut);margin:10px 2px}
+.sm{width:40px;height:40px;border-radius:50%;border:1px solid var(--line);background:none;color:var(--fg);font-size:1.05em;cursor:pointer;flex:none}
+</style></head><body><div class="wrap">
+<div class="pl">
+ <div class="row"><div class="ic" id="pic">&#128251;</div><div style="flex:1;min-width:0"><div class="nm" id="pn">No radio yet</div><small id="pi">Search one below, or pick a favourite</small></div>
+  <button class="big" id="pb" onclick="toggle()" title="Play / pause">&#9654;</button><button class="sm" id="pnx" onclick="next()" title="Next favourite">&#9197;</button></div>
+ <div class="ctl"><span>&#128264;</span><input type="range" id="vol" min="0" max="100" value="80" oninput="setVol(this.value)" onchange="saveVol()">
+  <select id="slp" onchange="sleepSet()" style="width:auto"><option value="0">&#9201; No timer</option><option value="15">Stop in 15 min</option><option value="30">Stop in 30 min</option><option value="60">Stop in 1 hour</option><option value="90">Stop in 1 h 30</option></select></div>
+ <small class="mut" id="outn" style="display:block;margin-top:4px"></small>
+</div>
+<h3>&#11088; Favourites</h3><div class="card" id="fv"></div>
+<h3>&#128269; Find a radio</h3><div class="card">
+ <div class="srch"><input id="q" placeholder="Name (e.g. Rai, Virgin, jazz...)"><select id="cc"><option value="">All countries</option></select>
+  <input id="tag" placeholder="Genre (rock, news...)" style="flex:1 1 160px"><button class="btn pri" onclick="search(0)">Search</button></div>
+ <div id="rs" style="margin-top:8px"></div>
+</div>
+<p class="hint">It plays on this device (its speaker, headphones or Bluetooth speakers), or on the QuasiPC if Settings &gt; Sound says so. Keep this page open (the screen of the phone may turn off). On the QuasiPC's screen you see what plays; its button: short = play / pause, long = the next favourite.<br>Radios from <a href="https://www.radio-browser.info/" target="_blank" rel="noopener">radio-browser.info</a>, a free list made by its users.</p>
+</div>
+<script src="/app/qa.js"></script><script>
+const $=id=>document.getElementById(id),esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'})[c]);
+let S={fav:[],def:'',vol:80},SEQ=-1,FAVJ='',MORE=false,CUR=null,ST='off',RES=[],API='',PAGE=0,SLEEP=0,volT=0;
+let A=new Audio();A.preload='none';
+const HLS=!!A.canPlayType('application/vnd.apple.mpegurl');
+const FLAG=cc=>cc&&cc.length==2?String.fromCodePoint(...[...cc.toUpperCase()].map(c=>127397+c.charCodeAt(0))):'';
+const info=s=>[FLAG(s.cc)+' '+(s.cc||''),s.codec,s.kbps?s.kbps+' kbps':'',s.tags].filter(x=>x&&x.trim()).join(' · ');
+// ---- the radio-browser.info servers: one of them, picked at random
+async function api(path){if(!API){try{const l=await(await fetch('https://all.api.radio-browser.info/json/servers')).json();const h=[...new Set(l.map(x=>x.name))];API='https://'+h[Math.random()*h.length|0]}catch(e){API='https://de1.api.radio-browser.info'}}
+ const r=await fetch(API+path);if(!r.ok)throw new Error('radio-browser answered '+r.status);return r.json()}
+const mine=x=>({id:x.stationuuid,name:(x.name||'').trim(),url:x.url_resolved||x.url,icon:x.favicon||'',cc:x.countrycode||'',tags:(x.tags||'').split(',').slice(0,3).join(', '),codec:x.codec||'',kbps:x.bitrate||0,hls:!!x.hls});
+// ---- playing
+function show(){const s=CUR;$('pn').textContent=s?s.name:'No radio yet';
+ $('pi').textContent=s?({load:'Tuning...',err:'This radio doesn\'t answer now: try another',pause:'Paused'}[ST]||info(s)):'Search one below, or pick a favourite';
+ $('pic').innerHTML=s&&s.icon?`<img class="ic" src="${esc(s.icon)}" onerror="this.parentNode.innerHTML='&#128251;'">`:'&#128251;';
+ $('pb').innerHTML=ST=='play'||ST=='load'?'&#10074;&#10074;':'&#9654;';
+ document.querySelectorAll('.st').forEach(e=>e.classList.toggle('on',!!CUR&&e.dataset.id==CUR.id));
+ qa.post('/now',{st:CUR?ST:'off',name:CUR?CUR.name:'',info:CUR?[s.cc,s.codec,s.kbps?s.kbps+' KBPS':''].filter(Boolean).join(' '):''}).catch(()=>{})}
+function setState(s){ST=s;show()}
+function play(s){if(!s)return;
+ if(!SOUNDOK){(CHECKED||(CHECKED=soundCheck())).then(()=>play(s));return}   // first: where it plays (Settings > Sound)
+ if(s.hls&&!HLS){qa.toast('This radio uses HLS, which this browser can\'t play: try another',1);return}
+ CUR=s;setState('load');paperFor(s);
+ if(BOARD&&qa.sound.decodes()&&!s.noBoard){A.pause();A.removeAttribute('src');A.load();boardRadio(s);return}   // the board plays it itself
+ if(BOARD){qa.sound.prepare();if(!qa.sound.attached(A)){newA();qa.sound.attach(A)}A.src=qa.sound.url(s.url);A.volume=1;qa.sound.vol($('vol').value)}
+ else{if(qa.sound.attached(A))newA();A.src=s.url;A.volume=$('vol').value/100}
+ // no tap on this page yet (opened by Vocalino): the browser doesn't let it start by itself
+ A.play().catch(e=>{if(e.name=='NotAllowedError'){setState('pause');qa.toast('Tap \u25B6 to start the radio')}else setState('err')});
+ if(s.id&&!/^x/.test(s.id))api('/json/url/'+encodeURIComponent(s.id)).catch(()=>{});   // counts the click (radio-browser's request)
+ if('mediaSession' in navigator)try{navigator.mediaSession.metadata=new MediaMetadata({title:s.name,artist:'Radio',artwork:s.icon?[{src:s.icon}]:[]})}catch(e){}}
+function toggle(){if(!CUR){const d=S.fav.find(f=>f.id==S.def)||S.fav[0];if(d)play(d);else qa.toast('Search a radio first',1);return}
+ if(ST=='play'||ST=='load'){clearTimeout(RADT);A.pause();A.removeAttribute('src');A.load();if(BOARD)qa.sound.off();setState('pause')}else play(CUR)}
+function next(){if(!S.fav.length)return;const i=CUR?S.fav.findIndex(f=>f.id==CUR.id):-1;play(S.fav[(i+1)%S.fav.length])}
+function wire(a){a.preload='none';a.addEventListener('playing',()=>setState('play'));
+ a.addEventListener('waiting',()=>{if(ST=='play')setState('load')});
+ a.addEventListener('error',()=>{if(a.getAttribute('src'))setState('err')})}
+wire(A);
+// Settings > Sound: a board output (Bluetooth speaker...) -> the radio through the board, its sound to the board.
+// The phone: as always. An element sent to the board stays so: a new one when it goes back to the phone.
+// The board decodes the radio (MP3, AAC): the phone only watches. Other formats: through the phone (above).
+let RADT=0;async function boardRadio(s){clearTimeout(RADT);const e=await qa.sound.radio(s.url,$('vol').value);if(CUR!==s)return;
+ if(e){setState('err');qa.toast(e,1);return}
+ const watch=async()=>{if(CUR!==s||ST=='pause')return;const r=await qa.sound.state();if(CUR!==s||ST=='pause')return;
+  if(r.st=='playing'){if(ST!='play')setState('play')}
+  else if(r.st=='error'){if(/^format:/.test(r.err)){s.noBoard=true;play(s);return}setState('err');qa.toast('The radio: '+r.err,1);return}
+  else if(r.st=='off')return;
+  RADT=setTimeout(watch,r.st=='playing'?3000:700)};watch()}
+function newA(){A.pause();A.removeAttribute('src');A.load();A=new Audio();wire(A)}
+let BOARD=false,CHECKED=null,SOUNDOK=false;async function soundCheck(){const b=await qa.sound.check();SOUNDOK=true;
+ if(b!=BOARD){const was=BOARD;BOARD=b;if(was){clearTimeout(RADT);qa.sound.off()}$('outn').textContent=b?'\u{1F3A7} '+qa.sound.name()+' \u00b7 change it in Settings':'';
+  if(CUR&&(ST=='play'||ST=='load'))play(CUR)}}   // the output changed while it plays: there now
+if('mediaSession' in navigator)try{navigator.mediaSession.setActionHandler('play',toggle);navigator.mediaSession.setActionHandler('pause',toggle);navigator.mediaSession.setActionHandler('nexttrack',next)}catch(e){}
+function setVol(v){if(BOARD)qa.sound.vol(v);else A.volume=v/100}
+function saveVol(){clearTimeout(volT);volT=setTimeout(()=>qa.post('/vol',{v:+$('vol').value}).catch(()=>{}),500)}
+function sleepSet(){clearTimeout(SLEEP);const m=+$('slp').value;if(m)SLEEP=setTimeout(()=>{if(ST=='play'||ST=='load')toggle();$('slp').value='0';qa.toast('Timer: radio stopped')},m*60000)}
+// ---- an e-ink on the QuasiPC: the station's name and logo, in black and white (the board only shows it)
+let PAPER='';async function paperFor(s){if(!S.eink||!s||PAPER==s.id)return;PAPER=s.id;
+ const o={name:s.name,info:[s.cc,s.codec,s.kbps?s.kbps+' kbps':''].filter(Boolean).join(' ')};
+ if(s.icon)try{const b=await qa.img(s.icon),u=URL.createObjectURL(b),im=new Image();im.src=u;
+  try{await im.decode()}finally{URL.revokeObjectURL(u)}
+  const M=120,k=Math.min(M/im.naturalWidth,M/im.naturalHeight,6),w=Math.max(8,Math.round(im.naturalWidth*k)),h=Math.max(8,Math.round(im.naturalHeight*k));
+  const c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,w,h);x.drawImage(im,0,0,w,h);
+  const d=x.getImageData(0,0,w,h).data,g=new Float32Array(w*h);for(let i=0;i<w*h;i++)g[i]=d[i*4]*.3+d[i*4+1]*.59+d[i*4+2]*.11;
+  const rb=(w+7)>>3,bits=new Uint8Array(rb*h);   // Floyd-Steinberg: the greys become dots
+  for(let y=0;y<h;y++)for(let xx=0;xx<w;xx++){const i=y*w+xx,old=g[i],nw=old<128?0:255,e=old-nw;if(!nw)bits[y*rb+(xx>>3)]|=0x80>>(xx&7);
+   if(xx+1<w)g[i+1]+=e*7/16;if(y+1<h){if(xx)g[i+w-1]+=e*3/16;g[i+w]+=e*5/16;if(xx+1<w)g[i+w+1]+=e/16}}
+  o.hex=[...bits].map(v=>v.toString(16).padStart(2,'0')).join('');o.w=w;o.h=h}catch(e){}   // no logo: the name alone
+ if(CUR===s)qa.post('/paper',o).catch(()=>{})}
+// ---- what Vocalino asks (qa.arg, once): {"play": "what was said"} -> that favourite, or the default
+const norm=t=>String(t||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9\s]/g,' ').replace(/\s+/g,' ').trim();
+const STOPW=/\b(radio|accendi|metti|avvia|la|il|lo|le|play|start|the|put|on|di|del|della|music|musica|vocalino|ok)\b/g;
+const core=s=>norm(s).replace(STOPW,' ').replace(/\s+/g,' ').trim();
+function findName(t,list,nameOf){const tc=' '+core(t)+' ';let best=null,bs=0;
+ for(const x of list){const n=core(nameOf(x));if(!n)continue;if(tc.includes(' '+n+' '))return x;
+  const sc=n.split(' ').filter(w=>w.length>=3&&tc.includes(' '+w+' ')).length;if(sc>bs){bs=sc;best=x}}return best}
+function request(){let a=null;try{a=JSON.parse(qa.arg||'null')}catch(e){}if(!a||typeof a!='object'||a.play===undefined)return;
+ const f=a.play?findName(String(a.play),S.fav,x=>x.name):null,d=f||S.fav.find(x=>x.id==S.def)||S.fav[0];
+ if(!d)return qa.toast('No favourite radios yet: find one below and tap \u2661',1);
+ play(d)}
+// ---- favourites
+function drawFav(){const f=S.fav;
+ $('fv').innerHTML=f.length?f.map((s,i)=>`<div class="st" data-id="${esc(s.id)}"><div class="ic">${s.icon?`<img class="ic" src="${esc(s.icon)}" onerror="this.parentNode.innerHTML='&#128251;'">`:'&#128251;'}</div>
+  <div onclick="play(S.fav[${i}])" style="cursor:pointer"><div class="nm">${esc(s.name)}</div><small>${esc(info(s))}</small></div>
+  <button class="ib${s.id==S.def?' y':''}" title="Ready when the app opens" onclick="setDef(${i})">${s.id==S.def?'&#9733;':'&#9734;'}</button>
+  <button class="ib" title="Up" onclick="mv(${i},-1)">&#8593;</button><button class="ib" title="Remove" onclick="unfav(${i})">&#10005;</button></div>`).join('')
+  :'<p class="mut" style="margin:4px">None yet: add them with &#9825; from the search. The one with &#9733; is ready when Radio opens.</p>';
+ if(CUR)document.querySelectorAll('.st').forEach(e=>e.classList.toggle('on',e.dataset.id==CUR.id));if(RES.length)drawRes()}
+async function fav(i){const s=RES[i];try{await qa.post('/fav',{station:s});await load();qa.toast('Added to the favourites')}catch(e){qa.toast(e.message,1)}}
+async function unfav(i){try{await qa.post('/fav',{id:S.fav[i].id,del:true});load()}catch(e){qa.toast(e.message,1)}}
+async function setDef(i){try{await qa.post('/def',{id:S.fav[i].id});load()}catch(e){qa.toast(e.message,1)}}
+async function mv(i,by){try{await qa.post('/move',{id:S.fav[i].id,by});load()}catch(e){qa.toast(e.message,1)}}
+// ---- search
+async function search(p){PAGE=p;const q=$('q').value.trim(),cc=$('cc').value,tag=$('tag').value.trim();
+ if(!p)$('rs').innerHTML='<p class="mut">Searching...</p>';
+ let u='/json/stations/search?hidebroken=true&order=clickcount&reverse=true&limit=30&offset='+p*30;
+ if(q)u+='&name='+encodeURIComponent(q);if(cc)u+='&countrycode='+cc;if(tag)u+='&tag='+encodeURIComponent(tag.toLowerCase());
+ try{const l=(await api(u)).map(mine).filter(s=>s.url&&(HLS||!s.hls));RES=p?RES.concat(l):l;MORE=l.length==30;drawRes();if(!RES.length)$('rs').innerHTML='<p class="mut">Nothing found: try another name, country or genre.</p>'}
+ catch(e){$('rs').innerHTML='<p class="mut">The list of the radios can\'t be reached: this device needs internet ('+esc(e.message)+').</p>'}}
+function drawRes(){ const ids=new Set(S.fav.map(f=>f.id));
+ $('rs').innerHTML=RES.map((s,i)=>`<div class="st" data-id="${esc(s.id)}"><div class="ic">${s.icon?`<img class="ic" src="${esc(s.icon)}" loading="lazy" onerror="this.parentNode.innerHTML='&#128251;'">`:'&#128251;'}</div>
+  <div onclick="play(RES[${i}])" style="cursor:pointer"><div class="nm">${esc(s.name)}</div><small>${esc(info(s))}</small></div>
+  <button class="ib" onclick="play(RES[${i}])" title="Play">&#9654;</button>${ids.has(s.id)?'<button class="ib y" title="In the favourites">&#9829;</button>':`<button class="ib" onclick="fav(${i})" title="Add to the favourites">&#9825;</button>`}</div>`).join('')
+  +(MORE?'<button class="btn" style="margin-top:8px" onclick="search(PAGE+1)">More</button>':'');
+ if(CUR)document.querySelectorAll('.st').forEach(e=>e.classList.toggle('on',e.dataset.id==CUR.id))}
+async function countries(){try{const l=await api('/json/countries?order=stationcount&reverse=true&hidebroken=true');
+ const mineCC=((navigator.language||'').split('-')[1]||'').toUpperCase();
+ $('cc').innerHTML='<option value="">All countries</option>'+l.filter(c=>c.iso_3166_1&&c.stationcount>=5).sort((a,b)=>a.name.localeCompare(b.name)).map(c=>`<option value="${esc(c.iso_3166_1)}">${FLAG(c.iso_3166_1)} ${esc(c.name)} (${c.stationcount})</option>`).join('');
+ if(mineCC&&[...$('cc').options].some(o=>o.value==mineCC))$('cc').value=mineCC}catch(e){}}
+// ---- the board: favourites, and its button
+async function load(){try{S=await qa.get('/state');if(!Array.isArray(S.fav))S.fav=[];
+  if(SEQ<0){SEQ=S.seq;$('vol').value=S.vol;if(!BOARD)A.volume=S.vol/100;if(!CUR){CUR=S.fav.find(f=>f.id==S.def)||null;show()}paperFor(CUR)}
+  else if(S.seq!=SEQ){SEQ=S.seq;if(S.cmd=='next')next();else toggle()}
+  const j=JSON.stringify([S.fav,S.def]);if(j!=FAVJ){FAVJ=j;drawFav()}}catch(e){}}
+setInterval(load,1500);
+$('q').addEventListener('keydown',e=>{if(e.key=='Enter')search(0)});$('tag').addEventListener('keydown',e=>{if(e.key=='Enter')search(0)});
+load().then(()=>{show();request()});CHECKED=soundCheck();setInterval(soundCheck,10000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)soundCheck()});countries().then(()=>search(0));
+</script></body></html>

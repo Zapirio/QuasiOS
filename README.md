@@ -128,21 +128,22 @@ also in every release as `quasios-script-apps.zip`:
   Quiz Party, up to 40 questions and 30 players).
   Also **[Doom](https://github.com/Zapirio/QuasiOS-Doom)**, a separate project for the
   **ESP32-S3**: on the phone with two sticks, and on the board's screen at the same time.
-- **File and Media**: Vocalino (voice and sound, growing: the web radio, tens of thousands of
-  stations by country, genre or name from radio-browser.info, favourites, a default one,
-  a sleep timer; YouTube videos and playlists saved by link, played by YouTube's own
-  player; a jump to Music and back. It plays on the phone or PC and its Bluetooth
-  speakers; the board's screen shows what plays. Voice commands in Italian or English,
-  understood by Whisper on the phone or PC (nothing goes to a server): the phone's
-  recorder, an audio file, the browser's microphone where allowed, or voice notes and
-  texts to your own Telegram bot. Radio, volume, YouTube, weather, Bitcoin and your
-  stocks, time, the board's stats, a briefing of the day, and your own commands
-  ("protocols"); it reuses the place of Weather and the symbols of BTC etc. It looks things
-  up on Wikipedia ("search...", "who is..."), and it can chat: with a tiny AI that runs on
-  the phone or PC (Qwen 0.5B, free, offline after a 500 MB download, slow and a bit silly),
-  or with Claude through your own API key (optional web search). Answers aloud,
-  and on the board's screen with Vocalino's eyes, which are also its home screen: they look
-  around, show the time, and fall asleep when nobody is there).
+- **File and Media**: **Radio** (tens of thousands of web radios by country, genre or name
+  from radio-browser.info, favourites, a default one, a sleep timer; it plays on the phone or
+  PC, or on the board's speakers and Bluetooth speakers, where the board itself plays MP3 and
+  AAC; the board's screen shows what plays with moving sound waves, an e-ink the station's
+  name and logo). **Playlists** (YouTube videos and playlists saved by link, played by
+  YouTube's own player). **Voice Notes** (record with the phone, an audio file or the board's
+  microphone, listen again; saved in /Voice notes on the microSD). **Vocalino** (voice
+  commands in Italian or English, understood by Whisper on the phone or PC: nothing goes to a
+  server; the phone's recorder, an audio file, the browser's microphone where allowed, or voice
+  notes and texts to your own Telegram bot. Weather, Bitcoin and your stocks, time, the board's
+  stats, a briefing of the day, your own commands ("protocols"), "metti la radio" (it opens
+  Radio on that station) and "metti la playlist"; it reuses the place of Weather and the
+  symbols of BTC etc. It looks things up on Wikipedia, and it can chat: with a tiny AI that
+  runs on the phone or PC (Qwen 0.5B, free, offline after a 500 MB download, slow and a bit
+  silly), or with Claude through your own API key. Answers aloud, and on the board's screen
+  with Vocalino's eyes: they look around, show the time, and fall asleep when nobody is there).
   Also: **Image Compressor** (JPEG, PNG and WebP much smaller without visible loss:
   MozJPEG, WebP, OxiPNG; the phone or PC does the work, the board keeps the files).
 - **Office**: **PDF Tools** (scan paper with the phone's camera: the page is found, cropped,
@@ -162,8 +163,8 @@ also in every release as `quasios-script-apps.zip`:
 ### No screen needed
 Every app works from its web page alone: the screen is an extra. With a
 screen: intro animations, a screen saver, clock and date pages, 180° rotation.
-E-ink screens (SSD1680, 2.13" and 2.9") are supported too (written and tested
-in simulation, not yet on a real panel).
+E-ink screens are supported too: SSD1680 (2.13" and 2.9", written and tested in
+simulation) and JD79660 four-colour panels (the WeAct 1.54" 200x200, tested on a real panel).
 
 ### Install and update from one page
 The [web installer](https://zapirio.github.io/QuasiOS/) (Chrome or Edge, USB
@@ -189,7 +190,11 @@ See [docs/INSTALL.md](docs/INSTALL.md#6-updating).
 | Storage | microSD (FAT32), on the same SPI bus as the screen |
 | USB | USB-C, the chip's own USB serial |
 
-Other boards: pins and features live in one profile, [`src/board.h`](src/board.h).
+Other boards: pins and features live in one profile, [`src/board.h`](src/board.h). Besides
+QuasiPC there are profiles for the Waveshare ESP32-S3-LCD-1.47 and for the classic
+**ESP32 DevKit** (ESP-WROOM-32, 4 MB), here with a wired 1.54" four-colour e-ink
+(WeAct, 200x200, JD79660) and a microSD breakout on the same SPI bus: SCK 18,
+MOSI 23, MISO 19; e-ink CS 5, DC 16, RST 17, BUSY 4; microSD CS 13.
 👉 **[Get what you need](https://www.zapirio.com/esp32-shop/)**: the boards QuasiOS is tested on, the parts and the 3D-printed case.
 
 ---

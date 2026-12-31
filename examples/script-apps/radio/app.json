@@ -1,0 +1,18 @@
+{
+  "api": 1,
+  "id": "radio",
+  "name": "Radio",
+  "version": "1.0",
+  "author": "Zapirio",
+  "icon": "📻",
+  "color": "#f97316",
+  "category": "File and Media",
+  "description": "Web radio: thousands of stations, your favourites, a timer. It plays on the phone or PC, or on the board's speakers and Bluetooth speakers (Settings > Sound), where the board plays MP3 and AAC itself. The screen shows what plays; the button: play / pause, next.",
+  "hardware": [],
+  "permissions": [
+    "screen",
+    "button",
+    "web",
+    "storage"
+  ]
+}

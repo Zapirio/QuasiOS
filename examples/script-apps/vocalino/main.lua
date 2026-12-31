@@ -1,19 +1,11 @@
--- Vocalino: voice and sound. Now: the web radio, and YouTube (videos and playlists saved here,
--- played by YouTube's own player, which the system page shows above the app: qa.yt).
--- The radio plays on the phone or computer that opens the page (and on its Bluetooth speakers):
--- the board keeps the favourites and the default station, and shows on its screen what plays,
--- with bars that move. Its button: short = play / pause, long = the next favourite (the page
--- does it: it asks here every second or two).
--- The list of the radios is radio-browser.info's (free, made by its users), asked by the page.
--- The voice: the page understands it (Whisper, a small AI that runs on the phone or PC) and does
--- what it asks; here: the settings, the user's own commands, the Telegram bot (its key only for
--- the master), and Vocalino's eyes on the screen while it listens, thinks and answers.
-local fav, def, vol = {}, "", 80
-local yt, ytSeq = {}, 1                            -- YouTube: {id, v (video), list (playlist), name}
-local now = { name = "", info = "", st = "off", src = "radio" }   -- st: off | load | play | pause | err
-local MAXYT = 100
+-- Vocalino: the voice of the QuasiPC, with eyes on the board's screen. The page understands what is
+-- said (Whisper, a small AI that runs on the phone or PC) and does it: the weather, Bitcoin and the
+-- stocks, the time, the stats, a briefing, Wikipedia, a chat (a tiny local AI or Claude), the user's
+-- own commands. "Metti la radio" / "metti la playlist" open the Radio or Playlists app (qa.openApp).
+-- Here: the settings, the user's own commands, the Telegram bot (its key only for the master), and
+-- Vocalino's eyes on the screen while it listens, thinks and answers.
+-- Its button: short = the page listens 5 s with the board's microphone (if the board has one).
 local cmd, cmdSeq = "", 0
-local MAXFAV = 50
 -- the voice
 local vc = { lang = "it", model = "tiny", speak = true, place = { name = "", lat = 0, lon = 0 }, cmds = {},
              chat = "off", cmodel = "claude-opus-5-5", web = false }   -- chat: off | local | claude
@@ -26,71 +18,12 @@ local MAXCMD = 20
 local function str(x, n) return tostring(x or ""):gsub("[%c]", " "):sub(1, n) end
 local function saveV() files.write("voice.json", json.encode({ vc = vc, tg = tg, ai = ai })) end
 
-local function save() files.write("radio.json", json.encode({ fav = fav, def = def, vol = vol })) end
-local function saveYt() files.write("youtube.json", json.encode({ seq = ytSeq, list = yt })) end
-local function okV(v) return type(v) == "string" and #v == 11 and v:match("^[%w_%-]+$") ~= nil end
-local function okL(l) return type(l) == "string" and #l >= 10 and #l <= 64 and l:match("^[%w_%-]+$") ~= nil end
-local function ytFind(id) for i, x in ipairs(yt) do if x.id == id then return x, i end end end
-local function station(s)                          -- only what is needed, cut to size
-  if type(s) ~= "table" then return nil end
-  local u = tostring(s.url or "")
-  if not u:match("^https?://") or #u > 400 then return nil end
-  return { id = tostring(s.id or ""):sub(1, 40), name = tostring(s.name or "?"):sub(1, 80), url = u,
-           icon = tostring(s.icon or ""):sub(1, 300), cc = tostring(s.cc or ""):sub(1, 2),
-           tags = tostring(s.tags or ""):sub(1, 60), codec = tostring(s.codec or ""):sub(1, 10),
-           kbps = tonumber(s.kbps) or 0, hls = s.hls and true or false }
-end
-
 -- ------------------------------------------------------------------ the screen
-local dirty, barsAt, heights, barsAll = true, 0, {}, false
+-- Vocalino's face: two eyes (they blink; they look up while it thinks) and what it says. Between
+-- answers it looks around and shows the time, and falls asleep after 10 minutes with nobody (eyes
+-- shut); a word or the button wakes it.
+local dirty, barsAt = true, 0
 local function k() return screen.height >= 150 and 2 or 1 end
-local function bars(force)
-  local W, H, K = screen.width, screen.height, k()
-  local n = 12
-  local bw = (W - 4) // n
-  local top, bottom = H - 22 * K, H - 2
-  local maxh = bottom - top
-  for i = 1, n do
-    local h
-    if now.st == "play" then
-      local old = heights[i] or 0
-      h = math.max(2, math.min(maxh, (old + math.random(2, maxh)) // 2))
-    else
-      h = 2
-    end
-    if force or h ~= heights[i] then
-      heights[i] = h
-      local x = 2 + (i - 1) * bw
-      screen.fill(x, top, bw - 2, maxh - h, screen.BLACK)
-      screen.fill(x, bottom - h, bw - 2, h, now.st == "play" and (h > maxh * 3 // 4 and screen.HI or screen.FG) or screen.DIM)
-    end
-  end
-end
-local function draw()
-  if not screen.on() then return end
-  local W, H, K = screen.width, screen.height, k()
-  screen.clear(screen.BLACK)
-  screen.text("VOCALINO", 1, 1, K, screen.DIM)
-  local tag = ({ play = now.src == "yt" and "PLAYING" or "LIVE", pause = "PAUSED", load = "TUNING...", err = "NO SIGNAL", off = "RADIO" })[now.st] or "RADIO"
-  screen.text(tag, W - screen.textwidth(tag, K) - 1, 1, K, now.st == "play" and screen.HI or screen.DIM)
-  local name = now.name ~= "" and now.name:upper() or "OPEN THE PAGE"
-  local info = now.name ~= "" and now.info:upper() or "ON A PHONE OR PC"
-  local s = 3 * K
-  while s > K and screen.textwidth(name, s) > W - 4 do s = s - 1 end
-  local cols = (W - 4) // (6 * s)
-  screen.text(name:sub(1, cols), 2, 11 * K, s, screen.FG)
-  local y = 11 * K + 8 * s + 2 * K
-  if #name > cols and y + 8 * s < H - 24 * K then   -- a long name: a second line
-    screen.text(name:sub(cols + 1, 2 * cols), 2, y, s, screen.FG)
-    y = y + 8 * s + 2 * K
-  end
-  screen.text(info:sub(1, (W - 4) // (6 * K)), 2, y, K, screen.DIM)
-  barsAll = true    -- the bars in the next call (big letters are slow: ~20 ms)
-end
-
--- Vocalino's face: two eyes (they blink; they look up while it thinks) and what it says. It is
--- also the home screen when nothing plays: it looks around, shows the time and what is paused,
--- and falls asleep after 10 minutes with nobody (eyes shut); a word or the button wakes it.
 local blinkAt, blinking, faceShown, looked, textDirty, textAt, faceMode = 0, false, false, 0, false, 0, ""
 local gaze, gazeAt, lastAct, asleep, pageAt, shownMin, wasAns = 0, 0, 0, false, -100000, -1, false
 local DAYS = { "SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT" }
@@ -100,7 +33,6 @@ local function act() lastAct = time.millis(); if asleep then asleep = false; dir
 -- in 3 calls when the mode changes, the text strip alone when only the words change (4 times a
 -- second at most), the eyes alone when they blink or move.
 local function answering() return face.mode ~= "idle" or time.millis() - face.at < 15000 end
-local function faceOn() return answering() or not (now.st == "play" or now.st == "load") end
 local function eye(cx, cy, w, h, c)
   local r = math.min(w, h) // 2
   if h <= 2 * r + 1 and w <= 2 * r + 1 then screen.circle(cx, cy, r, c, true) return end
@@ -139,8 +71,7 @@ local function faceText()
     local d = time.valid() and time.date() or nil
     local l1 = d and string.format("%02d:%02d %s %d %s", d.hour, d.min, DAYS[d.wday] or "", d.day, MONTHS[d.month] or "") or ""
     shownMin = d and d.min or -1
-    local l2 = now.name ~= "" and now.name:upper() .. (now.st == "pause" and " (PAUSED)" or now.st == "err" and " (NO SIGNAL)" or "")
-      or (time.millis() - pageAt < 10000 and "SAY OR WRITE A COMMAND" or "OPEN THE PAGE ON A PHONE")
+    local l2 = time.millis() - pageAt < 10000 and "SAY OR WRITE A COMMAND" or "OPEN THE PAGE ON A PHONE"
     t = l1 .. string.rep(" ", math.max(1, cols - #l1)) .. l2
   end
   local y = H - 24 * K
@@ -172,22 +103,6 @@ function start()
   -- (by default Lua lets it grow to twice what is used, then a long collection: with a
   -- redraw in the same call it could pass the 50 ms)
   collectgarbage("incremental", 120, 300)
-  local s = files.exists("radio.json") and json.decode(files.read("radio.json") or "")
-  if type(s) == "table" then
-    for _, x in ipairs(s.fav or {}) do local st = station(x) if st then fav[#fav + 1] = st end end
-    def = tostring(s.def or "")
-    vol = tonumber(s.vol) or 80
-  end
-  for _, f in ipairs(fav) do if f.id == def then now.name, now.info = f.name, "PRESS PLAY ON THE PAGE" end end
-  local y = files.exists("youtube.json") and json.decode(files.read("youtube.json") or "")
-  if type(y) == "table" then
-    ytSeq = tonumber(y.seq) or 1
-    for _, x in ipairs(y.list or {}) do
-      if type(x) == "table" and (okV(x.v) or okL(x.list)) then
-        yt[#yt + 1] = { id = tonumber(x.id) or 0, v = okV(x.v) and x.v or "", list = okL(x.list) and x.list or "", name = tostring(x.name or ""):sub(1, 120) }
-      end
-    end
-  end
   local v = files.exists("voice.json") and json.decode(files.read("voice.json") or "")
   if type(v) == "table" then
     if type(v.vc) == "table" then
@@ -210,23 +125,20 @@ function start()
       end
     end
   end
-  draw()
+  dirty = true
 end
 local step = 0    -- the face is drawn in 3 ticks: frame and title, eyes, text
-local function anyDraw()
-  if faceOn() then faceShown = true; faceDraw(); step = 1 else faceShown = false; step = 0; draw() end
-end
+local function anyDraw() faceShown = true; faceDraw(); step = 1 end
 function redraw() anyDraw() end
 function tick(ms)
   local t = time.millis()
   if face.mode ~= "idle" and t - face.at > 120000 then face.mode = "idle"; dirty = true end   -- the page went away
-  if faceShown ~= faceOn() or (faceShown and face.mode ~= faceMode) then dirty = true end
+  if faceShown and face.mode ~= faceMode then dirty = true end
   local an = answering()
   if an ~= wasAns then wasAns = an; textDirty = true end        -- the answer's 15 s are over: the clock again
   if dirty then dirty = false; textDirty = false; anyDraw() return end
   if collectgarbage("count") > 72 then collectgarbage() return end   -- ~1 ms: RAM stays far from the 96 KB
   if not screen.on() then return end
-  if barsAll then barsAll = false; if not faceShown then bars(true) end return end
   if step == 1 then step = 2; eyes() return end
   if step == 2 then step = 0; textAt = t; faceText() return end
   if faceShown and textDirty and t - textAt > 250 then textDirty = false; textAt = t; faceText() return end
@@ -243,102 +155,17 @@ function tick(ms)
     if face.mode == "think" and t - barsAt > 400 then barsAt = t; looked = looked + 1; eyes()
     elseif not blinking and t - blinkAt > 3500 + (looked % 4) * 700 and face.mode ~= "think" then blinking, blinkAt = true, t; looked = looked + 1; eyes()
     elseif blinking and t - blinkAt > 140 then blinking = false; eyes() end
-  elseif now.st == "play" and t - barsAt > 110 then barsAt = t; bars(false) end
+  end
 end
 function button(kind)
   act()
-  cmd = kind == "long" and "next" or "toggle"
-  cmdSeq = cmdSeq + 1
+  if kind == "short" then cmd = "listen"; cmdSeq = cmdSeq + 1 end
 end
 
 -- ------------------------------------------------------------------ for the page
-web.on("/state", "read", function(req)
+web.on("/state", "read", function(req)            -- the page asks every second or two: the button
   pageAt = time.millis()
-  return { fav = fav, def = def, vol = vol, cmd = cmd, seq = cmdSeq, yt = yt }
-end)
-web.on("/now", "read", function(req)              -- what plays, for the screen
-  local a = json.decode(req.body or "") or {}
-  local st = tostring(a.st or "off")
-  if not ({ off = 1, load = 1, play = 1, pause = 1, err = 1 })[st] then st = "off" end
-  local name, info = tostring(a.name or ""):sub(1, 80), tostring(a.info or ""):sub(1, 60)
-  local src = a.src == "yt" and "yt" or "radio"
-  pageAt = time.millis()
-  if name ~= now.name or info ~= now.info or st ~= now.st or src ~= now.src then
-    if st ~= now.st then act() end
-    now.name, now.info, now.st, now.src = name, info, st, src
-    dirty = true
-  end
-  return { ok = true }
-end)
-web.on("/fav", "write", function(req)             -- {station} adds it, {id, del = true} removes it
-  local a = json.decode(req.body or "") or {}
-  if a.del then
-    for i, f in ipairs(fav) do if f.id == a.id then table.remove(fav, i) break end end
-    if def == a.id then def = "" end
-  else
-    local st = station(a.station)
-    if not st then return 400, "text/plain", "Not a radio" end
-    for _, f in ipairs(fav) do if f.id == st.id then return { ok = true } end end
-    if #fav >= MAXFAV then return 409, "text/plain", "At most " .. MAXFAV .. " favourites" end
-    fav[#fav + 1] = st
-    if def == "" then def = st.id end
-  end
-  save()
-  return { ok = true }
-end)
-web.on("/def", "write", function(req)             -- {id}: the radio that is ready when the app opens
-  local a = json.decode(req.body or "") or {}
-  def = tostring(a.id or "")
-  save()
-  return { ok = true }
-end)
-web.on("/move", "write", function(req)            -- {id, by = -1 | 1}: the order of the favourites
-  local a = json.decode(req.body or "") or {}
-  for i, f in ipairs(fav) do
-    if f.id == a.id then
-      local j = i + (tonumber(a.by) or 0)
-      if j >= 1 and j <= #fav then fav[i], fav[j] = fav[j], fav[i] end
-      break
-    end
-  end
-  save()
-  return { ok = true }
-end)
-web.on("/vol", "read", function(req)
-  local v = tonumber((json.decode(req.body or "") or {}).v)
-  if v then vol = math.max(0, math.min(100, math.floor(v))); save() end
-  return { ok = true }
-end)
-
--- YouTube: what is saved (the page plays it with YouTube's player)
-web.on("/ytadd", "write", function(req)           -- {v, list, name}
-  local a = json.decode(req.body or "") or {}
-  local v, l = okV(a.v) and a.v or "", okL(a.list) and a.list or ""
-  if v == "" and l == "" then return 400, "text/plain", "Not a YouTube link" end
-  for _, x in ipairs(yt) do if x.v == v and x.list == l then return 409, "text/plain", "Already in the list" end end
-  if #yt >= MAXYT then return 409, "text/plain", "At most " .. MAXYT .. " links" end
-  yt[#yt + 1] = { id = ytSeq, v = v, list = l, name = tostring(a.name or ""):sub(1, 120) }
-  ytSeq = ytSeq + 1
-  saveYt()
-  return { ok = true }
-end)
-web.on("/ytdel", "write", function(req)           -- {id}
-  local _, i = ytFind(tonumber((json.decode(req.body or "") or {}).id) or -1)
-  if i then table.remove(yt, i); saveYt() end
-  return { ok = true }
-end)
-web.on("/ytmove", "write", function(req)          -- {id, by}
-  local a = json.decode(req.body or "") or {}
-  local _, i = ytFind(tonumber(a.id) or -1)
-  local j = i and i + (tonumber(a.by) or 0)
-  if j and j >= 1 and j <= #yt then yt[i], yt[j] = yt[j], yt[i]; saveYt() end
-  return { ok = true }
-end)
-web.on("/ytname", "read", function(req)           -- {id, name}: the title YouTube's player told (once)
-  local a = json.decode(req.body or "") or {}
-  local x = ytFind(tonumber(a.id) or -1)
-  if x and x.name == "" then x.name = tostring(a.name or ""):sub(1, 120); saveYt() end
-  return { ok = true }
+  return { cmd = cmd, seq = cmdSeq }
 end)
 
 -- ------------------------------------------------------------------ the voice

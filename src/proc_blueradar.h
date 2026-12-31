@@ -403,7 +403,7 @@ async function closeApp(){if(!confirm('Close Blue Radar and go back to the NAS?'
  const r=await fetch('/os/exit',{method:'POST'});if(!r.ok)return alert(await r.text());
  $('ov').classList.remove('hide');clearInterval(T);
  setTimeout(()=>{$('ovp').innerHTML='Closing Blue Radar...<br><br>'+backHint(m).replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';')},15000);
- setTimeout(function poll(){fetch('/os/ping',{cache:'no-store'}).then(r=>r.json()).then(j=>j.proc=='nas'?location.replace('/'):setTimeout(poll,1500)).catch(()=>setTimeout(poll,1500))},4000)}
+ setTimeout(function poll(){fetch('/os/ping',{cache:'no-store',signal:AbortSignal.timeout?AbortSignal.timeout(2500):null}).then(r=>r.json()).then(j=>j.proc=='nas'?location.replace('/'):setTimeout(poll,1500)).catch(()=>setTimeout(poll,1500))},4000)}
 const T=setInterval(update,2000);update();me();
 </script></body></html>)HTML";
 #include "gz/proc_blueradar.h"   // the same pages, gzip-compressed (tools/gzpages.py)

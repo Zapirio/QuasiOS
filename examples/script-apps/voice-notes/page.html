@@ -1,0 +1,85 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>Voice Notes</title>
+<link rel="stylesheet" href="/os/app.css?1"><style>
+body{margin:0;--acc:#14b8a6}.wrap{padding-top:4px}*{box-sizing:border-box}html,body{overflow-x:hidden}
+.recs{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.mic{font-size:1.15em;padding:14px 20px;border-radius:30px}.mic.rec{background:#ef4444;animation:pu 1s infinite}@keyframes pu{50%{opacity:.6}}
+#tmr{font:700 1.4em ui-monospace,monospace;color:#ef4444}
+.pl{background:var(--card);border-radius:16px;padding:12px;margin:8px 0;position:sticky;top:0;z-index:2;box-shadow:0 4px 14px #0006}
+.pl audio{width:100%;margin-top:6px}.pl .nm{font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.st{display:flex;gap:10px;align-items:center;padding:8px 4px;border-bottom:1px solid var(--line)}.st:last-child{border:0}.st>div{flex:1;min-width:0}
+.st.on .nm{color:var(--acc)}.nm{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.st small{color:var(--mut);display:block}
+.ib{background:none;border:0;color:var(--fg);font-size:1.25em;cursor:pointer;padding:4px 6px;flex:none}.ib.warn{color:#ef4444}
+.hint{font-size:.8em;color:var(--mut);margin:10px 2px}
+</style></head><body><div class="wrap">
+<div class="pl hide" id="pl"><div class="nm" id="pn"></div><audio id="au" controls preload="none"></audio></div>
+<div class="card">
+ <div class="recs">
+  <button class="btn pri mic hide" id="brec" onclick="recBtn()">&#127908; Record</button>
+  <label class="btn pri mic" id="bcap">&#127908; Record<input type="file" accept="audio/*" capture style="display:none" onchange="fileIn(this,true)"></label>
+  <button class="btn pri mic hide" id="bmic" onclick="boardRec()">&#127908; QuasiPC (10 s)</button>
+  <label class="btn mic" style="background:var(--line)">&#128193; Audio file<input type="file" accept="audio/*" style="display:none" onchange="fileIn(this,false)"></label>
+  <span id="tmr" class="hide">0:00</span>
+ </div>
+ <p class="mut" id="rst" style="font-size:.85em;margin:8px 0 0"></p>
+</div>
+<h3>&#128221; Your notes</h3><div class="card" id="nl"><p class="mut" style="margin:4px">Loading...</p></div>
+<div class="btns"><button class="btn" onclick="qa.openFolder(DIR)">&#128194; Open the folder in the NAS</button></div>
+<details class="card"><summary>&#10067; How to record</summary><div class="hint" style="font-size:.88em;color:var(--fg)">
+ <p style="margin:6px 0">Browsers give the microphone only to <b>https</b> pages, and the QuasiPC is http. So:</p>
+ <ul style="padding-left:20px">
+  <li><b>&#127908; Record</b> on a phone opens its recorder: speak, stop, confirm. The note is saved here.</li>
+  <li><span id="live">On Chrome (Android or PC) the microphone can work right on this page: open <code>chrome://flags/#unsafely-treat-insecure-origin-as-secure</code>, write there <code>http://quasipc.local</code> and the QuasiPC's address, Enabled, Relaunch. Then <b>Record</b> records here (up to 10 minutes).</span></li>
+  <li><b>QuasiPC</b> (if the board has a microphone: Settings &gt; Advanced settings &gt; Board audio): 10 seconds by the board. Its button does the same.</li>
+ </ul>
+ <p style="margin:6px 0">The notes are files on the microSD, in <b>/Voice notes</b>: the NAS shows, plays and shares them. Saving needs the "can edit" level. Transcription and correction with AI will come later.</p>
+</div></details>
+</div>
+<script src="/app/qa.js"></script><script>
+const $=id=>document.getElementById(id),esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'})[c]);
+const DIR='/Voice notes',AUD=/\.(webm|ogg|oga|opus|m4a|mp4|aac|wav|mp3|flac|amr|3gp)$/i;
+let NOTES=[],CUR='',URL0='',RECON=false,RT=0,R0=0,SEQ=-1,MIC=false,DEL='',DELT=0;
+const now=(mode,text)=>qa.post('/now',{mode,text:text||'',n:NOTES.length}).catch(()=>{});
+const pad=n=>String(n).padStart(2,'0');
+const stamp=()=>{const d=new Date();return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())} ${pad(d.getHours())}.${pad(d.getMinutes())}.${pad(d.getSeconds())}`};
+function ext(type,name){const m=/\.([a-z0-9]{2,5})$/i.exec(name||'');if(m&&AUD.test('.'+m[1]))return m[1].toLowerCase();
+ type=type||'';return /webm/.test(type)?'webm':/ogg|opus/.test(type)?'ogg':/mp4|m4a|aac/.test(type)?'m4a':/wav/.test(type)?'wav':/mpeg|mp3/.test(type)?'mp3':/amr/.test(type)?'amr':/3gp/.test(type)?'3gp':'webm'}
+const size=n=>n<1048576?Math.max(1,Math.round(n/1024))+' KB':(n/1048576).toFixed(1)+' MB';
+const title=n=>n.replace(AUD,'');
+// ---- saving: straight on the microSD (/Voice notes), never over another note
+async function save(blob,name){$('rst').textContent='Saving...';
+ const base=name?name.replace(/[\\/:*?"<>|]/g,'_').replace(AUD,'').slice(0,80):stamp(),e=ext(blob.type,name);
+ try{let p=DIR+'/'+base+'.'+e;if(NOTES.some(x=>x.n==base+'.'+e))p=DIR+'/'+base+' '+stamp()+'.'+e;
+  await qa.fs.put(p,blob,false);$('rst').textContent='Saved: '+title(p.split('/').pop())+' ('+size(blob.size)+')';await list()}
+ catch(e){$('rst').textContent='';qa.toast('Not saved: '+e.message,1)}}
+// ---- recording
+async function recBtn(){const b=$('brec');
+ if(!RECON){try{await qa.record('start');RECON=true;b.classList.add('rec');b.innerHTML='&#9632; Stop';R0=Date.now();$('tmr').classList.remove('hide');tmr();RT=setInterval(tmr,500);now('rec')}catch(e){qa.toast(e.message,1)}return}
+ RECON=false;clearInterval(RT);$('tmr').classList.add('hide');b.classList.remove('rec');b.innerHTML='&#127908; Record';now('idle');
+ try{const blob=await qa.record('stop');if(blob&&blob.size)await save(blob)}catch(e){qa.toast(e.message,1)}}
+function tmr(){const s=(Date.now()-R0)/1000|0;$('tmr').textContent=(s/60|0)+':'+pad(s%60);if(s>=600&&RECON)recBtn()}   // the system stops at 10 minutes
+let BREC=false;
+async function boardRec(){if(BREC)return;BREC=true;const b=$('bmic');b.classList.add('rec');now('rec','QuasiPC microphone');$('rst').textContent='Speak near the QuasiPC (10 seconds)...';
+ try{const blob=await qa.boardMic(10);await save(blob)}catch(e){$('rst').textContent='';qa.toast(e.message,1)}
+ b.classList.remove('rec');BREC=false;now('idle')}
+function fileIn(inp,rec){const f=inp.files&&inp.files[0];inp.value='';if(f)save(f,rec?'':f.name)}
+// ---- the list
+async function list(){let l=[];try{l=await qa.fs.list(DIR)}catch(e){l=[]}   // no folder yet: no notes
+ NOTES=(Array.isArray(l)?l:[]).filter(x=>!x.d&&AUD.test(x.n)).sort((a,b)=>(b.t||0)-(a.t||0)||b.n.localeCompare(a.n));
+ $('nl').innerHTML=NOTES.length?NOTES.map((x,i)=>`<div class="st${x.n==CUR?' on':''}"><div onclick="play(${i})" style="cursor:pointer"><div class="nm">${esc(title(x.n))}</div><small>${size(x.s||0)}${x.t?' \u00b7 '+new Date(x.t*1000).toLocaleString([], {dateStyle:'short',timeStyle:'short'}):''}</small></div>
+  <button class="ib" title="Play" onclick="play(${i})">&#9654;</button><button class="ib" title="Save on this device" onclick="dl(${i})">&#11015;</button><button class="ib${DEL==x.n?' warn':''}" title="Delete" onclick="del(${i})">&#128465;</button></div>`).join('')
+  :'<p class="mut" style="margin:4px">No notes yet: record one above.</p>';
+ now(RECON||BREC?'rec':CUR&&!$('au').paused?'play':'idle',CUR&&!$('au').paused?title(CUR):'')}
+async function play(i){const x=NOTES[i];if(!x)return;CUR=x.n;$('pl').classList.remove('hide');$('pn').textContent=title(x.n);list();
+ try{const b=await qa.fs.get(DIR+'/'+x.n);if(URL0)URL.revokeObjectURL(URL0);URL0=URL.createObjectURL(b);const a=$('au');a.src=URL0;await a.play()}catch(e){qa.toast(e.name=='NotAllowedError'?'Tap \u25B6 to listen':e.message,e.name!='NotAllowedError')}}
+$('au').addEventListener('play',()=>now('play',title(CUR)));$('au').addEventListener('pause',()=>now('idle'));$('au').addEventListener('ended',()=>now('idle'));
+async function dl(i){const x=NOTES[i];try{await qa.download(x.n,await qa.fs.get(DIR+'/'+x.n))}catch(e){qa.toast(e.message,1)}}
+// no confirm() in an app (the page is isolated): tap the bin twice
+async function del(i){const x=NOTES[i];if(DEL!=x.n||Date.now()-DELT>5000){DEL=x.n;DELT=Date.now();list();return qa.toast('Tap the bin again to delete "'+title(x.n)+'"')}
+ DEL='';try{await qa.fs.rm(DIR+'/'+x.n);if(CUR==x.n){$('au').pause();$('pl').classList.add('hide');CUR=''}qa.toast('Deleted');list()}catch(e){qa.toast(e.message,1)}}
+// ---- the board: microphone, and its button (short = 10 s with the board's microphone)
+async function poll(){try{const s=await qa.get('/state');MIC=!!s.mic;$('bmic').classList.toggle('hide',!MIC);
+  if(SEQ<0)SEQ=s.seq;else if(s.seq!=SEQ){SEQ=s.seq;if(s.cmd=='rec'){if(MIC)boardRec();else qa.toast('This QuasiPC has no microphone (Settings > Advanced settings > Board audio)',1)}}}catch(e){}}
+qa.ready.then(()=>{$('brec').classList.toggle('hide',!qa.canRecord);$('bcap').classList.toggle('hide',qa.canRecord)});
+poll();setInterval(poll,1500);list();
+</script></body></html>

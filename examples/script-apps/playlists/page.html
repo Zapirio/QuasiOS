@@ -1,0 +1,90 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>Playlists</title>
+<link rel="stylesheet" href="/os/app.css?1"><style>
+body{margin:0;--acc:#ef4444}.wrap{padding-top:4px}*{box-sizing:border-box}
+.pl{background:var(--card);border-radius:16px;padding:14px;margin:8px 0;position:sticky;top:0;z-index:2;box-shadow:0 4px 14px #0006}
+.pl .row{display:flex;gap:12px;align-items:center}.pl .nm{font-weight:700;font-size:1.1em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pl small,.st small{color:var(--mut);display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.big{width:56px;height:56px;border-radius:50%;border:0;background:var(--acc);color:#fff;font-size:1.6em;cursor:pointer;flex:none}
+.ic{width:44px;height:44px;border-radius:10px;object-fit:cover;background:var(--line);flex:none;display:flex;align-items:center;justify-content:center;font-size:1.3em}
+.st{display:flex;gap:10px;align-items:center;padding:8px 4px;border-bottom:1px solid var(--line)}.st:last-child{border:0}.st>div{flex:1;min-width:0}
+.st.on .nm{color:var(--acc)}.nm{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ib{background:none;border:0;color:var(--fg);font-size:1.25em;cursor:pointer;padding:4px 6px;flex:none}
+.ctl{display:flex;gap:10px;align-items:center;margin-top:10px;flex-wrap:wrap}.ctl input[type=range]{flex:1;min-width:120px}
+.srch{display:flex;gap:6px;flex-wrap:wrap}.srch input{flex:2 1 140px;min-width:0}
+html,body{overflow-x:hidden}.hint{font-size:.8em;color:var(--mut);margin:10px 2px}
+.th{width:64px;height:36px;border-radius:6px;object-fit:cover;flex:none;background:var(--line)}
+.sm{width:40px;height:40px;border-radius:50%;border:1px solid var(--line);background:none;color:var(--fg);font-size:1.05em;cursor:pointer;flex:none}
+</style></head><body><div class="wrap">
+<div class="pl">
+ <div class="row"><div class="ic" id="pic">&#9654;</div><div style="flex:1;min-width:0"><div class="nm" id="pn">Nothing playing</div><small id="pi">Add a video or a playlist below</small></div>
+  <button class="sm" onclick="prev()" title="Previous">&#9198;</button><button class="big" id="pb" onclick="toggle()" title="Play / pause">&#9654;</button><button class="sm" onclick="next()" title="Next">&#9197;</button></div>
+ <div class="ctl"><span>&#128264;</span><input type="range" id="vol" min="0" max="100" value="80" oninput="qa.yt('vol',{v:+this.value})">
+  <select id="slp" onchange="sleepSet()" style="width:auto"><option value="0">&#9201; No timer</option><option value="15">Stop in 15 min</option><option value="30">Stop in 30 min</option><option value="60">Stop in 1 hour</option><option value="90">Stop in 1 h 30</option></select></div>
+</div>
+<div class="card"><div class="srch"><input id="yu" placeholder="Paste a YouTube link: a video or a playlist" style="flex:3 1 200px"><input id="yn" placeholder="Name (optional)" style="flex:1 1 120px"><button class="btn pri" onclick="ytAdd()">Add</button></div>
+ <p class="hint" style="margin:8px 0 0">YouTube's own player opens above, with YouTube's ads (none with YouTube Premium, if this browser is logged in). A video ends: the next one of the list starts. A playlist plays all its videos. With the phone's screen off YouTube usually pauses.</p></div>
+<div class="card" id="yl"></div>
+<p class="hint">On the QuasiPC's screen you see what plays; its button: short = play / pause, long = the next one.</p>
+</div>
+<script src="/app/qa.js"></script><script>
+const $=id=>document.getElementById(id),esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'})[c]);
+let S={yt:[]},SEQ=-1,YTJ='',YI=null,YS={st:-1},SLEEP=0;
+const ytName=x=>x?(x.name||(x.list&&!x.v?'YouTube playlist':'YouTube video')):'';
+const thumb=x=>x&&x.v?'https://i.ytimg.com/vi/'+x.v+'/mqdefault.jpg':'';
+const tm=n=>(n/60|0)+':'+String(n%60|0).padStart(2,'0');
+function show(){const x=YI,st=YS.st,on=st==1||st==3;
+ $('pn').textContent=x?(YS.title||ytName(x)):'Nothing playing';
+ $('pi').textContent=!x?'Add a video or a playlist below':st==2?'Paused':st==3?'Loading...':st==0?'Ended':st==-1?'Starting YouTube...':(YS.author||'YouTube')+(YS.d?' \u00b7 '+tm(YS.t)+' / '+tm(YS.d):'');
+ const th=YS.v?'https://i.ytimg.com/vi/'+YS.v+'/mqdefault.jpg':thumb(x);$('pic').innerHTML=th?`<img class="ic" src="${th}" onerror="this.parentNode.innerHTML='&#9654;'">`:'&#9654;';
+ $('pb').innerHTML=on?'&#10074;&#10074;':'&#9654;';markYt();
+ qa.post('/now',{st:!x?'off':on?(st==1?'play':'load'):st==2?'pause':'off',name:x?(YS.title||ytName(x)):'',info:x?'YOUTUBE'+(YS.author?' '+YS.author:''):''}).catch(()=>{})}
+function playYt(x){if(!x)return;YI=x;YS={st:-1};qa.yt('load',{v:x.v,list:x.list});qa.yt('vol',{v:+$('vol').value});show();
+ if('mediaSession' in navigator)try{navigator.mediaSession.metadata=new MediaMetadata({title:ytName(x),artist:'Playlists \u00b7 YouTube'})}catch(e){}}
+function toggle(){if(!YI){if(S.yt.length)playYt(S.yt[0]);else qa.toast('Add a video or a playlist first',1);return}
+ if(YS.st==1||YS.st==3)qa.yt('pause');else if(YS.st==-1)playYt(YI);else qa.yt('play')}
+function next(){if(YI&&YI.list)qa.yt('next');else ytStep(1)}
+function prev(){if(YI&&YI.list)qa.yt('prev');else ytStep(-1)}
+function ytStep(by){const l=S.yt;if(!l.length)return;const i=YI?l.findIndex(x=>x.id==YI.id):-1;playYt(l[(i+by+l.length)%l.length])}
+qa.onyt=s=>{const was=YS.st;YS=s||{st:-1};
+ if(YI&&!YI.name&&YS.title&&!YI.list){YI.name=YS.title;qa.post('/ytname',{id:YI.id,name:YS.title}).catch(()=>{})}
+ if(YS.st==0&&was!=0&&YI&&!YI.list&&S.yt.length>1)ytStep(1);   // a video ended: the next one
+ show()};
+if('mediaSession' in navigator)try{navigator.mediaSession.setActionHandler('play',toggle);navigator.mediaSession.setActionHandler('pause',toggle);navigator.mediaSession.setActionHandler('nexttrack',next);navigator.mediaSession.setActionHandler('previoustrack',prev)}catch(e){}
+function sleepSet(){clearTimeout(SLEEP);const m=+$('slp').value;if(m)SLEEP=setTimeout(()=>{if(YS.st==1||YS.st==3)qa.yt('pause');$('slp').value='0';qa.toast('Timer: stopped')},m*60000)}
+// ---- the list
+function parseYt(u){u=u.trim();let v='',l='';
+ try{const x=new URL(/^https?:/i.test(u)?u:'https://'+u),h=x.hostname.replace(/^(www|m|music)\./,'');
+  if(h=='youtu.be')v=x.pathname.slice(1,12);
+  else if(/(^|\.)youtube(-nocookie)?\.com$/.test(h)){v=x.searchParams.get('v')||'';const m=x.pathname.match(/^\/(shorts|embed|live)\/([\w-]{11})/);if(m)v=m[2];l=x.searchParams.get('list')||''}}catch(e){}
+ if(!v&&/^[\w-]{11}$/.test(u))v=u;if(!/^[\w-]{11}$/.test(v))v='';if(!/^[\w-]{10,64}$/.test(l))l='';
+ if(l)v='';   // a link with a list: the whole playlist
+ return{v,l}}
+async function ytAdd(){const p=parseYt($('yu').value);if(!p.v&&!p.l)return qa.toast('That is not a YouTube video or playlist link',1);
+ try{await qa.post('/ytadd',{v:p.v,list:p.l,name:$('yn').value.trim()});$('yu').value='';$('yn').value='';await load();qa.toast('Added')}catch(e){qa.toast(e.message,1)}}
+function drawYt(){const l=S.yt;
+ $('yl').innerHTML=l.length?l.map((x,i)=>`<div class="st yt" data-y="${x.id}">${x.v?`<img class="th" src="${thumb(x)}" loading="lazy">`:'<div class="th" style="display:flex;align-items:center;justify-content:center">&#9776;</div>'}
+  <div onclick="playYt(S.yt[${i}])" style="cursor:pointer"><div class="nm">${esc(ytName(x))}</div><small>${x.list?'Playlist':'Video'}</small></div>
+  <button class="ib" onclick="playYt(S.yt[${i}])" title="Play">&#9654;</button><button class="ib" title="Up" onclick="ytMv(${x.id},-1)">&#8593;</button><button class="ib" title="Remove" onclick="ytDel(${x.id})">&#10005;</button></div>`).join('')
+  :'<p class="mut" style="margin:4px">Nothing yet: paste the link of a video or of a playlist above (from the YouTube app: Share &gt; Copy link).</p>';markYt()}
+function markYt(){document.querySelectorAll('.st.yt').forEach(e=>e.classList.toggle('on',!!YI&&e.dataset.y==YI.id))}
+async function ytDel(id){try{await qa.post('/ytdel',{id});load()}catch(e){qa.toast(e.message,1)}}
+async function ytMv(id,by){try{await qa.post('/ytmove',{id,by});load()}catch(e){qa.toast(e.message,1)}}
+// ---- what Vocalino asks (qa.arg, once): {"play": "what was said"} -> that one by its name, or the first
+const norm=t=>String(t||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9\s]/g,' ').replace(/\s+/g,' ').trim();
+const STOPW=/\b(radio|accendi|metti|avvia|la|il|lo|le|play|start|the|put|on|playlist|video|youtube|di|del|della|official|music|musica|canzone|song|vocalino|ok)\b/g;
+const core=s=>norm(s).replace(STOPW,' ').replace(/\s+/g,' ').trim();
+function findName(t,list,nameOf){const tc=' '+core(t)+' ';let best=null,bs=0;
+ for(const x of list){const n=core(nameOf(x));if(!n)continue;if(tc.includes(' '+n+' '))return x;
+  const sc=n.split(' ').filter(w=>w.length>=3&&tc.includes(' '+w+' ')).length;if(sc>bs){bs=sc;best=x}}return best}
+function request(){let a=null;try{a=JSON.parse(qa.arg||'null')}catch(e){}if(!a||typeof a!='object'||a.play===undefined)return;
+ if(!S.yt.length)return qa.toast('Nothing saved yet: paste a YouTube link below',1);
+ playYt((a.play&&findName(String(a.play),S.yt,ytName))||S.yt[0])}
+// ---- the board: the list, and its button
+async function load(){try{S=await qa.get('/state');if(!Array.isArray(S.yt))S.yt=[];
+  if(SEQ<0)SEQ=S.seq;else if(S.seq!=SEQ){SEQ=S.seq;if(S.cmd=='next')next();else toggle()}
+  const k=JSON.stringify(S.yt);if(k!=YTJ){YTJ=k;drawYt()}}catch(e){}}
+setInterval(load,1500);
+$('yu').addEventListener('keydown',e=>{if(e.key=='Enter')ytAdd()});
+load().then(()=>{show();request()});
+</script></body></html>

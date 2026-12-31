@@ -204,6 +204,8 @@ code{color:var(--acc);word-break:break-all;font-size:.9em}
 <p class="help" id="aofh"></p>
 <div class="prow"><span>Time and date</span><select id="clk" onchange="scr('clk='+this.value)"><option value="0">Off</option><option value="1">Show</option></select></div>
 <p class="help" id="clkh"></p>
+<div class="prow"><span>Sound waves</span><select id="viz" onchange="scr('viz='+this.value)"><option value="0">Bars</option><option value="1">Line</option><option value="2">Off</option></select></div>
+<p class="help">While an app plays sound (Radio, Voice Notes...), its screen shows it moving. Bars or a line; only on a colour screen.</p>
 <div class="prow"><span>Brightness</span><b id="briv"></b></div><input type="range" id="bri" min="5" max="100" oninput="bright(this.value)">
 <div class="prow"><span>Blue-light filter</span><select id="flt" onchange="scr('flt='+this.value)">
 <option value="0">Off</option><option value="1">On (strong)</option><option value="2">Monochrome photos</option></select></div>
@@ -215,7 +217,7 @@ code{color:var(--acc);word-break:break-all;font-size:.9em}
 <div class="hide" id="tplSet">
 <h2>Settings<button class="ib x" onclick="closeSheet()">&#10005;</button></h2>
 <div class="tabs"><button data-t="net" onclick="stab('net')">Wi-Fi</button><button data-t="cli" onclick="stab('cli');clients()">Clients</button><button data-t="acc" onclick="stab('acc')">Users</button>
-<button data-t="dav" onclick="stab('dav')">Network drive</button><button data-t="dev" onclick="stab('dev');devices()">Devices</button><button data-t="lcd" onclick="stab('lcd')">Screen &amp; board</button></div>
+<button data-t="dav" onclick="stab('dav')">Network drive</button><button data-t="dev" onclick="stab('dev');devices()">Devices</button><button data-t="lcd" onclick="stab('lcd')">Screen</button><button data-t="snd" onclick="stab('snd');loadAud();loadCmp()">Sound</button><button data-t="adv" onclick="stab('adv');loadAud();loadCmp()">Advanced settings</button></div>
 
 <div data-p="net"><div class="sub" id="stast"></div>
 <label class="opt"><input type="radio" name="nm" value="0" onchange="nmv()"><div><b>Hotspot</b><small>The board creates its own Wi-Fi. Default.</small></div></label>
@@ -274,7 +276,7 @@ also while an app is open on the board (not the Wi-Fi Extender: then they wait a
 <option value="1,135,240,52,40,53,40,1,1,0">1.14&quot; 135x240 ST7789</option><option value="1,172,320,34,0,34,0,1,1,0">1.47&quot; 172x320 ST7789</option>
 <option value="1,240,280,0,20,0,20,1,1,0">1.69&quot; 240x280 ST7789</option><option value="1,240,240,0,0,0,80,1,1,0">1.3&quot; 240x240 ST7789</option>
 <option value="2,122,250,0,0,0,0,1,0,0">2.13&quot; e-ink 122x250 (SSD1680)</option><option value="2,128,296,0,0,0,0,1,0,0">2.9&quot; e-ink 128x296 (SSD1680)</option></select>
-<div class="two"><label class="field">Driver<select id="drv" onchange="einkOpts()"><option value="0">ST7735</option><option value="1">ST7789</option><option value="2">E-ink (SSD1680)</option></select></label>
+<div class="two"><label class="field">Driver<select id="drv" onchange="einkOpts()"><option value="0">ST7735</option><option value="1">ST7789</option><option value="2">E-ink</option></select></label>
 <label class="field">Rotation<select id="rot"><option>0</option><option>1</option><option>2</option><option>3</option></select></label>
 <label class="field">Width<input id="w" type="number"></label><label class="field">Height<input id="h" type="number"></label>
 <label class="field">Column offset<input id="c1" type="number"></label><label class="field">Row offset<input id="r1" type="number"></label>
@@ -283,7 +285,7 @@ also while an app is open on the board (not the Wi-Fi Extender: then they wait a
 <label class="field">Red/blue swapped<select id="bgr"><option value="1">Yes</option><option value="0">No</option></select></label></div>
 <div id="einkopts" class="hide"><div class="two"><label class="field">BUSY pin<select id="ebsy"><option value="-1">Not connected</option></select></label>
 <div class="field">Inks besides black and white<label><input type="checkbox" id="eikr"> Red</label><label><input type="checkbox" id="eiky"> Yellow</label></div></div>
-<p class="help">E-ink: CS, DC and RST on the screen's pins (14, 15, 21), BUSY on a free pin. The paper shows a QuasiOS logo and stays still; apps show only their name, unless made for e-ink. Offsets, inversion and red/blue don't apply. Red and yellow together (4-colour panels) need another driver: the pictures are ready, the driver isn't yet. Applying restarts the board.</p></div>
+<p class="help">E-ink: CS, DC and RST on the screen's pins, BUSY on a free pin. Black and white, or with red or yellow: SSD1680 panels; red and yellow together: JD79660 (4-colour panels, e.g. WeAct 1.54&quot;). The paper shows a QuasiOS logo and stays still; apps show only their name, unless made for e-ink (their page on the phone is the screen then). Offsets, inversion and red/blue don't apply. Applying restarts the board.</p></div>
 <div class="btns"><button class="btn pri" onclick="applyLcd()">Apply</button><button class="btn" onclick="post('/api/test')">Show test</button></div>
 <p class="help">Correct test: frame on every edge, RED square top left, GREEN bottom right. Red shows as blue: change "Red/blue swapped". Negative colours: change "Invert colours".</p>
 <div id="blsec"><h3>Backlight pin</h3><div class="two"><select id="blp"><option value="-1">None (software)</option></select>
@@ -291,7 +293,19 @@ also while an app is open on the board (not the Wi-Fi Extender: then they wait a
 <div class="btns"><button class="btn" onclick="scr('blp='+$('blp').value+'&bla='+$('bla').value)">Use this pin</button></div>
 <p class="help">The pin that switches the screen's light: it depends on the board, the screen and the wiring. QuasiPC's 0.96&quot; screen: GPIO3, active high.
 Another board or screen: try the free pins one by one (<b>Use this pin</b>, then <b>Turn off</b> at the top): the right one turns the light off for real.
-If none does, the light is wired to the power and can't be switched off.</p></div></div>
+If none does, the light is wired to the power and can't be switched off.</p></div></div></div>
+
+<div data-p="snd"><h3>Sound</h3><label class="field">The sound comes out of<select id="auo" onchange="saveOut()"></select></label><p class="help" id="auon"></p>
+<div id="cmpbox" class="hide"><h3>Bluetooth speaker</h3><p class="help" id="cmpst"></p>
+<div class="btns"><button class="btn pri" id="cmpscan" onclick="cmpDo('scan')">Search for speakers</button><button class="btn hide" id="cmpdis" onclick="cmpDo('disconnect')">Disconnect</button><button class="btn hide" id="cmpfor" onclick="cmpDo('forget')">Forget the speaker</button></div><div id="cmplist"></div></div>
+</div>
+
+<div data-p="adv"><div id="cmpadv" class="hide"><h3>QuasiOS Companion</h3><p class="help" id="cmpdev"></p></div>
+<h3>Board audio</h3><p class="help">None on a board with no audio: QuasiOS works the same. A <b>speaker</b> (an I2S amplifier, e.g. MAX98357A) is an output of Music;
+a <b>microphone</b> (I2S, e.g. INMP441, on the speaker's BCLK and WS, or alone on its own two) is only for the apps that ask for it, e.g. Vocalino. &quot;-&quot;: not connected.</p>
+<div class="two"><label class="field">BCLK / SCK<select id="aub"></select></label><label class="field">LRC / WS<select id="auw"></select></label>
+<label class="field">Speaker: DIN<select id="aud"></select></label><label class="field">Microphone: SD<select id="aui"></select></label></div>
+<div class="btns"><button class="btn pri" onclick="saveAud()">Save</button><button class="btn hide" id="ausug" onclick="sugAud()">The suggested pins</button></div><p class="help" id="aust"></p>
 <h3>System</h3><div class="help" id="sysinfo">...</div>
 <p class="help">Developers: <a href="#" onclick="guide();return false" style="color:var(--acc)">how to make an app for QuasiOS</a> (from the microSD, <code>/docs/app-development.txt</code>, or from GitHub). <a href="#" onclick="guideSave();return false" style="color:var(--acc)">Save the latest on the microSD</a>.</p>
 <p class="help" id="crtl"></p>
@@ -791,8 +805,8 @@ async function setAcl(u,v){await post(`/api/acl?s=${S}&p=${enc(D)}&u=${enc(u)}&v
 let briT;
 async function scr(q){const r=await fetch('/api/screen?'+q,{method:'POST'});if(!r.ok)toast(await r.text(),1);await loadScr()}
 async function loadScr(){const r=await fetch('/api/screen');if(!r.ok)return;SCR=await r.json();$('bri').value=SCR.bri;$('briv').textContent=SCR.bri+'%';$('flt').value=SCR.flt;
- $('aof').value=SCR.aof;$('aofh').textContent=(SCR.aof==0?(SCR.usb?'Auto: never now, a computer is connected to the USB port. ':'Auto: 1 minute now, no computer on the USB port (battery or charger: the board can\'t tell them apart). '):'')+(SCR.aof==1?'':'Counted from the last tap on this page (or in an app). ')+'A tap, or the BOOT button, switches it back on.';
- $('clk').value=SCR.clk;$('clkh').textContent=(SCR.clk==1?'Two pages among the statistics. ':'')+(SCR.now.trim()?'Board clock: '+SCR.now+'. ':'The board clock is not set yet. ')+'It is set by your phone when it opens this page, and from the internet when the board is on the home Wi-Fi.';
+ $('aof').value=SCR.aof;$('aofh').textContent=(SCR.aof==0?(SCR.usb?'Auto: never now, a computer is connected to the USB port. ':'Auto: 1 minute now, no computer on the USB port (battery or charger: the board can\'t tell them apart). '):'')+(SCR.aof==1?'':'Counted from the last tap on this page (or in an app). ')+(SCR.eink?'E-ink: the paper changes page every minute (a logo, then the statistics); past this time it goes back to the logo and stays. A tap, or the BOOT button, starts the pages again.':'A tap, or the BOOT button, switches it back on.');
+ $('viz').value=SCR.viz||0;$('clk').value=SCR.clk;$('clkh').textContent=(SCR.clk==1?'Two pages among the statistics. ':'')+(SCR.now.trim()?'Board clock: '+SCR.now+'. ':'The board clock is not set yet. ')+'It is set by your phone when it opens this page, and from the internet when the board is on the home Wi-Fi.';
  $('einknote').classList.toggle('hide',!SCR.eink);$('remote').classList.toggle('hide',!!SCR.eink);if(SCR.eink)$('mondisp').classList.add('hide');
  $('pwr').textContent=SCR.on?'Turn off':'Turn on';$('blp').value=SCR.blp;$('bla').value=SCR.bla;setTheme(SCR.thm,0)}
 function bright(v){$('briv').textContent=v+'%';clearTimeout(briT);briT=setTimeout(()=>scr('bri='+v),150)}
@@ -863,10 +877,35 @@ async function clients(nm){if(nm)$('clisub').textContent='Asking the devices the
  $('clilist').innerHTML=d.list.length?d.list.map(c=>`<div class="crow"><b>${esc(c.n||(c.p?'Phone or tablet':'Unknown device'))}</b>${c.you?'<span class="you">this device</span>':''}
  <small class="mono">${c.ip||'no address yet'}${c.m?' &middot; '+c.m+(c.p?' (private)':''):''}</small>
  <small>${c.hot?'on the hotspot '+bars(c.r)+' ':''}${c.ago>=0?'&middot; used the NAS '+ago(c.ago)+(c.u?' as '+esc(c.u):''):''}</small></div>`).join(''):'<div class="empty">Nobody connected</div>'}
-function openSet(tab){openTpl('tplSet');stab(tab||'net');users();sysInfo();if(tab=='dev')devices();
+let AU=null;
+function loadAud(){fetch('/os/audio',{cache:'no-store'}).then(r=>r.ok?r.json():null).then(o=>{if(!o)return;AU=o;const c=o.i2s,opt=(l,v)=>'<option value="-1">-</option>'+l.map(p=>`<option value="${p}"${p==v?' selected':''}>GPIO${p}</option>`).join('');
+ $('aub').innerHTML=opt(o.free,c.b);$('auw').innerHTML=opt(o.free,c.w);$('aud').innerHTML=opt(o.free,c.d);$('aui').innerHTML=opt(o.free.concat(o.inonly),c.i);
+ const has=o.outs.some(x=>x.id==o.def);$('auo').innerHTML=o.outs.map(x=>`<option value="${x.id}"${x.id==o.def?' selected':''}>${esc(x.name)}</option>`).join('')+(has?'':`<option value="${esc(o.def)}" selected>${o.def=='bt'?'Bluetooth speaker':esc(o.def)} (not connected now)</option>`);
+ $('auon').textContent=has?'':'While it is not there, the phone plays.';
+ $('ausug').classList.toggle('hide',!o.sug);const on=c.b>=0&&c.w>=0;$('aust').textContent=on&&(c.d>=0||c.i>=0)?'On: '+[c.d>=0?'speaker':'',c.i>=0?'microphone':''].filter(x=>x).join(' and ')+'.':'No audio.'}).catch(()=>{})}
+let CMPT=0,CMPS=-1;
+function loadCmp(){fetch('/os/companion',{cache:'no-store'}).then(r=>r.ok?r.json():null).then(o=>{if(!o)return;['cmpbox','cmpadv'].forEach(i=>$(i).classList.remove('hide'));clearTimeout(CMPT);
+ const S=['not connected','connecting...','connected','playing'],on=o.up||o.asleep,kept=on&&o.bt.mac!='00:00:00:00:00:00';
+ $('cmpdev').innerHTML=o.asleep?'<b>In standby</b>: '+esc(o.name+' '+o.ver)+' &middot; MAC '+esc(o.mac)+'<br>It sleeps while nothing needs it (it uses almost no power) and this board wakes it when you play on the Bluetooth speaker, search for one, or an app runs a job there.'
+  :o.up?'<b>Connected</b>: '+esc(o.name+' '+o.ver)+' &middot; MAC '+esc(o.mac)+(o.heap?' &middot; free RAM '+Math.round(o.heap/1024)+' KB':'')+'<br>It gives this board Bluetooth Classic (speakers, headphones) and runs the heavy Lua jobs of the apps. Bluetooth: '+(kept?esc(o.bt.name||o.bt.mac)+', '+S[o.bt.state]:'no speaker yet')+'.'
+  :'<b>Not connected</b>. A classic ESP32 with the QuasiOS Companion firmware, wired to this board (its RX2/TX2 to GPIO'+o.tx+'/GPIO'+o.rx+', and GND), adds Bluetooth speakers and headphones. Check its power and the wires.';
+ ['cmpscan','cmpdis','cmpfor'].forEach(i=>$(i).classList.toggle('hide',!on));
+ if(!on){$('cmpst').textContent='The QuasiOS Companion (the classic ESP32 for Bluetooth) doesn\'t answer: see Advanced settings.';$('cmplist').innerHTML='';return}
+ $('cmpst').innerHTML='Speaker: '+(kept?'<b>'+esc(o.bt.name||o.bt.mac)+'</b>, '+S[o.bt.state]+(o.bt.state>=2?'. Choose it above, as the output.':''):'none yet. The first time: put the speaker in pairing mode (its light blinks fast), then <b>Search for speakers</b> and <b>Connect</b>. Then it comes back by itself.')+(o.scanning?' Searching...':'')+(o.asleep?' (The Companion is in standby: it wakes when needed.)':'');
+ $('cmpdis').classList.toggle('hide',o.bt.state<1);$('cmpfor').classList.toggle('hide',!kept);
+ const L=o.found.filter(f=>f.name||f.audio).sort((a,b)=>b.audio-a.audio||b.rssi-a.rssi);
+ $('cmplist').innerHTML=L.map(f=>`<div class="row"><span class="ic">${f.audio?'&#128266;':'&#128241;'}</span><span class="nm">${esc(f.name||f.mac)}</span><span class="sz">${f.rssi} dBm</span><button class="btn" onclick="cmpDo('connect','${f.mac}')">Connect</button></div>`).join('')||(o.scanning?'':'<div class="empty">The Bluetooth devices nearby show here</div>');
+ if(o.bt.state!=CMPS){CMPS=o.bt.state;loadAud()}
+ if(o.scanning||o.bt.state==1)CMPT=setTimeout(loadCmp,1500)}).catch(()=>{})}
+async function cmpDo(a,d){const r=await fetch('/os/companion',{method:'POST',body:new URLSearchParams({a,d:d||''})}).catch(()=>null);toast(r?await r.text():'Board not reachable',!r||!r.ok);setTimeout(loadCmp,900)}
+async function saveOut(){const r=await fetch('/os/audio/out',{method:'POST',body:new URLSearchParams({k:$('auo').value})}).catch(()=>null);toast(r?await r.text():'Board not reachable',!r||!r.ok);loadAud()}
+function sugAud(){const g=AU.sug;$('aub').value=g.b;$('auw').value=g.w;$('aud').value=g.d;$('aui').value=g.i}
+async function saveAud(){const r=await fetch('/os/audio',{method:'POST',body:new URLSearchParams({b:$('aub').value,w:$('auw').value,d:$('aud').value,i:$('aui').value,k:AU?AU.i2s.k:0})}).catch(()=>null);
+ toast(r?await r.text():'Board not reachable',!r||!r.ok);loadAud()}
+function openSet(tab){openTpl('tplSet');stab(tab||'net');users();sysInfo();loadAud();loadCmp();if(tab=='dev')devices();
  fetch('/api/lcd').then(r=>r.json()).then(L=>{
   if($('blp').options.length<2){(L.pins||[]).forEach(p=>['blp','ebsy'].forEach(s=>$(s).insertAdjacentHTML('beforeend',`<option value="${p}">GPIO${p}</option>`)));loadScr()}   // the free pins of this board
-  K.forEach(k=>$(k).value=L[k]);$('ebsy').value=L.ebsy;$('eikr').checked=L.eik&1;$('eiky').checked=L.eik&2;einkOpts()})}
+  K.forEach(k=>$(k).value=L[k]);if(L.ebsy>=0&&!$('ebsy').querySelector(`option[value="${L.ebsy}"]`))$('ebsy').insertAdjacentHTML('beforeend',`<option value="${L.ebsy}">GPIO${L.ebsy}</option>`);$('ebsy').value=L.ebsy;$('eikr').checked=L.eik&1;$('eiky').checked=L.eik&2;einkOpts()})}
 const ST=['Hotspot is on','Joining the home network...','Connected to the home network','Home network not found: backup hotspot is on'];
 function scrMode(v){if(!confirm('The board will reboot to apply this. Continue?')){$('scrm').value=ME.scr;return}post('/api/scrmode?v='+v)}
 function nmv(){const c=document.querySelector('input[name=nm]:checked');$('nmsta').classList.toggle('hide',!c||c.value!='1')}
@@ -961,7 +1000,7 @@ function backHint(m){return m.sta?'Not back yet? Check that this phone is on the
  'Not back yet? The phone may have joined another Wi-Fi. Open its Wi-Fi settings, connect to \u201c'+(m.ap||'QuasiPC')+'\u201d, then open http://'+location.host+' again.'}
 let APPL=[];
 const CATS=['Basic','Office','Connections','File and Media','Tools','Games'];
-const FIRST=['@vocalino'];   // first in their group (File and Media), when installed   // the games last: the useful things first
+const FIRST=['@radio','@vocalino'];   // first in their group (File and Media), when installed   // the games last: the useful things first
 // QuasiPets lives inside the NAS: a tile that opens its page (no app switch)
 const PETS={id:'pets',feat:'pets',name:'QuasiPets',icon:'&#129370;',desc:'Up to three digital pets that live inside QuasiPC, also while the NAS runs: feed them, play with them, keep them healthy. One can be shown on the board\'s screen. DogC is the first one.',color:'#ff9f1c',cat:'Games',link:'/pets'};
 const SHARE={id:'share',feat:'share',name:'Share',icon:'&#128203;',desc:'A board shared by your devices: pin a text, a link or a file on the phone, take it on the computer. Links for guests to a file or a folder (read only, they expire), with their QR code on the board\'s screen. And the Wi-Fi QR, to let guests join without typing the password.',color:'#22d3ee',cat:'File and Media',link:'/share'};
@@ -1176,10 +1215,10 @@ async function instGo(){const {m,fl}=INST;$('instgo').disabled=true;
 function appData(i){const a=APPL[i];closeSheet();S=a.s;D=a.dir;load();goFiles()}
 function launch(i){launchApp(APPL[i])}
 async function launchApp(a){closeSheet();if(a.link){location.href=a.link;return}
- const r=await fetch('/os/launch?id='+a.id,{method:'POST'});if(!r.ok)return toast(await r.text(),1);
- $('lname').textContent=a.name;$('lname').style.color=a.color;$('lmsg').textContent=a.bt?'It uses Bluetooth: copying QuasiOS-BT from the microSD and restarting, about 20 seconds...':a.boot?'Restarting the board... this page comes back by itself':'Starting...';$('launch').classList.remove('hide');
+ $('lname').textContent=a.name;$('lname').style.color=a.color;$('lmsg').textContent=a.bt?'It uses Bluetooth: copying QuasiOS-BT from the microSD and restarting, about 20 seconds...':a.boot?'Restarting the board... this page comes back by itself':'Starting...';$('launch').classList.remove('hide');   // at once: the board answers after reading the app
+ const r=await fetch('/os/launch?id='+a.id,{method:'POST'}).catch(()=>null);if(!r||!r.ok){$('launch').classList.add('hide');return toast(r?await r.text():'Board not reachable',1)}
  if(a.boot)setTimeout(()=>{if(!$('launch').classList.contains('hide'))$('lmsg').innerHTML=esc($('lmsg').textContent)+'<br><br>'+esc(backHint({sta:ME.state==2,ap:ME.ap}))},15000);
- setTimeout(function poll(){fetch('/os/ping',{cache:'no-store'}).then(r=>r.json()).then(j=>j.proc==a.id?location.replace('/'):j.err?($('launch').classList.add('hide'),toast(a.name+' can\'t open: '+j.err,1)):setTimeout(poll,700)).catch(()=>setTimeout(poll,1200))},a.boot?4000:1500)}
+ setTimeout(function poll(){fetch('/os/ping',{cache:'no-store',signal:AbortSignal.timeout?AbortSignal.timeout(2500):null}).then(r=>r.json()).then(j=>j.proc==a.id?location.replace('/'):j.err?($('launch').classList.add('hide'),toast(a.name+' can\'t open: '+j.err,1)):setTimeout(poll,700)).catch(()=>setTimeout(poll,1200))},a.boot?4000:1500)}
 
 document.addEventListener('keydown',e=>{if(e.key=='Escape'){if(!$('back').classList.contains('hide'))closeSheet();else if(VP)closeV();else if(SELM)selMode(0)}
  else if(VP&&$('back').classList.contains('hide')&&(e.key=='ArrowLeft'||e.key=='ArrowRight')){e.preventDefault();vstep(e.key=='ArrowLeft'?-1:1);slideNext()}

@@ -143,8 +143,11 @@ static const uint32_t BG_MIN_HEAP = 60000;
 static void (*bgYield)() = nullptr;
 static bool bgLowRam() { return bgGuard && ESP.getFreeHeap() < BG_MIN_HEAP; }
 enum : uint8_t {             // hardware an app needs; never shown as such, only as a message if missing
-  HW_SCREEN = 1,            // the board's LCD (Text to screen, Clock, Dino Dash)
+  HW_SCREEN = 1,            // a screen the app can draw on: an LCD, or an e-ink if the app has PF_EINK
   HW_SDCARD = 2,            // a microSD card (the internal memory is too small: Phone to SD, Vault)
+  HW_MIC = 4,               // a microphone (Settings > Board audio): audio.h
+  HW_SPEAKER = 8,           // a speaker (Settings > Board audio): audio.h
+  HW_RGBLED = 16,           // an RGB LED on the board (RGB_LED_PINS in board.h: a WS2812)
 };
 static const Proc *osProc = nullptr;                 // the process running now
 static const Proc *homeProc = nullptr;               // the default process (the NAS), set by os.h
@@ -155,9 +158,9 @@ static void osSettingsRoutes();                      // shared settings API (os.
 static bool sdOk = false, intOk = false;
 // (its date and time of build is FW_BUILD, runtime.h: it tells two builds apart)
 #ifdef QUASIOS_BT
-static const char *OS_VERSION = "QuasiOS-BT 1.0.8";
+static const char *OS_VERSION = "QuasiOS-BT 1.0.9";
 #else
-static const char *OS_VERSION = "QuasiOS 1.0.8";
+static const char *OS_VERSION = "QuasiOS 1.0.9";
 #endif
 static String sdName;               // volume label of the card ("" if none)
 
@@ -190,7 +193,7 @@ static uint8_t filterMode = 0;      // 0 = none, 1 = less blue light, 2 = monoch
 // MEMO: which GPIO really switches the screen's light OFF depends on the board, the
 // screen and how they are wired. QuasiPC's board (ESP32-C6 + 0.96" ST7735): GPIO3,
 // active high (LOW = off), found by trying the free pins one by one (GPIO22 is NOT it).
-// Another board, screen or setup: try the free GPIOs in NAS > Screen & board >
+// Another board, screen or setup: try the free GPIOs in NAS > Settings > Screen >
 // Backlight pin ("Use this pin", then "Turn off": the right one turns the light off
 // for real). If none does, the backlight is wired straight to the power: "off" can only
 // paint the screen black and put the panel to sleep, the light stays on.
@@ -374,6 +377,7 @@ static void redrawScreen() {
 // battery or charger, the board can't tell them apart), 1 = never, 2.. = AOFF_S[].
 static const uint16_t AOFF_S[] = {0, 0, 30, 60, 120, 300, 600};
 static uint8_t autoOff = 0;
+static uint8_t audioViz = 0;         // the sound waves in the apps while the board plays: 0 bars, 1 a line, 2 off (Settings > Screen)
 static bool dashClock = false;      // lcd/clk: time and date pages among the statistics (the user turns them on)
 static uint32_t screenActAt = 0;     // last thing that wanted the screen (button, PIN, a file shown...)
 // A spot (a QuasiOS logo, the cat, the dinosaur) is never cut by the screen saver: the screen goes
@@ -409,6 +413,7 @@ static void loadDisplayPrefs() {
   blPin = prefs.getChar("blp", -1);
   blActiveLow = prefs.getBool("bla", false);
   autoOff = prefs.getUChar("aof", 0);
+  audioViz = min((int)prefs.getUChar("viz", 0), 2);
   dashClock = prefs.getBool("clk", false);
   bool bl3 = prefs.isKey("bl3");      // (the key's name is from when the pin was always GPIO3)
   prefs.end();
@@ -431,6 +436,7 @@ static void saveDisplayPrefs() {
   prefs.putChar("blp", blPin);
   prefs.putBool("bla", blActiveLow);
   prefs.putUChar("aof", autoOff);
+  prefs.putUChar("viz", audioViz);
   prefs.putBool("clk", dashClock);
   prefs.end();
 }
@@ -608,8 +614,16 @@ void CaptiveDNS::processNextRequest() {
 // ESP-NOW only works when both sides are on the same channel.
 static uint8_t apChannel = 1;
 static const int AP_MAX_STA = 10;   // phones on the hotspot at once (Arduino's default is 4: too few for a quiz party)
+// A board that shares one USB port with many modules (WIFI_TX_POWER in board.h): the radio's
+// peaks a little lower, so the 5 V doesn't sag (a brownout resets the board).
+static void wifiPower() {
+#ifdef WIFI_TX_POWER
+  WiFi.setTxPower(WIFI_TX_POWER);
+#endif
+}
 static void startAP(bool keepSta) {
   WiFi.mode(keepSta ? WIFI_AP_STA : WIFI_AP);
+  wifiPower();
   WiFi.softAP(apSsid, apPass.c_str(), apChannel, 0, AP_MAX_STA);
   delay(100);
   dnsOn = dns.start(53, "*", WiFi.softAPIP());
@@ -620,11 +634,13 @@ static void stopAP() {
   dnsOn = false;
   WiFi.softAPdisconnect(true);
   WiFi.mode(WIFI_STA);
+  wifiPower();
 }
 
 static void netBegin() {
   if (netMode == 1 && staSsid.length()) {
     WiFi.mode(WIFI_STA);
+    wifiPower();
     WiFi.setAutoReconnect(true);
     WiFi.begin(staSsid.c_str(), staPass.c_str());
     netState = NET_JOINING;

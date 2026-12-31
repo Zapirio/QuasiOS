@@ -47,7 +47,8 @@ def flash_map():  # what  pio run -e loader -t upload  and  pio run -t upload  w
         row = [c.strip() for c in row]
         if len(row) >= 5 and not row[0].startswith("#"):
             parts[row[0]] = row[3]
-    return [("0x0", "bootloader.bin"), ("0x8000", "partitions.bin"), ("0xe000", "boot_app0.bin"),
+    boot = "0x1000" if boards.CHIPS.get(SFX) == "esp32" else "0x0"   # the classic ESP32's bootloader sits at 0x1000
+    return [(boot, "bootloader.bin"), ("0x8000", "partitions.bin"), ("0xe000", "boot_app0.bin"),
             (parts["factory"], "loader.bin"), (parts["app0"], "quasios.bin")]
 
 

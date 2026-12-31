@@ -1,0 +1,224 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="/os/app.css">
+<style>
+body{--acc:#ffc83d;margin:0}
+.wrap{padding:10px 12px 24px;max-width:560px;margin:0 auto}
+#pow{display:block;width:150px;height:150px;margin:8px auto 4px;border-radius:50%;border:3px solid #555;
+ background:#222;color:#aaa;font:700 1.6em system-ui,sans-serif;cursor:pointer;transition:.25s}
+#pow.on{border-color:#fff;color:#111}
+.st{text-align:center;margin:0 0 12px;font-size:.9em}
+.card{background:rgba(127,127,127,.1);border-radius:12px;padding:10px 12px;margin:10px 0}
+.card h3{margin:0 0 8px;font-size:1em}
+.row{display:flex;align-items:center;gap:8px;margin:6px 0}
+.row label{min-width:92px;font-size:.9em}
+.row input[type=range]{flex:1}
+.row input[type=number]{width:72px}
+.pre{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
+.pre button{height:44px;border-radius:10px;border:2px solid transparent;font-size:.68em;color:#000;cursor:pointer;padding:0}
+.pre button.sel{border-color:var(--acc)}
+#spec{width:100%;height:120px;border-radius:10px;cursor:crosshair;touch-action:none;display:block}
+.rgb{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.rgb input[type=number]{width:62px}
+.rgb input[type=text]{width:84px;font-family:ui-monospace,monospace}
+.sw{width:34px;height:34px;border-radius:8px;border:1px solid #777}
+.modes{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.modes .btn{margin:0;height:40px}
+.modes .btn.sel{background:var(--acc);color:#000}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
+.chip{width:38px;height:38px;border-radius:8px;border:1px solid #777;position:relative;cursor:pointer}
+.chip span{position:absolute;top:-6px;right:-6px;background:#000;color:#fff;border-radius:50%;width:18px;height:18px;
+ font-size:12px;line-height:18px;text-align:center}
+.prof{display:flex;align-items:center;gap:6px;margin:4px 0}
+.prof .n{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.prof .btn{margin:0;height:34px;padding:0 10px;flex:0 0 auto}
+.hide{display:none!important}
+#nole{text-align:center;padding:30px 10px}
+</style>
+</head><body><div class="wrap">
+<div id="nole" class="card hide"><h3>No RGB LED here</h3><p class="mut">This board has no RGB LED for the torch
+(a WS2812, as on the ESP32-S3 DevKit).</p></div>
+<div id="main">
+<button id="pow" onclick="toggle()">OFF</button>
+<p class="st mut" id="st">-</p>
+
+<div class="card">
+ <div class="row"><label>Brightness</label><input type="range" id="br" min="1" max="100" oninput="setv({bright:+this.value});brv.textContent=this.value+'%'"><span id="brv" style="width:44px">-</span></div>
+</div>
+
+<div class="card">
+ <h3>Colour</h3>
+ <div class="pre" id="pre"></div>
+ <canvas id="spec" style="margin-top:10px"></canvas>
+ <div class="rgb" style="margin-top:8px">
+  <div class="sw" id="sw"></div>
+  R <input type="number" id="cr" min="0" max="255" onchange="fromNum()">
+  G <input type="number" id="cg" min="0" max="255" onchange="fromNum()">
+  B <input type="number" id="cb" min="0" max="255" onchange="fromNum()">
+  <input type="text" id="hex" maxlength="7" placeholder="#ffffff" onchange="fromHex()">
+ </div>
+</div>
+
+<div class="card">
+ <h3>Mode</h3>
+ <div class="modes" id="modes"></div>
+ <div id="m-blink" class="hide">
+  <div class="row"><label>On (ms)</label><input type="range" id="bon" min="50" max="3000" step="50" oninput="setv({blinkOn:+this.value});bonv.textContent=this.value"><span id="bonv"></span></div>
+  <div class="row"><label>Off (ms)</label><input type="range" id="boff" min="50" max="3000" step="50" oninput="setv({blinkOff:+this.value});boffv.textContent=this.value"><span id="boffv"></span></div>
+ </div>
+ <div id="m-breathe" class="hide">
+  <div class="row"><label>One breath (s)</label><input type="range" id="bre" min="1" max="20" oninput="setv({breath:+this.value});brev.textContent=this.value"><span id="brev"></span></div>
+ </div>
+ <div id="m-cycle" class="hide">
+  <p class="mut" style="font-size:.85em;margin:4px 0">The colours one after the other. Pick a colour above, then add it.</p>
+  <div class="chips" id="chips"></div>
+  <button class="btn" onclick="addCol()">+ Add the colour above</button>
+  <div class="row"><label>Hold (s)</label><input type="number" id="hold" min="0.2" max="3600" step="0.5" onchange="setv({hold:+this.value})"></div>
+ </div>
+ <div class="row"><label>Transition (s)</label><input type="number" id="fade" min="0" max="30" step="0.5" onchange="setv({fade:+this.value})">
+  <span class="mut" style="font-size:.8em">on, off and colour changes</span></div>
+</div>
+
+<div class="card">
+ <h3>Timer</h3>
+ <div class="row"><label>Off after</label><select id="tim" onchange="setv({timer:+this.value})">
+  <option value="0">never</option><option value="1">1 min</option><option value="5">5 min</option><option value="10">10 min</option>
+  <option value="15">15 min</option><option value="30">30 min</option><option value="60">1 hour</option><option value="120">2 hours</option></select></div>
+</div>
+
+<div class="card">
+ <h3>Profiles</h3>
+ <div id="profs"></div>
+ <div class="row"><input type="text" id="pname" maxlength="32" placeholder="Name" style="flex:1"><button class="btn pri" style="margin:0;flex:0 0 auto" onclick="saveProf()">Save these settings</button></div>
+ <p class="mut" style="font-size:.8em;margin:4px 0">On the board: a short press turns it on and off, a long one goes to the next profile.</p>
+</div>
+</div>
+</div>
+<script src="/app/qa.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const PRESETS = [['White',255,255,255],['Warm',255,170,80],['Candle',255,110,20],['Night red',255,0,0],['Orange',255,80,0],
+ ['Yellow',255,200,0],['Green',0,255,0],['Cyan',0,255,255],['Blue',0,0,255],['Purple',150,0,255],['Pink',255,40,150],['Magenta',255,0,255],
+ ['Mint',80,255,160],['Ice',140,200,255],['Lime',170,255,0]];
+const MODES = [['steady','Steady'],['blink','Blink'],['breathe','Breathe'],['cycle','Cycle']];
+let S = null, PROFS = [], timer = 0, pend = {}, busy = 0;
+const hex = c => '#' + c.map(v => v.toString(16).padStart(2, '0')).join('');
+const css = c => `rgb(${c[0]},${c[1]},${c[2]})`;
+
+// settings: shown at once, sent together a moment later (sliders send many)
+function setv(o) { if (!S) return; Object.assign(S, o); Object.assign(pend, o); show(); clearTimeout(timer); timer = setTimeout(flush, 120) }
+async function flush() {
+  const o = pend; pend = {}; if (!Object.keys(o).length) return;
+  busy++;
+  try { got(await qa.post('/set', o)) } catch (e) { qa.toast(e.message, true) } finally { busy-- }
+}
+function got(r) {
+  if (!r || !r.s) return;
+  if (!r.led) { $('nole').classList.remove('hide'); $('main').classList.add('hide') }
+  if (!Object.keys(pend).length) { S = r.s; if (!Array.isArray(S.colors)) S.colors = [] }
+  PROFS = r.profiles || []; show(); profs();
+}
+function toggle() { setv({ on: !S.on }) }
+function setCol(c) { setv({ color: c.map(v => Math.max(0, Math.min(255, Math.round(+v || 0)))) }) }
+function fromNum() { setCol([$('cr').value, $('cg').value, $('cb').value]) }
+function fromHex() {
+  const m = /^#?([0-9a-f]{6})$/i.exec($('hex').value.trim());
+  if (!m) { qa.toast('A colour like #ff8800', true); return }
+  setCol([0, 2, 4].map(i => parseInt(m[1].substr(i, 2), 16)));
+}
+function addCol() {
+  if (S.colors.length >= 12) { qa.toast('12 colours at most', true); return }
+  setv({ colors: S.colors.concat([S.color.slice()]) });
+}
+function delCol(i) { const l = S.colors.slice(); l.splice(i, 1); setv({ colors: l }) }
+
+function show() {
+  if (!S) return;
+  const p = $('pow');
+  p.classList.toggle('on', S.on);
+  p.textContent = S.on ? 'ON' : 'OFF';
+  p.style.background = S.on ? css(S.mode == 'cycle' && S.colors.length ? S.colors[0] : S.color) : '#222';
+  p.style.boxShadow = S.on ? `0 0 ${10 + S.bright / 2}px ${css(S.color)}` : 'none';
+  const ae = document.activeElement;
+  const put = (id, v) => { if (ae !== $(id)) $(id).value = v };
+  put('br', S.bright); $('brv').textContent = S.bright + '%';
+  put('cr', S.color[0]); put('cg', S.color[1]); put('cb', S.color[2]); put('hex', hex(S.color));
+  $('sw').style.background = css(S.color);
+  [...$('pre').children].forEach((b, i) => b.classList.toggle('sel', PRESETS[i].slice(1).join() == S.color.join()));
+  [...$('modes').children].forEach((b, i) => b.classList.toggle('sel', MODES[i][0] == S.mode));
+  for (const m of ['blink', 'breathe', 'cycle']) $('m-' + m).classList.toggle('hide', S.mode != m);
+  put('bon', S.blinkOn); $('bonv').textContent = S.blinkOn;
+  put('boff', S.blinkOff); $('boffv').textContent = S.blinkOff;
+  put('bre', S.breath); $('brev').textContent = S.breath;
+  put('hold', S.hold); put('fade', S.fade);
+  if (ae !== $('tim')) { $('tim').value = String(S.timer); if ($('tim').value != String(S.timer)) $('tim').value = '0' }
+  $('chips').innerHTML = S.colors.map((c, i) => `<div class="chip" style="background:${css(c)}" onclick="delCol(${i})" title="Remove"><span>×</span></div>`).join('');
+  const name = MODES.find(m => m[0] == S.mode)[1];
+  $('st').textContent = S.on ? `${name} · ${S.bright}%` + (S.timer ? ` · off after ${S.timer} min` : '') : 'Tap to turn it on';
+}
+function profs() {
+  $('profs').innerHTML = PROFS.length ? '' : '<p class="mut" style="font-size:.85em;margin:2px 0">None yet.</p>';
+  PROFS.forEach(n => {
+    const d = document.createElement('div'); d.className = 'prof';
+    d.innerHTML = '<span class="n"></span><button class="btn pri">Use</button><button class="btn">Delete</button>';
+    d.children[0].textContent = n;
+    d.children[1].onclick = () => prof('load', n);
+    d.children[2].onclick = () => { if (confirm('Delete "' + n + '"?')) prof('delete', n) };
+    $('profs').appendChild(d);
+  });
+}
+async function prof(op, name) {
+  await flush();
+  try { got(await qa.post('/profile', { op, name })); if (op == 'save') qa.toast('Saved: ' + name) } catch (e) { qa.toast(e.message, true) }
+}
+function saveProf() {
+  const n = $('pname').value.trim();
+  if (!n) { qa.toast('Give it a name', true); return }
+  prof('save', n); $('pname').value = '';
+}
+
+// the spectrum: the hue across, white at the top, full colour in the middle, dark at the bottom
+const cv = $('spec');
+function paint() {
+  const w = cv.width = cv.clientWidth * (devicePixelRatio || 1), h = cv.height = cv.clientHeight * (devicePixelRatio || 1);
+  const x = cv.getContext('2d');
+  const g = x.createLinearGradient(0, 0, w, 0);
+  for (let i = 0; i <= 6; i++) g.addColorStop(i / 6, `hsl(${i * 60},100%,50%)`);
+  x.fillStyle = g; x.fillRect(0, 0, w, h);
+  const v = x.createLinearGradient(0, 0, 0, h);
+  v.addColorStop(0, 'rgba(255,255,255,1)'); v.addColorStop(.5, 'rgba(255,255,255,0)');
+  v.addColorStop(.5, 'rgba(0,0,0,0)'); v.addColorStop(1, 'rgba(0,0,0,.85)');
+  x.fillStyle = v; x.fillRect(0, 0, w, h);
+}
+function pick(e) {
+  const r = cv.getBoundingClientRect();
+  const fx = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)), fy = Math.max(0, Math.min(1, (e.clientY - r.top) / r.height));
+  // the same colour as drawn, computed (not read from the canvas)
+  const hue = fx * 360, k = n => { const a = (n + hue / 30) % 12; return 0.5 - 0.5 * Math.max(-1, Math.min(a - 3, 9 - a, 1)) };
+  let c = [k(0), k(8), k(4)].map(v => v * 255);
+  if (fy < .5) { const t = 1 - fy / .5; c = c.map(v => v + (255 - v) * t) }
+  else { const t = (fy - .5) / .5 * .85; c = c.map(v => v * (1 - t)) }
+  setCol(c);
+}
+let drag = false;
+cv.addEventListener('pointerdown', e => { drag = true; cv.setPointerCapture(e.pointerId); pick(e) });
+cv.addEventListener('pointermove', e => { if (drag) pick(e) });
+cv.addEventListener('pointerup', () => drag = false);
+addEventListener('resize', paint);
+
+PRESETS.forEach(p => {
+  const b = document.createElement('button');
+  b.textContent = p[0]; b.style.background = css(p.slice(1));
+  if (p[1] + p[2] + p[3] < 260) b.style.color = '#fff';
+  b.onclick = () => setCol(p.slice(1));
+  $('pre').appendChild(b);
+});
+MODES.forEach(m => {
+  const b = document.createElement('button'); b.className = 'btn'; b.textContent = m[1];
+  b.onclick = () => setv({ mode: m[0] }); $('modes').appendChild(b);
+});
+paint();
+const load = () => qa.get('/state').then(r => { if (!busy) got(r) }).catch(e => qa.toast(e.message, true));
+load();
+setInterval(() => { if (!document.hidden && !busy && !Object.keys(pend).length) load() }, 3000);   // the board's button changes it too
+</script></body></html>

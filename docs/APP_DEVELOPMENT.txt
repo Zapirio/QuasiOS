@@ -106,8 +106,18 @@ The same firmware runs on boards with or without a screen or a card. Declare
 what the app really can't do without; the system checks it when the user
 tries to open the app and tells them what is missing.
   HW_SDCARD   a microSD card must be in (e.g. Phone to SD, Vault)
-  HW_SCREEN   the LCD must be connected: avoid it (see below)
+  HW_SCREEN   a screen it can draw on must be connected: an LCD, or an e-ink
+              if the app has PF_EINK (avoid it: see below)
+  HW_MIC      a microphone (I2S, e.g. INMP441), set up in Settings > Board
+              audio; avoid it too: use it when it is there (audio.h,
+              aud::micPresent())
+  HW_SPEAKER  a speaker (I2S amplifier, e.g. MAX98357A), Settings > Board
+              audio (aud::speakerPresent())
   0           works anywhere
+Three kinds of board, and every app must say something sensible on each:
+no screen (hasScreen false), an LCD, an e-ink (einkMode true). Audio is the
+same: most boards have none, so a microphone or a speaker is an extra for
+the apps that can use it, never something the others wait for.
 Every app works without a screen. The board's screen is an extra; the app's
 web page must be enough to do everything: see it, change it, play it. A
 part that only makes sense on the screen is either shown on the page
@@ -255,7 +265,7 @@ A script app is a folder (at most 64 files, 16 MB each, 32 MB in all):
                "author":"...", "icon":"*", "color":"#33aaff", "category":"Basic",
                "description":"...", "hardware":[],
                "permissions":["screen","button","web","storage","wifi-scan",
-                              "bluetooth","pins","files","lan","nas"]}
+                              "bluetooth","pins","files","lan","nas","microphone"]}
               Texts (counted in characters, an emoji is one; no line breaks,
               no tabs): "name" 1-24, "description" at most 300, "author"
               40, "version" 12, "category" 20; "id" 2-24 of a-z 0-9 -, the
@@ -273,11 +283,15 @@ A script app is a folder (at most 64 files, 16 MB each, 32 MB in all):
               The files are served with CORS, so fetch(BASE + 'x.bin') and
               importScripts(BASE + 'x.js') work in it too. Examples:
               examples/script-apps/pdf-tools (PDF.js, Tesseract), image-compressor.
-  "hardware"  what it can't work without: "sdcard", or "screen" (avoid it:
-              as for the built-in apps, see 4, the page must do everything
-              without a screen; screen.on() is false when there is none and
-              drawing does nothing). The "screen" permission is only the
-              right to draw, it doesn't make the screen needed.
+  "hardware"  what it can't work without: "sdcard", "screen" (an LCD: a
+              script app can't draw on an e-ink, it shows only its name
+              there), "microphone", "speaker", "rgb-led" (the board's RGB LED, a
+              WS2812 as on the ESP32-S3 DevKit: see the led module). Avoid them: as for the
+              built-in apps, see 4, the page must do everything without a
+              screen (screen.present is false then and drawing does
+              nothing), and the microphone or speaker should be extras.
+              The "screen" and "microphone" permissions are only the right
+              to use them, they don't make them needed.
   "category"  its group on the apps page: Basic, Office, Connections, File and
               Media, Tools, Games, or a new name (see "cat" in 4).
   "icon"      an emoji ("🌦"), or the name of a picture among the app's files
@@ -313,16 +327,42 @@ Always there:
   time.now() time.date([t]) time.millis() time.valid()   include("other.lua")
   sys.info()  {os, uptime (s), cpu (%), heap, heaptotal (bytes), rssi (dBm,
               0 off the home Wi-Fi), sdtotal, sdused (bytes, as the dashboard
-              last counted them; 0 if not yet), mic (false: no microphone
-              on the board yet)}
+              last counted them; 0 if not yet), mic (true: the board has a
+              microphone, Settings > Advanced settings > Board audio, and the app has the
+              "microphone" permission: its page records with qa.boardMic)}
+  led      the board's RGB LED (no permission; nothing happens on a board
+           without one): led.available() -> true if there is one
+           led.set(r, g, b)       0-255 each, at once
+           led.fade(r, g, b [, ms, default 500])  a smooth change from the
+                                  colour it has (the board does it, at 50 Hz)
+           led.get() -> r, g, b   led.off()
+           It goes off when the app stops. Example: examples/script-apps/torch.
+  sound    what the board plays right now (no permission), for sound waves on
+           the screen: sound.style() -> "bars", "line" or "off" (the user's
+           choice: Settings > Screen > Sound waves; "off": draw none)
+           sound.level() -> 0-100     sound.wave([n 8-128]) -> n samples
+           -100..100     sound.bars([n 4-32]) -> n peaks 0-100, oldest first
+           All nil when the board plays nothing (the phone plays: the board
+           doesn't hear it, so move the waves yourself). Examples:
+           examples/script-apps/radio, voice-notes, playlists.
 With a permission:
   screen   clear([c]) text(s,x,y[,size,color,bg]) textwidth(s[,size]) fill rect
            text(..., tall)       stretched upwards: size wide, tall high
                                  (as the dashboard's CPU and RAM figures);
                                  size and tall 1-32; bg = color: no
                                  background (drawn over what is there)
+           paper(title, line [, bits, w, h])  on an e-ink, what the app shows
+                                 instead of its name: a picture (1 bit a pixel,
+                                 rows of (w+7)/8 bytes, set = black) with the
+                                 title and the line below; refreshed when the
+                                 paper is free (seconds: call it when the thing
+                                 shown changes, not for every detail). -> true
+                                 on an e-ink, false elsewhere
            width height present  the screen's size; present = false on a
-                                 board with no screen
+                                 board with no screen and on an e-ink (the
+                                 app shows only its name there): the page
+                                 is the screen then
+           kind                  "lcd", "eink" or "none"
            line pixel circle(x,y,r,c[,filled]) rgb(r,g,b) on()
            light(percent 1-100)  the backlight while the app runs (the
                                  user's setting comes back when it closes)
@@ -409,14 +449,33 @@ With a permission:
                               started, 0 ended, 1 playing, 2 paused, 3
                               loading), s.title, s.author, s.v, s.t, s.d
                               (seconds), s.idx (in a playlist). Example:
-                              examples/script-apps/vocalino
+                              examples/script-apps/playlists
+           qa.openApp(id, arg)  closes this app and opens another script app
+                              (by its id, e.g. "radio"), handing it arg
+                              (text, at most 300 characters; JSON is handy);
+                              that app's page finds it in qa.arg, once ("" if
+                              none). Example: Vocalino's "metti Virgin" ->
+                              qa.openApp("radio", '{"play":"metti Virgin"}')
+           qa.img(url)        a picture from the internet through the board
+                              (at most 64 KB) -> a Blob whose pixels the page
+                              may read on a canvas (a picture straight from
+                              another site can't be read: CORS). Example:
+                              examples/script-apps/radio (the station's logo
+                              in black and white for an e-ink)
            qa.record(op)      the microphone of the phone / PC, through the
                               system page: "start", then "stop" -> the
-                              audio (Blob, at most 1 min), "cancel". Only
+                              audio (Blob, at most 10 min), "cancel". Only
                               where qa.canRecord: browsers give the mic
                               only to https pages, or with Chrome's flag
                               "Insecure origins treated as secure" set
                               for the QuasiPC's address
+           qa.boardMic(seconds)  the board's own microphone, 1-10 s -> a WAV
+                              (Blob, 16 kHz mono 16 bit: what Whisper and
+                              the browser's decodeAudioData read). Only
+                              with the "microphone" permission and a
+                              microphone set up (sys.info().mic); the
+                              board records while it sends, so nothing
+                              else runs on it meanwhile
            qa.download(name, Blob or bytes)  saves a file on the phone / PC
                               that opened the page (in Downloads, or in
                               the folder of qa.pickFolder) -> {name,
@@ -509,7 +568,7 @@ Audio (the Music app, src/audio.h): the phone always decodes the music; to
 play it on the board it sends plain PCM (16-bit stereo, 32 kHz) and the
 board pushes it to an output ("sink": begin / write / end). Today:
   I2S: a speaker (MAX98357A) or a headphone jack (PCM5102) on three free
-    pins, set in Music > Board audio. A board with one built in defines
+    pins, set in Settings > Advanced settings > Board audio. A board with one built in defines
     AUDIO_I2S_BCLK / AUDIO_I2S_WS / AUDIO_I2S_DOUT in its block of board.h:
     then it is there by default.
   Bluetooth speakers / headphones (A2DP source): only chips with Bluetooth

@@ -1,0 +1,18 @@
+{
+  "api": 1,
+  "id": "playlists",
+  "name": "Playlists",
+  "version": "1.0",
+  "author": "Zapirio",
+  "icon": "▶️",
+  "color": "#ef4444",
+  "category": "File and Media",
+  "description": "Your YouTube videos and playlists, saved on the QuasiPC and played with YouTube's own player (with its ads). One ends, the next starts. The board's screen shows what plays; its button: play / pause, next. Vocalino opens it by voice (\"metti la playlist\").",
+  "hardware": [],
+  "permissions": [
+    "screen",
+    "button",
+    "web",
+    "storage"
+  ]
+}

@@ -32,7 +32,7 @@ static const char MUSIC_PAGE[] PROGMEM = R"HTML(<!doctype html><html lang="en"><
 #qv .row{padding:5px 2px}
 </style></head>
 <body style="--acc:#a78bfa"><div class="wrap">
-<div class="top"><a class="home" href="/"><b>&#8592;</b> Home</a><span class="mut" id="st" style="font-size:.8em"></span><button class="btn hide" id="voc" onclick="toVocalino()" style="padding:5px 12px;font-size:.85em">&#127897;&#65039; Vocalino</button></div>
+<div class="top"><a class="home" href="/"><b>&#8592;</b> Home</a><span class="mut" id="st" style="font-size:.8em"></span><button class="btn hide" id="voc" onclick="toRadio()" style="padding:5px 12px;font-size:.85em">&#128251; Radio</button></div>
 <div class="tabs"><button id="t0" class="on" onclick="tab(0)">Songs</button><button id="t1" onclick="tab(1)">Albums</button><button id="t2" onclick="tab(2)">Artists</button><button id="t3" onclick="tab(3)">Folders</button><button id="t4" onclick="tab(4)">Playlists</button></div>
 <input id="q" type="search" placeholder="Search title, artist, album" oninput="QS=this.value.trim().toLowerCase();draw()">
 <div id="v"></div>
@@ -46,7 +46,6 @@ static const char MUSIC_PAGE[] PROGMEM = R"HTML(<!doctype html><html lang="en"><
  <div class="ctl"><button class="pb off" id="bsh" onclick="shuf()" title="Shuffle">&#128256;</button><button class="pb" onclick="next(-1)">&#9198;</button>
   <button class="pb big" id="fpp" onclick="pp()">&#9654;</button><button class="pb" onclick="next(1)">&#9197;</button><button class="pb off" id="brp" onclick="rep()" title="Repeat">&#128257;</button></div>
  <div class="outb"><span>&#128264;</span><input id="vol" type="range" min="0" max="100" value="100"></div>
- <div class="outb"><span title="Where the sound comes out">&#127911;</span><select id="out" onchange="setOut(this.value)"></select><button class="btn hide" id="hwb" style="width:auto;padding:8px 12px" onclick="hwSetup()">Board audio</button></div>
  <small class="mut" id="outn"></small>
  <b style="margin-top:8px">Up next</b><div id="qv"></div>
 </div></div>
@@ -58,11 +57,11 @@ const fname=p=>p.split('/').pop().replace(/\.[^.]+$/,''),T=x=>x.ti||fname(x.p),A
 const mmss=s=>{s=Math.max(0,Math.floor(s||0));return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};
 const cmp=(a,b)=>a.localeCompare(b,undefined,{sensitivity:'base',numeric:true});
 // ---- the list (kept on the board), refreshed behind
-// Vocalino (a script app, if installed): radio and YouTube; opening it closes the NAS (and this music)
-async function vocCheck(){try{const me=await getj('/os/me');if(!me.admin)return;const l=await getj('/os/procs');$('voc').classList.toggle('hide',!l.some(x=>x.id=='@vocalino'))}catch(e){}}
-async function toVocalino(){if(!confirm('Open Vocalino? The music here stops and the NAS closes while it runs.'))return;
- const r=await fetch('/os/launch?id=@vocalino',{method:'POST'});if(!r.ok)return toast(await r.text(),1);toast('Opening Vocalino...');
- setTimeout(function poll(){fetch('/os/ping',{cache:'no-store'}).then(r=>r.json()).then(j=>j.proc=='@vocalino'?location.replace('/'):setTimeout(poll,700)).catch(()=>setTimeout(poll,1200))},1500)}
+// Radio (a script app, if installed): the web radio; opening it closes the NAS (and this music)
+async function vocCheck(){try{const me=await getj('/os/me');if(!me.admin)return;const l=await getj('/os/procs');$('voc').classList.toggle('hide',!l.some(x=>x.id=='@radio'))}catch(e){}}
+async function toRadio(){if(!confirm('Open Radio? The music here stops and the NAS closes while it runs.'))return;
+ const r=await fetch('/os/launch?id=@radio',{method:'POST'});if(!r.ok)return toast(await r.text(),1);toast('Opening Radio...');
+ setTimeout(function poll(){fetch('/os/ping',{cache:'no-store',signal:AbortSignal.timeout?AbortSignal.timeout(2500):null}).then(r=>r.json()).then(j=>j.proc=='@radio'?location.replace('/'):setTimeout(poll,700)).catch(()=>setTimeout(poll,1200))},1500)}
 vocCheck();
 async function boot(){try{STATE=await getj('/api/mus/state')}catch(e){$('v').innerHTML='<div class="empty">Log in (top right) to hear the music</div>';return}
  if(STATE.has)await loadList();else $('v').innerHTML='<div class="empty">Looking for music on the microSD...</div>';
@@ -216,7 +215,7 @@ function shuf(){SH=!SH;$('bsh').classList.toggle('off',!SH);if(!CUR)return;if(SH
 function rep(){RP=(RP+1)%3;$('brp').classList.toggle('off',!RP);$('brp').innerHTML=RP==2?'&#128258;':'&#128257;'}
 let LOADING=0;
 async function load(x,play){if(!x)return;CUR=x;const my=++LOADING;nowUI();drawQ();hl();
- if(OUT=='phone')au.src=raw(x);else{$('outn').textContent='Loading the song for the board...';const u=await blobOf(x);if(my!=LOADING)return;if(!u){toast('Could not read the song',1);return}au.src=u;pre()}
+ if(OUT=='phone')au.src=raw(x);else{$('outn').textContent='Loading the song for the board...';const u=await blobOf(x);if(my!=LOADING)return;if(!u){toast('Could not read the song',1);return}au.src=u;pre();outTxt()}
  if(play){try{await go()}catch(e){}}}
 function go(){if(CTX)CTX.resume();return au.play()}
 function pp(){if(!CUR)return;au.paused?go():au.pause()}
@@ -247,12 +246,15 @@ setInterval(()=>report(false),2000);
 addEventListener('pagehide',()=>{if(CUR)navigator.sendBeacon('/api/phone',new URLSearchParams({off:1}));if(OUT!='phone')navigator.sendBeacon('/api/mus/out',new URLSearchParams({k:'phone'}))});
 // ---- where the sound comes out: this phone, or an output of the board (speaker, jack; BT and USB on the boards that have them)
 let CTX=null,SRC=null,SP=null,PG=null,PEND=[],PN=0,SENDING=false,RATE=32000;
-async function outputs(){try{OUTS=await getj('/api/mus/outputs')}catch(e){return}RATE=OUTS.rate||32000;
- $('out').innerHTML=OUTS.outs.map(o=>`<option value="${o.id}"${o.id==OUT?' selected':''}>${esc(o.name)}</option>`).join('');$('hwb').classList.toggle('hide',!ME.admin);
- $('outn').textContent=OUTS.outs.length>1?'':'This board has no speaker or headphone jack'+(ME.admin?': wire an I2S module and set it up with "Board audio"':'')}
+async function outputs(){try{OUTS=await getj('/api/mus/outputs')}catch(e){return}RATE=OUTS.rate||32000;   // where: Settings > Sound
+ const o=OUTS.outs.find(x=>x.id==OUTS.def)||OUTS.outs[0];if(o.id!=OUT)await setOut(o.id);
+ outTxt()}
+function outTxt(){const o=OUTS.outs&&OUTS.outs.find(x=>x.id==OUT);if(!o)return;
+ $('outn').textContent='\u{1F3A7} '+(o.id=='phone'?'This phone':o.name)+(OUTS.def!=o.id?' (the chosen output is not there now)':'')+(ME.admin?' \u00b7 change it in Settings':'')}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)outputs()});
 async function setOut(id){const t=au.currentTime,was=!au.paused;
  const r=await fetch('/api/mus/out',{method:'POST',body:new URLSearchParams({k:id})}).catch(()=>null);const m=r?await r.text():'Board not reachable';
- if(!r||!r.ok){toast(m,1);$('out').value=OUT;return}OUT=id;$('outn').textContent=id=='phone'?'':m+' · the phone sends it the sound';
+ if(!r||!r.ok){toast(m,1);return}OUT=id;
  if(id!='phone'){graph();PG.gain.value=0;fetch('/api/mus/vol',{method:'POST',body:new URLSearchParams({v:$('vol').value})})}else if(PG){PG.gain.value=1;PEND=[];PN=0}
  au.volume=id=='phone'?$('vol').value/100:1;
  if(CUR){au.pause();await load(CUR,false);const s=()=>{au.currentTime=t;if(was)go()};au.readyState>=1?s():au.addEventListener('loadedmetadata',s,{once:true})}}
@@ -277,13 +279,6 @@ async function blobOf(x){if(BL.has(x.p))return BL.get(x.p);const parts=[];
  for(const [k,v] of BL)if(k!=x.p&&k!=(CUR&&CUR.p)&&k!=(Q[QI+1]&&Q[QI+1].p)){URL.revokeObjectURL(v);BL.delete(k)}return u}
 function pre(){const n=Q[QI+1];if(n&&OUT!='phone')blobOf(n)}
 let VT=0;$('vol').oninput=()=>{const v=$('vol').value;if(OUT=='phone')au.volume=v/100;else{clearTimeout(VT);VT=setTimeout(()=>fetch('/api/mus/vol',{method:'POST',body:new URLSearchParams({v})}),250)}};
-async function hwSetup(){const o=await getj('/api/mus/outputs').catch(()=>null);if(!o)return;const c=o.i2s,pins=(id,v)=>`<select id="${id}"><option value="-1">-</option>${o.free.map(p=>`<option${p==v?' selected':''}>${p}</option>`).join('')}</select>`;
- const v=await dlg('Board audio',`<p class="mut">An I2S module on three free pins of the board: a MAX98357A with a small speaker, or a PCM5102 with a headphone jack (3.3 V, GND and these three wires).
-  Bluetooth speakers need a board with Bluetooth Classic (the original ESP32); USB headphones a board with USB host (ESP32-S3): this one has neither.</p>
-  <div class="field">What it is<select id="k"><option value="0">A speaker (MAX98357A...)</option><option value="1"${c.k?' selected':''}>A headphone jack (PCM5102...)</option></select></div>
-  <div class="field">BCLK pin${pins('b',c.b)}</div><div class="field">LRC / WS pin${pins('w',c.w)}</div><div class="field">DIN / DATA pin${pins('d',c.d)}</div>
-  <p class="mut">"-" on a pin: no module.</p>`,'Save');
- if(!v)return;const r=await fetch('/api/mus/hw',{method:'POST',body:new URLSearchParams(v)}).catch(()=>null);toast(r?await r.text():'Board not reachable',!r||!r.ok);OUT='phone';outputs()}
 window.onLogin=()=>{L=[];PL=[];boot()};shell('Music').then(boot);
 </script></body></html>)HTML";
 #include "gz/music_html.h"   // the same page, gzip-compressed (tools/gzpages.py)

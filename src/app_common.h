@@ -356,7 +356,7 @@ function backHint(m){return m.sta?'Not back yet? Check that this phone is on the
 async function closeApp(){if(!await dlg('Close '+APPNAME+'?','<p class="mut">The board goes back to the home; this page follows by itself.</p>','Close'))return;
  if(await post('/os/exit',1)==null)return;$('bye').classList.remove('hide');
  setTimeout(()=>{const p=$('bye').querySelector('p');if(p)p.innerHTML=esc('Closing '+APPNAME+'...')+'<br><br>'+esc(backHint(ME))},15000);
- setTimeout(function poll(){fetch('/os/ping',{cache:'no-store'}).then(r=>r.json()).then(j=>j.proc=='nas'?location.replace('/'):setTimeout(poll,700)).catch(()=>setTimeout(poll,1200))},1500)}
+ setTimeout(function poll(){fetch('/os/ping',{cache:'no-store',signal:AbortSignal.timeout?AbortSignal.timeout(2500):null}).then(r=>r.json()).then(j=>j.proc=='nas'?location.replace('/'):setTimeout(poll,700)).catch(()=>setTimeout(poll,1200))},1500)}
 // Title bar, dialogs, toast; also gives the board the phone's clock.
 function shell(name){APPNAME=name;document.body.insertAdjacentHTML('afterbegin',`<div class="wrap" style="padding-bottom:0"><header><div class="brand">${esc(name)}</div>
  <button class="ib" id="ubtn" onclick="login()">Log in</button><button class="close hide" id="xbtn" onclick="closeApp()"><span style="font-size:1.3em">&#10005;</span> Close app</button></header></div>`);
@@ -390,6 +390,7 @@ static void appShellRoutes() {
   server.on("/os/tap.js", [] { server.sendHeader("Cache-Control", "max-age=600"); sendGz("application/javascript", TAP_JS_GZ, TAP_JS_GZ_LEN); });
   server.on("/os/tap", HTTP_POST, [] {
     if (hasScreen) setScreen(true);
+    if (einkMode) eink::phoneTapAt = millis();   // the home's pages wait (eink.h)
     uint64_t t = strtoull(server.arg("t").c_str(), nullptr, 10);
     if (t > 1609459200000ULL) {   // a board without a clock takes it from anybody, then only from users who can read
       checkAuth();
