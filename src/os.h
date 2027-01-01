@@ -1059,6 +1059,7 @@ static void osReceive(const String &args) {
   uint8_t buf[192];
   uint32_t got = 0, crc = 0, last = millis();
   uint32_t inBlock = 0;
+  bool saved = true;
   while (got < size && millis() - last < 5000) {
     uint32_t ask = min((uint32_t)sizeof buf - inBlock, size - got);
     int n = Serial.read(buf + inBlock, ask);
@@ -1067,7 +1068,7 @@ static void osReceive(const String &args) {
     got += n;
     last = millis();
     if (inBlock == sizeof buf || got == size) {   // a whole block: save it, then ask for the next one
-      out.write(buf, inBlock);
+      if (out.write(buf, inBlock) != inBlock) { saved = false; break; }   // the card is full, or stopped answering
       crc = crc32Update(crc, buf, inBlock);
       inBlock = 0;
       Serial.println("+");
@@ -1075,7 +1076,13 @@ static void osReceive(const String &args) {
   }
   out.close();
   storeChanged();
-  if (got == size && crc == want) Serial.printf("rx ok %s %lu bytes\n", path.c_str(), (unsigned long)got);
+  if (saved && got == size) {          // what is really on the card: the last writes happen at the close
+    File chk = f->open(path, "r");
+    saved = chk && chk.size() == size;
+    if (chk) chk.close();
+  }
+  if (!saved) { f->remove(path); Serial.printf("rx failed: the file could not be written (%lu of %lu bytes received): check the microSD\n", (unsigned long)got, (unsigned long)size); }
+  else if (got == size && crc == want) Serial.printf("rx ok %s %lu bytes\n", path.c_str(), (unsigned long)got);
   else { f->remove(path); Serial.printf("rx failed (%lu of %lu bytes, crc %08lx)\n", (unsigned long)got, (unsigned long)size, (unsigned long)crc); }
 }
 
@@ -1702,7 +1709,7 @@ static void osTick() {
     uint16_t aoff = autoOffSecs();
     // after a start the screen stays on at least 3 minutes: a restart from the phone (e.g. to join the home
     // Wi-Fi) leaves nobody tapping, and a dark board looked switched off instead of restarted
-    if (hasScreen && !einkMode && screenOn && aoff && millis() > 180000UL && !(osProc->hw & HW_SCREEN) && (int32_t)(millis() - screenActAt) > (int32_t)(aoff * 1000UL) && !spotHolds()) setScreen(false);   // never during a spot   // e-ink: nothing to save
+    if (hasScreen && !einkMode && screenOn && lampPct < 0 && aoff && millis() > 180000UL && !(osProc->hw & HW_SCREEN) && (int32_t)(millis() - screenActAt) > (int32_t)(aoff * 1000UL) && !spotHolds()) setScreen(false);   // never during a spot   // e-ink: nothing to save
     sampleCpu();
 #ifndef QUASIOS_BT
     SYS_TIME("auto", autom::tick());   // Q Automate (nothing when it's off)

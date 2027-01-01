@@ -169,7 +169,9 @@ simulation) and JD79660 four-colour panels (the WeAct 1.54" 200x200, tested on a
 ### Install and update from one page
 The [web installer](https://zapirio.github.io/QuasiOS/) (Chrome or Edge, USB
 cable) installs QuasiOS on a new board or updates it, always with the latest
-release.
+release. It reads the chip and its flash size from the board and picks the right
+version by itself (QuasiPC or Spotpear ESP32-S3 0.96"); a board the release has
+no version for is left untouched.
 
 ### Updates without a cable
 After the first install, QuasiOS can also update itself over Wi-Fi: the
@@ -191,7 +193,8 @@ See [docs/INSTALL.md](docs/INSTALL.md#6-updating).
 | USB | USB-C, the chip's own USB serial |
 
 Other boards: pins and features live in one profile, [`src/board.h`](src/board.h). Besides
-QuasiPC there are profiles for the Waveshare ESP32-S3-LCD-1.47 and for the classic
+QuasiPC there are profiles for the Spotpear ESP32-S3 0.96" LCD (4 MB flash, 2 MB PSRAM,
+microSD on the board; in the releases too), for the Waveshare ESP32-S3-LCD-1.47 and for the classic
 **ESP32 DevKit** (ESP-WROOM-32, 4 MB), here with a wired 1.54" four-colour e-ink
 (WeAct, 200x200, JD79660) and a microSD breakout on the same SPI bus: SCK 18,
 MOSI 23, MISO 19; e-ink CS 5, DC 16, RST 17, BUSY 4; microSD CS 13.
@@ -245,6 +248,10 @@ Then copy the contents of `sd-card/` to the microSD. Every build also fills
 `release/` with the files of a release. More in [docs/INSTALL.md](docs/INSTALL.md#3-first-install-from-the-source-code)
 and [`src/README.h`](src/README.h).
 
+Or all of it in one go, `python3 tools/install.py`: it finds out which board is
+connected, writes QuasiOS and puts the system files and every app on the microSD
+in the board (Python needs `pyserial`; PlatformIO's own has it).
+
 Useful tools, with QuasiOS running and the serial monitor closed:
 - `python3 tools/app_install.py <app.zip or folder>`: installs a script app
   over USB, with the App Installer's own checks, on the microSD.
@@ -254,8 +261,9 @@ Useful tools, with QuasiOS running and the serial monitor closed:
   them.
 
 ### Publishing a release (maintainers)
-`pio run -e loader && pio run` fills `release/`; publish it as a GitHub
-release with `tools/release.py` (or `gh release create <tag> release/quasios*`,
+`python3 tools/build_all.py c6 s3mini` builds the boards of the release with one
+build time (a release has one tag) and fills `release/`; publish it as a GitHub
+release with `tools/release.py` (or `gh release create <tag> release/quasios* release/<board>/quasios*-<board>*`,
 the tag being the first line of `release/TAG`). Publishing a release also
 updates the web installer (`.github/workflows/pages.yml`, `tools/pages_site.py`). The boards look at the
 repository named in [`src/release.h`](src/release.h). See

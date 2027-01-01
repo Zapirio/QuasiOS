@@ -14,9 +14,11 @@ import os, re
 
 PREFIXES = ("quasios", "bt", "loader")
 FLAGS = {"": "BOARD_QUASIPC_C6", "_s3": "BOARD_WAVESHARE_S3_LCD147",   # suffix -> board.h block
-         "_esp32": "BOARD_ESP32_DEVKIT", "_s3dk": "BOARD_S3_DEVKIT"}
-CHIPS = {"": "esp32c6", "_s3": "esp32s3", "_esp32": "esp32", "_s3dk": "esp32s3"}
+         "_esp32": "BOARD_ESP32_DEVKIT", "_s3dk": "BOARD_S3_DEVKIT",
+         "_s3mini": "BOARD_SPOTPEAR_S3_LCD096"}
+CHIPS = {"": "esp32c6", "_s3": "esp32s3", "_esp32": "esp32", "_s3dk": "esp32s3", "_s3mini": "esp32s3"}
 
+FLASH = {"": "4MB", "_s3": "16MB", "_esp32": "4MB", "_s3dk": "16MB", "_s3mini": "4MB"}   # with the chip: tools/install.py tells the boards apart
 
 def suffix(env_name):
     """'quasios_s3' -> '_s3', 'bt' -> ''."""
@@ -33,6 +35,13 @@ def board_id(root, sfx=""):
     m = re.search(r"#(?:el)?if defined\(%s\)(.*?)(?:#elif|#else)" % flag, text, re.S)
     m = m and re.search(r'#define\s+BOARD_ID\s+"([^"]+)"', m.group(1))
     return m.group(1) if m else "board"
+
+
+def board_name(root, sfx=""):
+    """BOARD_NAME of the board's block in src/board.h, for people."""
+    text = open(os.path.join(root, "src", "board.h")).read()
+    m = re.search(r"#(?:el)?if defined\(%s\)(.*?)(?:#elif|#else)" % FLAGS[sfx], text, re.S)
+    return re.search(r'BOARD_NAME\s*=\s*"([^"]+)"', m.group(1)).group(1)
 
 
 def card_bin(root, sfx=""):

@@ -223,7 +223,7 @@ static bool parseManifest(const String &json, const String &folder, Manifest &m)
           // would show only its name); without it the app must work on its page alone.
           if (s == "screen" || s == "lcd") m.hw |= HW_SCREEN; else if (s == "sdcard") m.hw |= HW_SDCARD;
           else if (s == "microphone") m.hw |= HW_MIC; else if (s == "speaker") m.hw |= HW_SPEAKER;
-          else if (s == "rgb-led") m.hw |= HW_RGBLED;
+          else if (s == "rgb-led") m.hw |= HW_RGBLED; else if (s == "light") m.hw |= HW_LIGHT;
           else if (!m.err.length()) m.err = "it needs hardware QuasiOS doesn't know: " + s;
         } else {
           int k = 0;
@@ -421,12 +421,14 @@ static bool callGlobal(const char *name, lua_Integer v, uint32_t limit) { trName
 static bool callGlobal(const char *name, const char *v, uint32_t limit) { trName = name; trKind = 2; trStr = v; return protect(trampoline, limit); }
 static void pinsRelease();
 static void frameFree();
+static void lampOff();
 static void closeState() {               // __gc functions of the script may run here: give them a time limit too
   if (!L) return;
   callStart = millis(); callLimit = 200;
   lua_close(L);
   L = nullptr;
   frameFree();
+  lampOff();
   pinsRelease();                         // stopped, or stopped by an error: the pins go back to rest
 }
 
@@ -571,6 +573,33 @@ static int sLight(lua_State *l) {
   applyBacklight();
   if (blPin < 0) { applyTheme(); screenColors(l); }
   return 0;
+}
+// screen.lamp(r, g, b [, percent]): the whole screen as a light, in that exact colour: without the
+// blue-light filter, and with its own brightness (100 % if not given, 0 = dark) instead of the
+// user's. Those settings are not touched: screen.lamp(false), or the end of the app, brings them
+// back (then draw again). The screen doesn't switch itself off meanwhile. LCD only -> true if lit.
+static int32_t lampCol = -1;             // the colour on the screen now, -1 = paint it
+static void lampOff() {
+  if (lampPct < 0) return;
+  lampPct = -1; lampCol = -1;
+  screenKeep();
+  applyBacklight();
+}
+static int sLamp(lua_State *l) {
+  if (!lua_toboolean(l, 1)) { lampOff(); lua_pushboolean(l, 0); return 1; }
+  uint32_t c[3];
+  for (int i = 0; i < 3; i++) c[i] = constrain((int)luaL_checkinteger(l, i + 1), 0, 255);
+  int pct = constrain((int)luaL_optinteger(l, 4, 100), 0, 100);
+  drew = true;
+  if (!hasScreen || einkMode) { lua_pushboolean(l, 0); return 1; }
+  if (!screenOn) { screenOn = true; gfx->displayOn(); lampCol = -1; }
+  if (blPin < 0) for (uint32_t &v : c) v = v * pct / 100;   // no backlight control: in the pixels
+  int32_t col = RGB565(c[0], c[1], c[2]);
+  bool first = lampPct < 0;
+  if (col != lampCol || first) { gfx->fillScreen(col); lampCol = col; }
+  if (first || lampPct != pct) { lampPct = pct; applyBacklight(); }
+  lua_pushboolean(l, 1);
+  return 1;
 }
 // screen.power(on): the screen off (dark, the picture kept) or on again. E-ink: nothing to do.
 static int sPower(lua_State *l) {
@@ -1372,7 +1401,7 @@ static int openLibs(lua_State *L) {
   if (man.perms & PM_SCREEN) {
     static const luaL_Reg S[] = {{"clear", sClear}, {"text", sText}, {"textwidth", sTextWidth}, {"fill", sFill}, {"rect", sRect},
                                  {"line", sLine}, {"pixel", sPixel}, {"circle", sCircle}, {"rgb", sRgb}, {"on", sOn},
-                                 {"light", sLight}, {"power", sPower}, {"frame", sFrame}, {"show", sShow},
+                                 {"light", sLight}, {"lamp", sLamp}, {"power", sPower}, {"frame", sFrame}, {"show", sShow},
                                  {"tri", sTri}, {"sprite", sSprite}, {"paper", sPaper}, {nullptr, nullptr}};
     lib(L, "screen", S);
     screenColors(L);
@@ -1932,6 +1961,7 @@ static void stop() {
   memUsed = memPeak = 0;
 }
 static void redraw() {
+  lampCol = -1;                          // something else was on the screen: the lamp paints again
   if (!L) { if (err.length()) drawError(); return; }
   if (man.perms & PM_SCREEN) protect(screenColors, 50);
   if (L && !callGlobal("redraw", 200) && L && !drew) drawIdle();
@@ -2134,6 +2164,7 @@ static String hwMiss(uint8_t hw) {
   if ((hw & HW_SPEAKER) && !aud::speakerPresent()) return "it needs a speaker on the board (Settings > Advanced settings > Board audio)";
 #ifndef RGB_LED_PINS
   if (hw & HW_RGBLED) return "it needs an RGB LED on the board (a WS2812, as on the ESP32-S3 DevKit): this board has none";
+  if ((hw & HW_LIGHT) && (!hasScreen || einkMode)) return "it needs a light: this board has no RGB LED, and no LCD screen to use instead";
 #endif
   return "";
 }

@@ -27,6 +27,9 @@ also update itself from the browser, over Wi-Fi.
 - A **QuasiPC**, or the same hardware: an **ESP32-C6** board with **4 MB of
   flash**, a 0.96" ST7735 SPI LCD (160x80) and a microSD slot on the same SPI
   bus. The screen is optional: every app also works from its web page.
+- Or a **Spotpear ESP32-S3 0.96" LCD**: ESP32-S3, 4 MB flash, 2 MB PSRAM, the
+  same 0.96" screen and a microSD slot on the board. It is in the releases:
+  the web installer recognises it; its files are named `spotpear-s3-lcd096`.
 - Or a **Waveshare ESP32-S3-LCD-1.47** (or 1.47B): ESP32-S3, 16 MB flash, 8 MB
   PSRAM, 1.47" screen and microSD on the board. Built from the same sources
   with the `_s3` environments (below); its files are named `ws-s3-lcd147`.
@@ -73,8 +76,9 @@ Plug the board into the computer, then use **one** of the ways below.
 ### a) The QuasiOS web installer (Chrome or Edge, nothing to install)
 
 Open **<https://zapirio.github.io/QuasiOS/>**, press **Connect**, choose the
-board's port and press **Install**. The page downloads the latest release by
-itself, writes it, checks it, restarts the board and then sets up the whole
+board's port and press **Install**. The page reads the chip and the size of its
+flash, picks the version for that board (if there is none it stops, and writes
+nothing), downloads the latest release by itself, writes it, checks it, restarts the board and then sets up the whole
 microSD: Blue Radar, the intro logos and the other files of the card, and
 **all the games and apps** (installed with the App Installer). You can skip
 [section 4](#4-prepare-the-microsd), except formatting the card.
@@ -99,7 +103,7 @@ esptool.py --chip esp32c6 --baud 460800 write_flash \
   0x10000 loader.bin 0x80000 quasios.bin
 ```
 
-(or run `flash.sh` on Linux/macOS, `flash.bat` on Windows; add the port if
+(for the Spotpear ESP32-S3: `--chip esp32s3`, same addresses; or run `flash.sh` on Linux/macOS, `flash.bat` on Windows; add the port if
 esptool doesn't find it, e.g. `./flash.sh /dev/ttyACM0` or `flash.bat COM5`).
 Newer esptool versions are called `esptool` instead of `esptool.py`.
 
@@ -127,7 +131,11 @@ pio run -t upload               # QuasiOS (it builds QuasiOS-BT first)
 python3 tools/sd_setup.py       # the microSD: system files + all the games and apps
 ```
 
-For the Waveshare ESP32-S3-LCD-1.47 the same with `_s3`:
+Or in one go, `python3 tools/install.py`: it recognises the connected board and
+does all three.
+
+For the Spotpear ESP32-S3 0.96" the same with `_s3mini` (`--board s3mini`), for the
+Waveshare ESP32-S3-LCD-1.47 with `_s3`:
 
 ```
 pio run -e loader_s3 -t upload

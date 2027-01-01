@@ -9,9 +9,8 @@
 # board has no internet. The board checks every file (this chip, this board, whole).
 # Other boards (tools/boards.py): the same files in release/<board id>/. NOTE: one GitHub
 # release carries one build time (its tag), and a board looks for its QuasiOS-BT under
-# the tag of its own build: so a release is made for one board at a time
-# (tools/release.py publishes release/, QuasiPC's). Publishing several boards together
-# needs one build time for all of them first.
+# the tag of its own build: the boards of one release are built together, with one build
+# time, by tools/build_all.py; tools/release.py leaves out the others.
 import csv, os, re, sys, zipfile
 
 Import("env")  # noqa: F821
@@ -135,8 +134,16 @@ def apps_zip(out):                   # the example script apps and games, each a
                 bad.append('%s: "%s" longer than %d characters' % (f, k, n))
         if "main.lua" not in names or len(names) > 64 or sum(sizes) > 32 << 20 or max(sizes) > 16 << 20:
             bad.append("%s: no main.lua, or more than 64 files / 16 MB each / 32 MB in all" % f)
+    for f in sorted(os.listdir(ex)):     # the .zip is made by hand: not older than the app's folder (it happened with Torch)
+        d = os.path.join(ex, f[:-4])
+        if f.endswith(".zip") and os.path.isdir(d):
+            with zipfile.ZipFile(os.path.join(ex, f)) as z1:
+                inz = {os.path.basename(n): z1.read(n) for n in z1.namelist() if not n.endswith("/")}
+            dirf = {n: open(os.path.join(d, n), "rb").read() for n in os.listdir(d) if os.path.isfile(os.path.join(d, n))}
+            if inz != dirf:
+                bad.append("%s: not the same files as its folder, zip it again (%s)" % (f, ", ".join(sorted(n for n in set(inz) | set(dirf) if inz.get(n) != dirf.get(n)))))
     if bad:
-        raise SystemExit("mkupdate: these apps would be refused by the App Installer:\n  " + "\n  ".join(bad))
+        raise SystemExit("mkupdate: these apps are not ready for a release:\n  " + "\n  ".join(bad))
     z = os.path.join(out, "quasios-script-apps.zip")
     with zipfile.ZipFile(z + ".tmp", "w", zipfile.ZIP_STORED) as zf:
         for f in sorted(os.listdir(ex)):
@@ -182,7 +189,7 @@ def make(source, target, env):
     apps_zip(out)
     open(os.path.join(out, "TAG"), "w").write(tag + "\n" + build + "\n")
     print("mkupdate: %s/ ready for %s, %s%s" % (os.path.relpath(out, root), b, tag,
-          " (publish: python3 tools/release.py)" if not SFX else " (not published by tools/release.py: see the note at the top)"))
+          " (publish: python3 tools/release.py)" if not SFX else " (published with the same tag only: tools/build_all.py)"))
 
 
 env.AddPostAction("$BUILD_DIR/${PROGNAME}.bin", make)  # noqa: F821

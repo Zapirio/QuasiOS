@@ -11,6 +11,8 @@
    - QuasiOS running, microSD in: UPDATE through the board's own updater (the serial
      console's rx + "update check" / "update apply", src/os.h): the board checks the
      files, keeps the previous version and goes back to it if the new one can't start.
+   - Which board: the chip and the size of its flash, read from the board itself, choose the
+     version among the ones of the release (fw/release.json "boards").
    - New board, another firmware, or no microSD: INSTALL with esptool-js (bootloader,
      partition table, loader, QuasiOS; settings kept unless "erase" is ticked), then
      the whole microSD over the console: QuasiOS-BT, the logos and the other files of
@@ -38,7 +40,7 @@ details summary{cursor:pointer;color:var(--mut)}a{color:var(--acc)}ol{padding-le
 </head>
 <body><div class="wrap">
 <h1><span>QuasiOS</span> over USB</h1>
-<p class="lead">Install QuasiOS on a QuasiPC, or update it, with the USB cable. Nothing to install on the computer.</p>
+<p class="lead">Install QuasiOS on a board, or update it, with the USB cable: the page finds out which board it is. Nothing to install on the computer.</p>
 
 <div id="nows" class="msg bad hide">This page needs <b>Chrome</b> or <b>Edge</b> on a computer (Windows, macOS, Linux, ChromeOS): it talks to the board with Web Serial, which Firefox, Safari and phones don't have.</div>
 
@@ -95,9 +97,9 @@ const $ = id => document.getElementById(id);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
 const enc = new TextEncoder(), dec = new TextDecoder();
-const VID = 0x303a;                           // Espressif: the ESP32-C6's own USB serial
+const VIDS = [0x303a, 0x1a86, 0x10c4];        // Espressif (the chip's own USB serial), and the CH340 / CP210x of the boards without one
 const log = t => { const l = $("log"); l.textContent += t + "\n"; l.scrollTop = 1e9; };
-let REL = null, port = null, con = null, BOARD = null, BUSY = false;
+let ALL = null, REL = null, port = null, con = null, BOARD = null, BUSY = false;
 
 // ------------------------------------------------------------ checks
 function crc32(u8) {
@@ -240,7 +242,7 @@ async function waitBoard(sec, status) {
     status && status(Math.round((end - Date.now()) / 1000));
     try {
       const ps = await navigator.serial.getPorts();
-      const p = ps.find(x => x === port) || ps.find(x => (x.getInfo().usbVendorId || 0) == VID);
+      const p = ps.find(x => x === port) || ps.find(x => VIDS.includes(x.getInfo().usbVendorId || 0));
       if (p) {
         port = p;
         const b = await probe(2500);
@@ -263,13 +265,31 @@ function busy(b) { BUSY = b; ["bcon", "bdis", "bupd", "bins"].forEach(i => $(i).
 
 async function loadRelease() {
   try {
-    REL = await (await fetch("fw/release.json", { cache: "no-store" })).json();
-    $("rel").innerHTML = `<div class="kv"><span>QuasiOS</span><b>built ${esc(nice(REL.build))}</b></div>
-      <div class="kv"><span>Board</span><b>${esc(REL.board)}</b></div>
-      <div class="kv"><span>Release</span><b><a href="${esc(REL.page)}" target="_blank" rel="noopener">${esc(REL.tag)}: what's new</a></b></div>`;
+    ALL = await (await fetch("fw/release.json", { cache: "no-store" })).json();
+    $("rel").innerHTML = ALL.boards.map(b => `<div class="kv"><span>${esc(b.name)}</span><b>built ${esc(nice(b.build))}</b></div>`).join("") + `
+      <div class="kv"><span>Release</span><b><a href="${esc(ALL.page)}" target="_blank" rel="noopener">${esc(ALL.tag)}: what's new</a></b></div>`;
   } catch (e) {
     $("rel").innerHTML = `<span class="bad msg" style="display:block">Can't load the release files (fw/release.json). Try again later.</span>`;
   }
+}
+
+// ------------------------------------------------------------ which board is it?
+// The chip and the size of its flash say it ("ESP32-S3", "4MB"). Only boards with the same two
+// can't be told apart: then the page asks. REL is the release as that board sees it.
+function fitting(chip, size) {
+  const c = (String(chip).match(/ESP32(-[A-Z]\d+)?/i) || [""])[0].toLowerCase().replace("-", "");
+  return ALL.boards.filter(b => b.chip == c && b.flashSize == size);
+}
+function useBoard(b) { REL = b ? { ...ALL, ...b } : null; if (b) log("version for: " + b.name); }
+async function pickBoard(chip, size) {
+  const f = fitting(chip, size);
+  if (!f.length) throw new Error(`this is an ${chip} with ${size} of flash, and this release has no version for it (it has: ${ALL.boards.map(b => b.name).join(", ")})`);
+  if (f.length == 1) return f[0];
+  if (REL && f.some(b => b.id == REL.id)) return f.find(b => b.id == REL.id);   // already said
+  $("wm").innerHTML = `<div class="msg inf">Two boards have this chip: which one is yours?<div class="btns">${f.map((b, i) => `<button class="pri" data-i="${i}">${esc(b.name)}</button>`).join("")}</div></div>`;
+  const i = await new Promise(r => $("wm").querySelectorAll("button").forEach(x => x.onclick = () => r(+x.dataset.i)));
+  $("wm").innerHTML = "";
+  return f[i];
 }
 
 function showBoard(b) {
@@ -279,12 +299,14 @@ function showBoard(b) {
   const up = b.qos && REL && tagOf(b.build) && tagOf(b.build) >= REL.tag;
   let h, adv;
   if (b.qos) {
-    h = `<div class="kv"><span>On the board</span><b>${esc(b.ver.replace(/ on .*/, ""))}${b.build ? ", built " + esc(nice(b.build)) : ""}</b></div>
+    h = (REL ? `<div class="kv"><span>Board</span><b>${esc(REL.name)}</b></div>` : "") +
+        `<div class="kv"><span>On the board</span><b>${esc(b.ver.replace(/ on .*/, ""))}${b.build ? ", built " + esc(nice(b.build)) : ""}</b></div>
          <div class="kv"><span>Running</span><b>${esc(b.app)}</b></div>
          <div class="kv"><span>microSD</span><b>${b.sd ? "yes" : b.inBt ? "?" : "no"}</b></div>` +
         (b.ip ? `<div class="kv"><span>On the Wi-Fi "${esc(b.ssid)}"</span><b>http://${esc(b.ip)}</b></div>` : "");
     if (b.inBt) adv = `<div class="msg wrn">The board is running <b>${esc(b.app)}</b>, a Bluetooth app (it runs on QuasiOS-BT, which can't update). Close it from the phone (the board goes back to QuasiOS), then press Disconnect and Connect again. Or install over it below.</div>`;
     else if (up) adv = `<div class="msg ok">This board already has the latest version. You can install it again if something is wrong.</div>`;
+    else if (!REL) adv = `<div class="msg inf">Press <b>Install</b>: the page finds the version for this board (settings and files stay).</div>`;
     else if (b.sd) adv = `<div class="msg inf">A newer version is available: press <b>Update</b>.</div>`;
     else adv = `<div class="msg wrn">A newer version is available. Without a microSD in the board the update is written directly over USB: press <b>Install</b> (settings and files stay). Put a microSD in the board to get Blue Radar too.</div>`;
   } else {
@@ -292,7 +314,7 @@ function showBoard(b) {
     adv = `<div class="msg inf">This looks like a new board, or one with another firmware (or QuasiOS is busy). Press <b>Install</b>.</div>`;
   }
   $("board").innerHTML = h; $("advice").innerHTML = adv;
-  const canUpd = b.qos && b.sd && !b.inBt;
+  const canUpd = b.qos && b.sd && !b.inBt && !!REL;
   $("upd").classList.toggle("hide", !canUpd || up);
   $("ins").classList.remove("hide");
   $("bins").className = canUpd && !up ? "" : "pri";
@@ -300,12 +322,16 @@ function showBoard(b) {
 
 window.connect = async () => {
   if (BUSY) return;
-  try { port = await navigator.serial.requestPort({ filters: [{ usbVendorId: VID }] }); } catch (e) { return; }
+  try { port = await navigator.serial.requestPort({ filters: VIDS.map(v => ({ usbVendorId: v })) }); } catch (e) { return; }
   busy(true);
   $("board").classList.remove("hide"); $("board").innerHTML = `<span class="mut">Asking the board...</span>`;
   try {
     const b = await probe();
     log("board: " + JSON.stringify(b));
+    useBoard(null);
+    const m = b.qos && ALL && b.ver.match(/ on (ESP32[^,]*), (\d+) MB flash/);
+    const f = m ? fitting(m[1], m[2] + "MB") : [];
+    if (f.length == 1) useBoard(f[0]);            // (more than one: asked when installing)
     showBoard(b);
   } catch (e) {
     log("connect: " + e.message);
@@ -398,7 +424,7 @@ async function installApps(onlyMissing) {
       const d = await getFile(`apps/${a.id}/${a.files[j]}`, a.name);
       await con.send(d, `/.sys/apps/.inst-${a.id}/${a.files[j]}`, f => bar((i + (j + f) / a.files.length) / apps.length, what));
     }
-    const c = await con.cmd("appinst commit " + a.id, l => l.startsWith("appinst"), 180000);   // the board checks every file: minutes for a big app on a C6
+    const c = await con.cmd("appinst commit " + a.id, l => l.startsWith("appinst"), 180000);   // the board checks every file: minutes for a big app on a slow card
     log(c || "appinst commit: no answer");
     if (!c || !c.startsWith("appinst ok")) throw new Error(`${a.name}: ${c || "not installed"}`);
   }
@@ -407,14 +433,12 @@ async function installApps(onlyMissing) {
 
 // ------------------------------------------------------------ install: esptool-js, then the microSD
 window.doInstall = async () => {
-  if (BUSY || !REL || !port) return;
+  if (BUSY || !ALL || !port) return;
   const erase = $("erase").checked;
   if (erase && !confirm("Erase the board? Settings, accounts, Wi-Fi and the files in the internal memory are deleted. The microSD is not touched.")) return;
   busy(true); work("Installing QuasiOS");
   let transport = null;
   try {
-    const files = [];
-    for (const f of REL.flash) files.push({ address: parseInt(f.addr, 16), data: await getFile(f.file, f.file) });
     await closeCon();
     bar(0, "Connecting to the chip's bootloader...");
     transport = new Transport(port, false);
@@ -422,13 +446,17 @@ window.doInstall = async () => {
     const loader = new ESPLoader({ transport, baudrate: 460800, terminal: term, debugLogging: false });
     const chip = await loader.main();
     log("chip: " + chip);
-    if (!/ESP32-C6/i.test(chip)) throw new Error(`this is an ${chip}: this QuasiOS is for the ESP32-C6`);
+    const size = await loader.detectFlashSize();
+    useBoard(await pickBoard(chip, size));
+    bar(0, `${REL.name}: downloading its version...`);
+    const files = [];
+    for (const f of REL.flash) files.push({ address: parseInt(f.addr, 16), data: await getFile(f.file, f.file.split("/").pop()) });
     const tot = files.reduce((s, f) => s + f.data.length, 0), before = [0];
     files.forEach((f, i) => before.push(before[i] + f.data.length));
     if (erase) bar(0, "Erasing the board...");
     await loader.writeFlash({
       fileArray: files, flashMode: "keep", flashFreq: "keep", flashSize: "keep", eraseAll: erase, compress: true,
-      reportProgress: (i, w, t) => bar((before[i] + w / t * files[i].data.length) / tot, `Writing ${REL.flash[i].file}... ${Math.round((before[i] + w / t * files[i].data.length) / tot * 100)}%`),
+      reportProgress: (i, w, t) => bar((before[i] + w / t * files[i].data.length) / tot, `Writing ${REL.flash[i].file.split("/").pop()}... ${Math.round((before[i] + w / t * files[i].data.length) / tot * 100)}%`),
       calculateMD5Hash: img => md5(img),
     });
     bar(1, "Written and checked. Restarting the board...");

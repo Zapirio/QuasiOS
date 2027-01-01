@@ -148,6 +148,7 @@ enum : uint8_t {             // hardware an app needs; never shown as such, only
   HW_MIC = 4,               // a microphone (Settings > Board audio): audio.h
   HW_SPEAKER = 8,           // a speaker (Settings > Board audio): audio.h
   HW_RGBLED = 16,           // an RGB LED on the board (RGB_LED_PINS in board.h: a WS2812)
+  HW_LIGHT = 32,            // something that lights up: the RGB LED, or else an LCD (screen.lamp)
 };
 static const Proc *osProc = nullptr;                 // the process running now
 static const Proc *homeProc = nullptr;               // the default process (the NAS), set by os.h
@@ -158,9 +159,9 @@ static void osSettingsRoutes();                      // shared settings API (os.
 static bool sdOk = false, intOk = false;
 // (its date and time of build is FW_BUILD, runtime.h: it tells two builds apart)
 #ifdef QUASIOS_BT
-static const char *OS_VERSION = "QuasiOS-BT 1.0.10";
+static const char *OS_VERSION = "QuasiOS-BT 1.0.11";
 #else
-static const char *OS_VERSION = "QuasiOS 1.0.10";
+static const char *OS_VERSION = "QuasiOS 1.0.11";
 #endif
 static String sdName;               // volume label of the card ("" if none)
 
@@ -189,6 +190,7 @@ static volatile uint8_t wifiEvt = 0; // 1 = a device connected, 2 = disconnected
 // Backlight / colour filter
 static uint8_t brightness = 100;    // 0..100 %
 static bool screenOn = true;
+static int16_t lampPct = -1;        // the screen used as a lamp (Lua screen.lamp): its light, 0..100 %, instead of `brightness`; -1 = no
 static uint8_t filterMode = 0;      // 0 = none, 1 = less blue light, 2 = monochrome in theme colour
 // MEMO: which GPIO really switches the screen's light OFF depends on the board, the
 // screen and how they are wired. QuasiPC's board (ESP32-C6 + 0.96" ST7735): GPIO3,
@@ -358,7 +360,8 @@ static void saveLcdCfg() {
 
 static void applyBacklight() {
   if (blPin < 0 || einkMode) return;
-  int duty = screenOn ? max(1, brightness * brightness * 255 / 10000) : 0;   // perceptual curve
+  int b = lampPct >= 0 ? lampPct : brightness;                     // (the user's setting is never changed by the lamp)
+  int duty = screenOn && lampPct != 0 ? max(1, b * b * 255 / 10000) : 0;   // perceptual curve
   ledcWrite(blPin, blActiveLow ? 255 - duty : duty);
 }
 

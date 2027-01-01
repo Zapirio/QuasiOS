@@ -2,12 +2,12 @@
   "api": 1,
   "id": "torch",
   "name": "Torch",
-  "version": "1.0",
+  "version": "1.1",
   "author": "Zapirio",
   "icon": "🔦",
   "color": "#ffc83d",
   "category": "Basic",
-  "description": "The board's RGB LED as a torch: white at full power with one tap, or any colour (ready-made ones, a spectrum, or the values), the brightness, blinking, breathing or a cycle of colours with soft transitions, a timer, and your own profiles. Needs a board with an RGB LED (e.g. the ESP32-S3 DevKit).",
-  "hardware": ["rgb-led"],
+  "description": "The board's RGB LED as a torch or, without one, its LCD screen: white at full power with one tap, or any colour, the brightness, blinking, breathing or a cycle of colours with soft transitions, a timer, and your own profiles. Needs an RGB LED or an LCD screen.",
+  "hardware": ["light"],
   "permissions": ["screen", "button", "web", "storage"]
 }

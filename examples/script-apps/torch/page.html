@@ -36,11 +36,13 @@ body{--acc:#ffc83d;margin:0}
 #nole{text-align:center;padding:30px 10px}
 </style>
 </head><body><div class="wrap">
-<div id="nole" class="card hide"><h3>No RGB LED here</h3><p class="mut">This board has no RGB LED for the torch
-(a WS2812, as on the ESP32-S3 DevKit).</p></div>
+<div id="nole" class="card hide"><h3>No light here</h3><p class="mut">This board has no RGB LED for the torch
+(a WS2812, as on the ESP32-S3 DevKit), and no LCD screen to use instead.</p></div>
 <div id="main">
 <button id="pow" onclick="toggle()">OFF</button>
 <p class="st mut" id="st">-</p>
+<p class="st mut hide" id="lamp">This board has no RGB LED: its screen is the torch. While it is on, the blue-light filter
+is off and the brightness is the one below, not the one in Settings.</p>
 
 <div class="card">
  <div class="row"><label>Brightness</label><input type="range" id="br" min="1" max="100" oninput="setv({bright:+this.value});brv.textContent=this.value+'%'"><span id="brv" style="width:44px">-</span></div>
@@ -114,7 +116,8 @@ async function flush() {
 }
 function got(r) {
   if (!r || !r.s) return;
-  if (!r.led) { $('nole').classList.remove('hide'); $('main').classList.add('hide') }
+  $('lamp').classList.toggle('hide', !r.lamp);
+  if (!r.led && !r.lamp) { $('nole').classList.remove('hide'); $('main').classList.add('hide') }
   if (!Object.keys(pend).length) { S = r.s; if (!Array.isArray(S.colors)) S.colors = [] }
   PROFS = r.profiles || []; show(); profs();
 }

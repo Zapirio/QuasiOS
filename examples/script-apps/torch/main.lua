@@ -1,4 +1,6 @@
--- Torch: the board's RGB LED (a WS2812, e.g. on the ESP32-S3 DevKit) as a torch.
+-- Torch: the board's RGB LED (a WS2812, e.g. on the ESP32-S3 DevKit) as a torch. A board
+-- without one uses its LCD screen: all of it in the colour, without the blue-light filter and
+-- at the torch's own brightness (screen.lamp); the user's settings are back when it goes off.
 -- The light runs here, on the board: the page only changes the settings, so it goes on
 -- with the phone's screen off or the page closed. Kept in data/torch.json.
 --   modes: steady, blink (on / off times), breathe (a slow rise and fall), cycle (a list
@@ -18,6 +20,7 @@ local profiles = {}              -- { {name = "...", s = {...}}, ... }
 local onAt = 0                   -- when it was turned on (the timer)
 local phase, phaseAt = 1, 0      -- blink / cycle: where it is
 local lastOut = nil
+local LAMP = not led.available() and screen.kind == "lcd"   -- no LED: the screen is the torch
 local curProf = 0                -- the profile last loaded (the long press goes to the next)
 
 local function clamp(v, a, b) v = tonumber(v) or a; if v < a then return a elseif v > b then return b end return v end
@@ -31,7 +34,7 @@ local function scaled(c, k)
 end
 
 local function draw()
-  if not screen.present then return end
+  if not screen.present or (LAMP and S.on) then return end    -- the screen is the light itself
   screen.clear(screen.BLACK)
   local r, g, b = scaled(S.color)
   local w, h = screen.width, screen.height
@@ -54,21 +57,47 @@ local function out(r, g, b, ms)
   if ms and ms > 0 then led.fade(r, g, b, ms) else led.set(r, g, b) end
 end
 
+-- the screen as the light: {r, g, b, percent} now, and where a transition goes
+local cur, from, to, toAt, toMs = { 255, 255, 255, 0 }, nil, nil, 0, 0
+local function lampShow() screen.lamp(cur[1], cur[2], cur[3], cur[4]) end
+local function lampTick()
+  if not to then return end
+  local k = toMs > 0 and math.min(1, (time.millis() - toAt) / toMs) or 1
+  for i = 1, 4 do cur[i] = math.floor(from[i] + (to[i] - from[i]) * k + 0.5) end
+  if k >= 1 then to = nil end
+  if to or S.on then lampShow() else screen.lamp(false) draw() end      -- off: the picture of the app again
+end
+
+-- the light: a colour, k = how much of the brightness (0-1), ms = the transition
+local function light(c, k, ms)
+  if not LAMP then
+    local r, g, b = 0, 0, 0
+    if k > 0 then r, g, b = scaled(c, k) end
+    return out(r, g, b, ms)
+  end
+  local p = k > 0 and math.max(1, math.floor(S.bright * math.sqrt(k) + 0.5)) or 0
+  if p == 0 then c = cur elseif cur[4] == 0 then cur = { c[1], c[2], c[3], 0 } end   -- from / to dark: only the light changes
+  if p == 0 and cur[4] == 0 then ms = 0 end
+  from, to, toAt, toMs = { table.unpack(cur) }, { c[1], c[2], c[3], p }, time.millis(), ms or 0
+  lampTick()
+end
+
 -- a new state: from the start of its pattern, with the transition
 local function apply()
   phase, phaseAt = 1, time.millis()
   lastOut = nil
   local f = math.floor(clamp(S.fade, 0, 30) * 1000)
-  if not S.on then out(0, 0, 0, f) draw() return end
-  if S.mode == "cycle" and #S.colors > 0 then
-    local r, g, b = scaled(S.colors[1]); out(r, g, b, f)
-  else
-    local r, g, b = scaled(S.color); out(r, g, b, f)
+  if not S.on then
+    light(S.color, 0, f)
+    if not LAMP then draw() end               -- (the screen: drawn when it has gone dark, lampTick)
+    return
   end
+  light(S.mode == "cycle" and #S.colors > 0 and S.colors[1] or S.color, 1, f)
   draw()
 end
 
 function tick(ms)
+  if LAMP then lampTick() end
   if not S.on then return end
   local now = time.millis()
   if S.timer > 0 and now - onAt > S.timer * 60000 then S.on = false apply() save() return end
@@ -78,18 +107,16 @@ function tick(ms)
     if t >= len then
       phase = 3 - phase; phaseAt = now
       local soft = math.min(200, math.floor(len / 4))     -- a short edge, not a hard switch
-      if phase == 1 then local r, g, b = scaled(S.color) out(r, g, b, soft) else out(0, 0, 0, soft) end
+      light(S.color, phase == 1 and 1 or 0, soft)
     end
   elseif S.mode == "breathe" then
     local p = math.max(1, S.breath) * 1000
     local k = 0.08 + 0.92 * (0.5 - 0.5 * math.cos(2 * math.pi * ((now % p) / p)))
-    local r, g, b = scaled(S.color, k)
-    out(r, g, b)
+    light(S.color, k)
   elseif S.mode == "cycle" and #S.colors > 0 then
     if t >= (clamp(S.hold, 0.2, 3600) + clamp(S.fade, 0, 30)) * 1000 then
       phase = phase % #S.colors + 1; phaseAt = now
-      local r, g, b = scaled(S.colors[phase])
-      out(r, g, b, math.floor(clamp(S.fade, 0, 30) * 1000))
+      light(S.colors[phase], 1, math.floor(clamp(S.fade, 0, 30) * 1000))
     end
   end
 end
@@ -122,7 +149,7 @@ end
 local function state()
   local names = {}
   for i, p in ipairs(profiles) do names[i] = p.name end
-  return { s = S, profiles = names, led = led.available() }
+  return { s = S, profiles = names, led = led.available(), lamp = LAMP }
 end
 
 local function findProfile(name)
@@ -166,7 +193,7 @@ function start()
     save()
     return state()
   end)
-  if not led.available() then log("this board has no RGB LED") end
+  log(led.available() and "the light: the RGB LED" or LAMP and "the light: the screen (no RGB LED here)" or "no RGB LED and no LCD screen here")
 end
 
 function button(ev)
@@ -180,6 +207,6 @@ function button(ev)
   end
 end
 
-function redraw() draw() end
+function redraw() if LAMP and (S.on or to) then lampShow() else draw() end end
 
 function stop() save() end

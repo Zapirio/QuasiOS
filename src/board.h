@@ -30,7 +30,7 @@
 #pragma once
 #include <stdint.h>
 
-#if !defined(BOARD_QUASIPC_C6) && !defined(BOARD_WAVESHARE_S3_LCD147) && !defined(BOARD_ESP32_DEVKIT) && !defined(BOARD_S3_DEVKIT)
+#if !defined(BOARD_QUASIPC_C6) && !defined(BOARD_WAVESHARE_S3_LCD147) && !defined(BOARD_ESP32_DEVKIT) && !defined(BOARD_S3_DEVKIT) && !defined(BOARD_SPOTPEAR_S3_LCD096)
 #define BOARD_QUASIPC_C6        // the default board
 #endif
 
@@ -218,6 +218,42 @@ static const bool SCREEN_ON_BOARD = false;
 #define AUDIO_SUG_DOUT 6
 #define AUDIO_SUG_DIN 7
 
+#elif defined(BOARD_SPOTPEAR_S3_LCD096)
+// Spotpear ESP32-S3 with a 0.96" LCD and a microSD slot: ESP32-S3FH4R2 (dual core 240 MHz,
+// 512 KB RAM + 2 MB quad PSRAM and 4 MB flash in the chip), ST7735 80x160 (IPS), USB-C.
+// Pins: read in the board's factory test firmware (no wiki page found for it).
+//  - USB: the chip's USB-Serial-JTAG, as on the other S3 boards.
+//  - Flash: 4 MB, so QuasiPC's layout (partitions_quasi.csv) and QuasiOS-BT on the microSD.
+//  - The screen has a bus of its own (no MISO); the microSD is used on the SD bus (SD_MMC, 1
+//    bit). In SPI mode, on the same pins, it stopped in the middle of long writes and answered
+//    no more until the power was cut (as on the Waveshare S3).
+[[maybe_unused]] static const char *BOARD_NAME = "Spotpear ESP32-S3 0.96";
+#define BOARD_ID "spotpear-s3-lcd096"
+#define BOARD_RADIO   // the board decodes internet radios itself (MP3, audio.h): it has the PSRAM for it
+static const int PIN_SCK = 5, PIN_MOSI = 4, PIN_MISO = -1;     // the screen's SPI bus
+static const int LCD_CS = 8, LCD_DC = 6, LCD_RST = 7;
+static const int SD_SCK = 13, SD_MOSI = 12, SD_MISO = 14;      // the microSD's
+static const int SD_CS = 11;                                   // D3
+static const int SD_D1 = -1, SD_D2 = -1, SD_D3 = 11;           // not read in the factory firmware: 1 data line
+#define SD_NATIVE 1
+static const int PIN_BOOT = 0;
+[[maybe_unused]] static const int8_t BL_PIN = 3;
+[[maybe_unused]] static const bool BL_ACTIVE_LOW = false;
+static const bool SCREEN_ON_BOARD = true;
+// 80x160, landscape: 26 and 1 are the offsets of the factory firmware
+#define LCD_DEF_DRV 0
+#define LCD_DEF_W 80
+#define LCD_DEF_H 160
+#define LCD_DEF_C1 26
+#define LCD_DEF_R1 1
+#define LCD_DEF_C2 26
+#define LCD_DEF_R2 1
+#define LCD_DEF_ROT 1
+// Free for the user: the pins the factory test toggles on the board's edge, without the
+// serial console (43, 44) and the strapping pin 45.
+[[maybe_unused]] static const uint8_t FREE_PINS[] = {1, 2, 15, 16, 17, 18};
+// Audio: no speaker on this board (an I2S module on three free pins, as on QuasiPC).
+
 #else
 #error "Unknown board: add its block to src/board.h"
 #endif
@@ -266,6 +302,14 @@ static const bool SD_OWN_BUS = SD_SCK != PIN_SCK || SD_MOSI != PIN_MOSI || SD_MI
 // Mounts the microSD at `mp` (hz: the bus speed asked; the card may go slower)
 [[maybe_unused]] static bool sdMount(uint32_t hz, const char *mp, uint8_t files) {
 #if SD_NATIVE
+  if (SD_D1 < 0) {                                                        // one data line wired (D3 kept high: the SD bus)
+    pinMode(SD_D3, OUTPUT); digitalWrite(SD_D3, HIGH);
+    static bool one = SD_MMC.setPins(SD_SCK, SD_MOSI, SD_MISO);
+    (void)one;
+    if (SD_MMC.begin(mp, true, false, hz / 1000, files)) return true;
+    SD_MMC.end();
+    return SD_MMC.begin(mp, true, false, 4000, files);
+  }
   static bool pins = SD_MMC.setPins(SD_SCK, SD_MOSI, SD_MISO, SD_D1, SD_D2, SD_D3);
   (void)pins;
   if (SD_MMC.begin(mp, false, false, hz / 1000, files)) return true;      // 4 data lines

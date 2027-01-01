@@ -67,6 +67,8 @@ def send(s, data, dst, quiet=False):
             l = line(s)
             if l == "+":
                 break
+            if l.startswith("rx failed"):
+                sys.exit(l)
             if not l:
                 sys.exit(f"stopped at byte {i}")
         if not quiet and i % (192 * 500) == 0:

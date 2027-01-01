@@ -286,7 +286,8 @@ A script app is a folder (at most 64 files, 16 MB each, 32 MB in all):
   "hardware"  what it can't work without: "sdcard", "screen" (an LCD: a
               script app can't draw on an e-ink, it shows only its name
               there), "microphone", "speaker", "rgb-led" (the board's RGB LED, a
-              WS2812 as on the ESP32-S3 DevKit: see the led module). Avoid them: as for the
+              WS2812 as on the ESP32-S3 DevKit: see the led module), "light" (that LED,
+              or else an LCD: see screen.lamp). Avoid them: as for the
               built-in apps, see 4, the page must do everything without a
               screen (screen.present is false then and drawing does
               nothing), and the microphone or speaker should be extras.
@@ -337,6 +338,12 @@ Always there:
                                   colour it has (the board does it, at 50 Hz)
            led.get() -> r, g, b   led.off()
            It goes off when the app stops. Example: examples/script-apps/torch.
+           No LED on the board? An LCD can be the light:
+           screen.lamp(r, g, b [, percent, default 100])  the whole screen in that
+                                  colour, without the blue-light filter and with its
+                                  own brightness (0 = dark) -> true if it is lit
+           screen.lamp(false)     the user's brightness and filter are back (they are
+                                  never changed): draw again. Also when the app stops.
   sound    what the board plays right now (no permission), for sound waves on
            the screen: sound.style() -> "bars", "line" or "off" (the user's
            choice: Settings > Screen > Sound waves; "off": draw none)
